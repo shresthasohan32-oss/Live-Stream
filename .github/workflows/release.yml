@@ -24,37 +24,43 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: 20
-          cache: npm
+          node-version: '20'
 
-      - name: Install root and desktop dependencies
+      - name: Install Dependencies & Build
         run: |
           npm install
           npm run build
-          npm install --prefix desktop
+          cd desktop
+          npm install
 
       - name: Build Windows App
         if: matrix.os == 'windows-latest'
-        run: npm run dist:win --prefix desktop
+        run: |
+          cd desktop
+          npm run dist:win
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Build macOS App
         if: matrix.os == 'macos-latest'
-        run: npm run dist:mac --prefix desktop
+        run: |
+          cd desktop
+          npm run dist:mac
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Build Linux App
         if: matrix.os == 'ubuntu-latest'
-        run: npm run dist:linux --prefix desktop
+        run: |
+          cd desktop
+          npm run dist:linux
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Upload build artifacts
+      - name: Upload Artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: desktop-dist-${{ matrix.os }}
+          name: release-artifacts-${{ matrix.os }}
           path: |
             desktop/release/*.exe
             desktop/release/*.dmg
@@ -62,22 +68,21 @@ jobs:
             desktop/release/*.AppImage
             desktop/release/*.deb
             desktop/release/*.yml
-          if-no-files-found: ignore
 
   publish:
-    name: Publish GitHub Release
+    name: Publish Release
     needs: build
     runs-on: ubuntu-latest
     steps:
-      - name: Download all artifacts
+      - name: Download Artifacts
         uses: actions/download-artifact@v4
         with:
-          path: artifacts
+          path: downloaded-artifacts
 
-      - name: Publish Release
+      - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          files: artifacts/**/*
+          files: downloaded-artifacts/**/*
           draft: false
           prerelease: false
         env:
