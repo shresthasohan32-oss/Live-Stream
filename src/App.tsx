@@ -322,6 +322,28 @@ export default function App() {
     return preferences.startupSection || 'dashboard';
   });
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [deferredPrompt, setDeferredPrompt] = useState<any>(null);
+
+  useEffect(() => {
+    const handler = (e: Event) => {
+      e.preventDefault();
+      setDeferredPrompt(e);
+    };
+    window.addEventListener('beforeinstallprompt', handler);
+    return () => window.removeEventListener('beforeinstallprompt', handler);
+  }, []);
+
+  const handleInstallApp = async () => {
+    if (deferredPrompt) {
+      deferredPrompt.prompt();
+      const { outcome } = await deferredPrompt.userChoice;
+      if (outcome === 'accepted') {
+        setDeferredPrompt(null);
+      }
+    } else {
+      notify('To install Exclusive Mirror Pro as a desktop app, open your browser menu and select "Install app" or "Add to Home Screen".', 'info');
+    }
+  };
 
   const [quality, setQuality] = useState<VideoQualitySettings>(() =>
     readStorage('em_quality', DEFAULT_QUALITY)
@@ -1718,6 +1740,15 @@ export default function App() {
               <span className="font-mono text-[10px] uppercase text-[#60A5FA]">
                 {effectivePlan?.name || authUser.role}
               </span>
+            </button>
+            <button
+              type="button"
+              onClick={handleInstallApp}
+              title="Install Desktop App"
+              className="hidden md:inline-flex items-center gap-1.5 rounded-lg bg-[#162238] px-3 py-1.5 text-xs font-medium text-[#60A5FA] panel-border hover:bg-[#1E2E4A] cursor-pointer"
+            >
+              <Download className="h-3.5 w-3.5" />
+              Install App
             </button>
             <button
               type="button"

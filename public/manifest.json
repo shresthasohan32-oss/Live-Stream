@@ -1,0 +1,16 @@
+{
+  "name": "Exclusive Mirror Pro",
+  "short_name": "ExclusiveMirror",
+  "description": "Precision Android-to-PC screen mirroring studio with live capture, ADB device management, low-latency gaming controls, screen recording, and file transfer.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#07090D",
+  "theme_color": "#3B82F6",
+  "icons": [
+    {
+      "src": "/favicon.ico",
+      "sizes": "64x64 32x32 24x24 16x16",
+      "type": "image/x-icon"
+    }
+  ]
+}
