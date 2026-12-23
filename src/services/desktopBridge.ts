@@ -1,0 +1,77 @@
+import type { AdbDeviceSummary } from '../types';
+
+export interface DesktopBinaryInfo {
+  available: boolean;
+  path: string | null;
+  version: string | null;
+}
+
+export interface DesktopInfoPayload {
+  platform: string;
+  arch: string;
+  toolsDir: string;
+  bundledBinDir?: string;
+  adb: DesktopBinaryInfo;
+  scrcpy: DesktopBinaryInfo;
+  ffmpeg?: DesktopBinaryInfo;
+}
+
+export type UpdateStatusPayload =
+  | { status: 'checking' }
+  | { status: 'available'; info?: { version?: string; releaseNotes?: string } }
+  | { status: 'not-available'; info?: unknown }
+  | { status: 'error'; error: string }
+  | { status: 'progress'; progress: { percent: number; transferred: number; total: number } }
+  | { status: 'downloaded'; info?: { version?: string } };
+
+export interface DesktopBridge {
+  isDesktop: boolean;
+  getDesktopInfo: () => Promise<DesktopInfoPayload>;
+  startAdb: () => Promise<{ ok: boolean; message?: string; error?: string }>;
+  restartAdb: () => Promise<{ ok: boolean; message?: string; error?: string }>;
+  adbDevices?: () => Promise<{ ok: boolean; devices: AdbDeviceSummary[]; error?: string }>;
+  adbPair?: (payload: {
+    host: string;
+    port: number;
+    code: string;
+    connectPort?: number;
+  }) => Promise<{
+    ok: boolean;
+    paired?: boolean;
+    connected?: boolean;
+    endpoint?: string;
+    output?: string;
+    error?: string;
+  }>;
+  adbConnect?: (payload: {
+    host: string;
+    port: number;
+  }) => Promise<{ ok: boolean; endpoint?: string; output?: string; error?: string }>;
+  adbDisconnect?: (endpoint?: string) => Promise<{ ok: boolean; output?: string; error?: string }>;
+  installDependencies: () => Promise<{ ok: boolean; error?: string; message?: string }>;
+  launchScrcpy: (options?: {
+    serial?: string;
+    fps?: number;
+    bitrateMbps?: number;
+    codec?: string;
+    maxSize?: number;
+    audioForwarding?: boolean;
+    lowLatency?: boolean;
+  }) => Promise<{ ok: boolean; message?: string; error?: string }>;
+  checkForUpdates: () => Promise<{ ok: boolean; updateInfo?: unknown; error?: string }>;
+  setUpdateChannel?: (channel: 'stable' | 'beta') => Promise<{ ok: boolean; channel?: string }>;
+  installUpdate: () => Promise<{ ok: boolean }>;
+  onUpdateStatus: (callback: (payload: UpdateStatusPayload) => void) => () => void;
+  onDevicesChanged: (callback: (lines: string[]) => void) => () => void;
+}
+
+declare global {
+  interface Window {
+    exclusiveMirrorDesktop?: DesktopBridge;
+  }
+}
+
+export function getDesktopBridge(): DesktopBridge | null {
+  if (typeof window === 'undefined') return null;
+  return window.exclusiveMirrorDesktop?.isDesktop ? window.exclusiveMirrorDesktop : null;
+}

@@ -1,0 +1,5 @@
+# Place bundled platform binaries here:
+# - win32-x64/   (adb.exe, AdbWinApi.dll, AdbWinUsbApi.dll, scrcpy.exe, scrcpy-server)
+# - darwin-arm64/ (adb, scrcpy, scrcpy-server)
+# - darwin-x64/   (adb, scrcpy, scrcpy-server)
+# - linux-x64/    (adb, scrcpy, scrcpy-server)

@@ -1,0 +1,23 @@
+{
+  "users": [
+    {
+      "id": "1575b7e4-92ec-4c8c-9774-033277744472",
+      "username": "Sohan2",
+      "email": "shresthasohan32@gmail.com",
+      "role": "admin",
+      "passwordSalt": "00ac4b702387ab80a998e645a71c898c",
+      "passwordHash": "1c3e9dd13201535a0fdaec96ee2f75ec9f362d01c1701d75c1ec142243408c33a7ea5a5030a54276326125287805eeac781d25175913e233dbb793b1d108d260",
+      "createdAt": "2026-12-23T11:06:35.520Z",
+      "lastLoginAt": "2026-12-23T11:28:31.502Z",
+      "displayName": "Sohan2",
+      "bio": "",
+      "emoji": "💎",
+      "themeAccent": "blue",
+      "loginOtpEnabled": false
+    }
+  ],
+  "settings": {
+    "allowPublicRegistration": true,
+    "requireLoginOtpGlobal": false
+  }
+}

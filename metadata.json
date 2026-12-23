@@ -1,0 +1,6 @@
+{
+  "name": "Exclusive Mirror",
+  "description": "Precision Android-to-PC screen mirroring studio with live capture, ADB device management, low-latency gaming controls, screen recording, and file transfer.",
+  "requestFramePermissions": ["microphone"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,502 @@
+import React, { useEffect, useRef, useState } from 'react';
+import {
+  Maximize2,
+  Minimize2,
+  MonitorPlay,
+  Square,
+  Upload,
+  Camera,
+  Circle,
+  Pause,
+  Play,
+} from 'lucide-react';
+import type {
+  KeyMapBinding,
+  MirrorWindowDimensions,
+  StreamTelemetry,
+  TrustedDevice,
+  VideoQualitySettings,
+} from '../types';
+
+const BACKDROP_URL = '/src/assets/images/mirror_stage_backdrop_1797998585298.jpg';
+
+interface MirrorStageProps {
+  stream: MediaStream | null;
+  videoRef: React.RefObject<HTMLVideoElement | null>;
+  telemetry: StreamTelemetry;
+  quality: VideoQualitySettings;
+  activeDevice: TrustedDevice | null;
+  audioMuted: boolean;
+  audioVolume: number;
+  audioOutputDeviceId: string;
+  isRecording: boolean;
+  isPaused: boolean;
+  recordingDuration: number;
+  onStartMirror: () => void;
+  onStopMirror: () => void;
+  onScreenshot: () => void;
+  onToggleRecord: () => void;
+  onTogglePauseRecord?: () => void;
+  onFileDrop?: (files: FileList) => void;
+  onStageTap?: (normX: number, normY: number) => void;
+  onStageSwipe?: (x1: number, y1: number, x2: number, y2: number) => void;
+  showHud?: boolean;
+  gamingMode?: boolean;
+  keyMappings?: KeyMapBinding[];
+  activeKeys?: Set<string>;
+  editingKeyMap?: boolean;
+  onMoveKeyMap?: (id: string, xPercent: number, yPercent: number) => void;
+  onSelectKeyMap?: (id: string) => void;
+  selectedKeyId?: string | null;
+  compact?: boolean;
+  windowSize?: MirrorWindowDimensions;
+}
+
+export const MirrorStage: React.FC<MirrorStageProps> = ({
+  stream,
+  videoRef,
+  telemetry,
+  quality,
+  activeDevice,
+  audioMuted,
+  audioVolume,
+  audioOutputDeviceId,
+  isRecording,
+  isPaused,
+  recordingDuration,
+  onStartMirror,
+  onStopMirror,
+  onScreenshot,
+  onToggleRecord,
+  onTogglePauseRecord,
+  onFileDrop,
+  onStageTap,
+  onStageSwipe,
+  showHud = false,
+  gamingMode = false,
+  keyMappings = [],
+  activeKeys,
+  editingKeyMap = false,
+  onMoveKeyMap,
+  onSelectKeyMap,
+  selectedKeyId = null,
+  compact = false,
+  windowSize,
+}) => {
+  const containerRef = useRef<HTMLDivElement>(null);
+  const pointerDownRef = useRef<{ x: number; y: number; time: number } | null>(null);
+  const draggingKeyRef = useRef<string | null>(null);
+
+  const [isFullscreen, setIsFullscreen] = useState(false);
+  const [dragFileOver, setDragFileOver] = useState(false);
+  const [backdropFailed, setBackdropFailed] = useState(false);
+  const [ripples, setRipples] = useState<Array<{ id: number; x: number; y: number }>>([]);
+  const [lastCoord, setLastCoord] = useState<{ x: number; y: number } | null>(null);
+
+  useEffect(() => {
+    const el = videoRef.current;
+    if (!el) return;
+    if (el.srcObject !== stream) {
+      el.srcObject = stream;
+    }
+    el.muted = audioMuted;
+    el.volume = Math.max(0, Math.min(1, audioVolume));
+    if (stream) {
+      el.play().catch(() => {
+        // Autoplay policy handled silently
+      });
+    }
+  }, [stream, videoRef, audioMuted, audioVolume]);
+
+  useEffect(() => {
+    const el = videoRef.current as (HTMLVideoElement & { setSinkId?: (id: string) => Promise<void> }) | null;
+    if (!el || !audioOutputDeviceId || typeof el.setSinkId !== 'function') return;
+    el.setSinkId(audioOutputDeviceId).catch(() => {
+      // Output device switch rejected or unsupported
+    });
+  }, [audioOutputDeviceId, videoRef]);
+
+  useEffect(() => {
+    const onFsChange = () => setIsFullscreen(Boolean(document.fullscreenElement));
+    document.addEventListener('fullscreenchange', onFsChange);
+    return () => document.removeEventListener('fullscreenchange', onFsChange);
+  }, []);
+
+  const toggleFullscreen = async () => {
+    if (!containerRef.current) return;
+    try {
+      if (document.fullscreenElement) {
+        await document.exitFullscreen();
+      } else {
+        await containerRef.current.requestFullscreen();
+      }
+    } catch {
+      // Fullscreen blocked
+    }
+  };
+
+  const spawnRipple = (xPct: number, yPct: number) => {
+    const id = Date.now() + Math.random();
+    setRipples((prev) => [...prev.slice(-4), { id, x: xPct, y: yPct }]);
+    setLastCoord({ x: Math.round(xPct), y: Math.round(yPct) });
+    window.setTimeout(() => {
+      setRipples((prev) => prev.filter((r) => r.id !== id));
+    }, 360);
+  };
+
+  const getNormalizedCoords = (clientX: number, clientY: number) => {
+    const rect = containerRef.current?.getBoundingClientRect();
+    if (!rect || rect.width === 0 || rect.height === 0) return null;
+    const nx = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
+    const ny = Math.max(0, Math.min(1, (clientY - rect.top) / rect.height));
+    return { nx, ny };
+  };
+
+  const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!stream || editingKeyMap || e.button !== 0) return;
+    if ((e.target as HTMLElement).closest('button')) return;
+    const coords = getNormalizedCoords(e.clientX, e.clientY);
+    if (!coords) return;
+    pointerDownRef.current = { x: coords.nx, y: coords.ny, time: Date.now() };
+  };
+
+  const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (draggingKeyRef.current && onMoveKeyMap) {
+      const coords = getNormalizedCoords(e.clientX, e.clientY);
+      if (coords) {
+        onMoveKeyMap(
+          draggingKeyRef.current,
+          Math.max(4, Math.min(96, coords.nx * 100)),
+          Math.max(6, Math.min(94, coords.ny * 100))
+        );
+      }
+    }
+  };
+
+  const handlePointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (draggingKeyRef.current) {
+      draggingKeyRef.current = null;
+      return;
+    }
+    if (!stream || !pointerDownRef.current || editingKeyMap) return;
+    const start = pointerDownRef.current;
+    pointerDownRef.current = null;
+    const end = getNormalizedCoords(e.clientX, e.clientY);
+    if (!end) return;
+
+    const dx = end.nx - start.x;
+    const dy = end.ny - start.y;
+    const dist = Math.hypot(dx, dy);
+    if (dist > 0.045) {
+      onStageSwipe?.(start.x, start.y, end.nx, end.ny);
+      spawnRipple(end.nx * 100, end.ny * 100);
+    } else {
+      onStageTap?.(end.nx, end.ny);
+      spawnRipple(end.nx * 100, end.ny * 100);
+    }
+  };
+
+  const handleWheel = (e: React.WheelEvent<HTMLDivElement>) => {
+    if (!stream || !onStageSwipe) return;
+    const coords = getNormalizedCoords(e.clientX, e.clientY);
+    if (!coords) return;
+    const delta = e.deltaY > 0 ? -0.18 : 0.18;
+    const targetY = Math.max(0.05, Math.min(0.95, coords.ny + delta));
+    onStageSwipe(coords.nx, coords.ny, coords.nx, targetY);
+  };
+
+  const handleDragOver = (e: React.DragEvent<HTMLDivElement>) => {
+    if (!onFileDrop) return;
+    e.preventDefault();
+    setDragFileOver(true);
+  };
+
+  const handleDragLeave = () => setDragFileOver(false);
+
+  const handleDrop = (e: React.DragEvent<HTMLDivElement>) => {
+    if (!onFileDrop) return;
+    e.preventDefault();
+    setDragFileOver(false);
+    if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
+      onFileDrop(e.dataTransfer.files);
+    }
+  };
+
+  const colorFilter = quality.colorAccuracy
+    ? 'contrast(1.03) saturate(1.04)'
+    : 'none';
+
+  const presetSize = (() => {
+    if (!windowSize || windowSize.preset === 'fit' || isFullscreen) return null;
+    if (windowSize.preset === '720x1280') return { w: 720, h: 1280 };
+    if (windowSize.preset === '1080x1920') return { w: 1080, h: 1920 };
+    if (windowSize.preset === '1280x720') return { w: 1280, h: 720 };
+    if (windowSize.preset === '1920x1080') return { w: 1920, h: 1080 };
+    return {
+      w: Math.max(320, Math.min(3840, windowSize.customWidth || 1080)),
+      h: Math.max(320, Math.min(3840, windowSize.customHeight || 1920)),
+    };
+  })();
+
+  const wrapperStyle: React.CSSProperties | undefined = presetSize
+    ? {
+        maxWidth: `${presetSize.w}px`,
+        aspectRatio: `${presetSize.w} / ${presetSize.h}`,
+        marginInline: 'auto',
+      }
+    : undefined;
+
+  return (
+    <div
+      ref={containerRef}
+      onPointerDown={handlePointerDown}
+      onPointerMove={handlePointerMove}
+      onPointerUp={handlePointerUp}
+      onPointerCancel={() => {
+        draggingKeyRef.current = null;
+        pointerDownRef.current = null;
+      }}
+      onWheel={handleWheel}
+      onDragOver={handleDragOver}
+      onDragLeave={handleDragLeave}
+      onDrop={handleDrop}
+      style={wrapperStyle}
+      className={`relative w-full overflow-hidden rounded-xl bg-[#05070B] panel-border select-none ${
+        presetSize
+          ? 'max-h-[72vh]'
+          : compact
+            ? 'min-h-[340px] lg:min-h-[420px]'
+            : 'min-h-[440px] lg:min-h-[560px]'
+      } ${isFullscreen ? 'rounded-none border-0 h-screen max-w-none max-h-none' : ''} ${
+        dragFileOver ? 'ring-2 ring-[#3B82F6]' : ''
+      }`}
+    >
+      {/* Standby backdrop */}
+      {!stream && (
+        <div className="absolute inset-0">
+          {!backdropFailed ? (
+            <img
+              src={BACKDROP_URL}
+              alt="Exclusive Mirror dark studio stage"
+              referrerPolicy="no-referrer"
+              onError={() => setBackdropFailed(true)}
+              className="h-full w-full object-cover opacity-70"
+            />
+          ) : (
+            <div className="h-full w-full mirror-grid-bg bg-[#080B12]" />
+          )}
+          <div className="absolute inset-0 bg-gradient-to-t from-[#05070B]/95 via-[#05070B]/55 to-[#05070B]/65" />
+        </div>
+      )}
+
+      {/* Live Video Element */}
+      <video
+        ref={videoRef}
+        autoPlay
+        playsInline
+        style={{ filter: colorFilter }}
+        className={`absolute inset-0 h-full w-full transition-opacity duration-200 ${
+          stream ? 'opacity-100' : 'opacity-0 pointer-events-none'
+        } ${quality.preserveAspectRatio ? 'object-contain' : 'object-cover'}`}
+      />
+
+      {/* Standby Center CTA */}
+      {!stream && (
+        <div className="relative z-10 flex h-full min-h-[inherit] flex-col items-center justify-center px-6 py-12 text-center">
+          <div className="mb-5 flex h-14 w-14 items-center justify-center rounded-xl bg-[#111726]/90 panel-border text-[#60A5FA]">
+            <MonitorPlay className="h-7 w-7" strokeWidth={1.6} />
+          </div>
+          <h3 className="text-xl font-semibold tracking-tight text-white">
+            {activeDevice ? `Ready to mirror ${activeDevice.name}` : 'Live Mirror Viewport'}
+          </h3>
+          <p className="mt-2 max-w-md text-sm leading-relaxed text-[#94A3B8]">
+            Capture a phone window, emulator, or screen at up to 4K with real-time frame
+            pacing, audio output control, PNG screenshots, and live recording.
+          </p>
+          <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
+            <button
+              type="button"
+              onClick={onStartMirror}
+              className="inline-flex items-center gap-2 rounded-lg bg-[#3B82F6] px-5 py-2.5 text-sm font-medium text-white transition-colors hover:bg-[#2563EB] whitespace-nowrap shrink-0"
+            >
+              <MonitorPlay className="h-4 w-4" />
+              Start Live Mirror
+            </button>
+          </div>
+          {telemetry.lastError && (
+            <p className="mt-4 max-w-md text-xs text-[#F87171]">{telemetry.lastError}</p>
+          )}
+          <div className="mt-6 flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-xs text-[#64748B]">
+            <span>Target {quality.resolution === 'auto' ? 'Auto' : quality.resolution}</span>
+            <span aria-hidden="true">·</span>
+            <span className="tabular-nums">{quality.fps} FPS</span>
+            <span aria-hidden="true">·</span>
+            <span className="tabular-nums">{quality.bitrateMbps} Mbps</span>
+            <span aria-hidden="true">·</span>
+            <span>{quality.codec.toUpperCase()}</span>
+          </div>
+        </div>
+      )}
+
+      {/* Touch / Click Ripples */}
+      {stream &&
+        ripples.map((r) => (
+          <div
+            key={r.id}
+            style={{ left: `${r.x}%`, top: `${r.y}%` }}
+            className="pointer-events-none absolute -translate-x-1/2 -translate-y-1/2 h-8 w-8 rounded-full border border-[#60A5FA]/80 bg-[#3B82F6]/20"
+          />
+        ))}
+
+      {/* Gaming Keyboard Map Overlay */}
+      {(gamingMode || editingKeyMap) &&
+        keyMappings.map((binding) => {
+          const isActive = activeKeys?.has(binding.key.toUpperCase()) || false;
+          const isSelected = selectedKeyId === binding.id;
+          return (
+            <button
+              key={binding.id}
+              type="button"
+              onPointerDown={(e) => {
+                if (!editingKeyMap) return;
+                e.stopPropagation();
+                onSelectKeyMap?.(binding.id);
+                draggingKeyRef.current = binding.id;
+              }}
+              onClick={(e) => {
+                e.stopPropagation();
+                onSelectKeyMap?.(binding.id);
+              }}
+              style={{ left: `${binding.xPercent}%`, top: `${binding.yPercent}%` }}
+              className={`absolute z-20 -translate-x-1/2 -translate-y-1/2 flex flex-col items-center justify-center min-w-[42px] min-h-[42px] px-2 rounded-lg font-mono text-xs font-medium transition-transform ${
+                editingKeyMap ? 'cursor-grab active:cursor-grabbing' : 'pointer-events-none'
+              } ${
+                isActive
+                  ? 'bg-[#7C3AED] text-white scale-95 border border-white/60'
+                  : isSelected
+                    ? 'bg-[#3B82F6]/90 text-white border border-white/70'
+                    : 'bg-[#090C14]/75 text-[#E2E8F0] border border-white/25 backdrop-blur-sm'
+              }`}
+              title={`${binding.label} (${binding.key})`}
+            >
+              <span>{binding.key}</span>
+              {editingKeyMap && (
+                <span className="text-[9px] font-sans font-normal text-white/75 leading-none mt-0.5 truncate max-w-[60px]">
+                  {binding.label}
+                </span>
+              )}
+            </button>
+          );
+        })}
+
+      {/* Drag-and-drop file transfer overlay */}
+      {dragFileOver && (
+        <div className="pointer-events-none absolute inset-0 z-30 flex flex-col items-center justify-center bg-[#07090D]/85 backdrop-blur-sm">
+          <Upload className="h-8 w-8 text-[#60A5FA]" />
+          <p className="mt-3 text-sm font-medium text-white">Drop files to stage for Android transfer</p>
+        </div>
+      )}
+
+      {/* Gaming / Stream Performance HUD Overlay */}
+      {stream && showHud && (
+        <div className="pointer-events-none absolute left-4 top-4 z-20 rounded-lg bg-[#05070B]/80 px-3.5 py-2 backdrop-blur-md panel-border">
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 font-mono text-xs tabular-nums text-[#E2E8F0]">
+            <span>{telemetry.currentFps} FPS</span>
+            <span className="text-[#64748B]">Avg {telemetry.averageFps}</span>
+            <span className="text-[#64748B]">Drop {telemetry.droppedFrames}</span>
+            <span>
+              {telemetry.width}×{telemetry.height}
+            </span>
+            <span>{telemetry.frameTimeMs.toFixed(1)} ms</span>
+            {lastCoord && (
+              <span className="text-[#60A5FA]">
+                Touch {lastCoord.x},{lastCoord.y}
+              </span>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* Live Stream Control Scrim Bar */}
+      {stream && (
+        <div className="absolute inset-x-0 bottom-0 z-20 flex items-center justify-between gap-4 bg-gradient-to-t from-[#05070B]/90 via-[#05070B]/55 to-transparent px-4 pb-3 pt-10">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <span
+              className="h-2 w-2 rounded-full bg-[#3B82F6] shrink-0"
+              aria-hidden="true"
+            />
+            <span className="text-xs font-medium text-white truncate">
+              {telemetry.sourceLabel || 'Live Capture'}
+            </span>
+            <span className="hidden sm:inline text-xs text-[#94A3B8] tabular-nums whitespace-nowrap shrink-0">
+              {telemetry.width}×{telemetry.height} · {telemetry.currentFps} FPS
+            </span>
+            {isRecording && (
+              <span className="inline-flex items-center gap-1.5 font-mono text-xs text-[#F87171] tabular-nums whitespace-nowrap shrink-0">
+                <Circle className="h-2.5 w-2.5 fill-current" />
+                {isPaused ? 'Paused' : 'Rec'} {Math.floor(recordingDuration / 60)}:
+                {String(recordingDuration % 60).padStart(2, '0')}
+              </span>
+            )}
+          </div>
+
+          <div className="flex items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              onClick={onScreenshot}
+              title="Capture screenshot"
+              className="inline-flex items-center gap-1.5 rounded-lg bg-[#111726]/90 px-2.5 py-1.5 text-xs font-medium text-[#E2E8F0] panel-border transition-colors hover:bg-[#1B2438] whitespace-nowrap shrink-0"
+            >
+              <Camera className="h-3.5 w-3.5" />
+              <span className="hidden md:inline">Shot</span>
+            </button>
+            <button
+              type="button"
+              onClick={onToggleRecord}
+              title={isRecording ? 'Stop recording' : 'Start recording'}
+              className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+                isRecording
+                  ? 'bg-[#DC2626] text-white hover:bg-[#B91C1C]'
+                  : 'bg-[#111726]/90 text-[#E2E8F0] panel-border hover:bg-[#1B2438]'
+              }`}
+            >
+              <Circle className={`h-3.5 w-3.5 ${isRecording ? 'fill-current' : ''}`} />
+              <span className="hidden md:inline">{isRecording ? 'Stop' : 'Record'}</span>
+            </button>
+            {isRecording && onTogglePauseRecord && (
+              <button
+                type="button"
+                onClick={onTogglePauseRecord}
+                title={isPaused ? 'Resume recording' : 'Pause recording'}
+                className="inline-flex items-center justify-center rounded-lg bg-[#111726]/90 p-1.5 text-[#E2E8F0] panel-border transition-colors hover:bg-[#1B2438]"
+              >
+                {isPaused ? <Play className="h-3.5 w-3.5" /> : <Pause className="h-3.5 w-3.5" />}
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={toggleFullscreen}
+              title={isFullscreen ? 'Exit fullscreen' : 'Fullscreen'}
+              className="inline-flex items-center justify-center rounded-lg bg-[#111726]/90 p-1.5 text-[#E2E8F0] panel-border transition-colors hover:bg-[#1B2438]"
+            >
+              {isFullscreen ? (
+                <Minimize2 className="h-3.5 w-3.5" />
+              ) : (
+                <Maximize2 className="h-3.5 w-3.5" />
+              )}
+            </button>
+            <button
+              type="button"
+              onClick={onStopMirror}
+              title="Stop mirroring"
+              className="inline-flex items-center gap-1.5 rounded-lg bg-[#111726]/90 px-2.5 py-1.5 text-xs font-medium text-[#FCA5A5] panel-border transition-colors hover:bg-[#2A141A] whitespace-nowrap shrink-0"
+            >
+              <Square className="h-3.5 w-3.5" />
+              <span className="hidden md:inline">Stop</span>
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};

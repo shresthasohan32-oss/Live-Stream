@@ -1,0 +1,1854 @@
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  Disc,
+  FolderSync,
+  Gamepad2,
+  Info,
+  LayoutDashboard,
+  Link2,
+  Menu,
+  MonitorPlay,
+  Settings,
+  X,
+  CheckCircle2,
+  AlertCircle,
+  Download,
+  Radio,
+  LogOut,
+  Loader2,
+  User,
+  CreditCard,
+  Shield,
+} from 'lucide-react';
+import type {
+  ActiveUploadItem,
+  AdbDeviceSummary,
+  AppPreferences,
+  AudioSettings,
+  AuthMeta,
+  AuthUser,
+  CapturedRecording,
+  HardwareCapabilities,
+  KeyMapBinding,
+  NavSection,
+  PlanDefinition,
+  PlanId,
+  StreamTelemetry,
+  SystemStatus,
+  TransferFileRecord,
+  TrustedDevice,
+  UpgradePromptPayload,
+  UserSubscription,
+  VideoQualitySettings,
+} from './types';
+import {
+  chooseRecordingMimeType,
+  DEFAULT_KEY_MAPPINGS,
+  detectHardwareCapabilities,
+  resolutionToConstraints,
+} from './lib/capabilities';
+import { DashboardView } from './components/DashboardView';
+import { ConnectView } from './components/ConnectView';
+import { MirrorView } from './components/MirrorView';
+import { GamingView } from './components/GamingView';
+import { RecordingView } from './components/RecordingView';
+import { TransferView } from './components/TransferView';
+import { SettingsView } from './components/SettingsView';
+import { AboutView } from './components/AboutView';
+import { LiveStudioView } from './components/live/LiveStudioView';
+import { AuthGate } from './components/AuthGate';
+import { ProfileView } from './components/ProfileView';
+import { SubscriptionView } from './components/SubscriptionView';
+import { AdminConsoleView } from './components/AdminConsoleView';
+import { UpgradeDialog } from './components/UpgradeDialog';
+import { PublicWatchView } from './components/PublicWatchView';
+import { MobileCompanionView } from './components/MobileCompanionView';
+import {
+  captureWebUsbScreenshot,
+  connectWebUsbAdb,
+  sendWebUsbInput,
+  startWebUsbLiveStream,
+  type WebUsbDeviceDetails,
+  type WebUsbMirrorHandle,
+} from './services/webUsbAdb';
+import {
+  createHostCompanionBridge,
+  type CompanionConnectionPhase,
+  type CompanionPhoneInfo,
+  type HostCompanionBridge,
+} from './services/webrtcCompanion';
+import { getDesktopBridge } from './services/desktopBridge';
+
+const EMBLEM_URL = '/src/assets/images/exclusive_mirror_emblem_1797998586654.jpg';
+
+const DEFAULT_QUALITY: VideoQualitySettings = {
+  resolution: '1440p',
+  fps: 60,
+  bitrateMbps: 20,
+  customBitrate: false,
+  codec: 'h264',
+  hardwareAcceleration: true,
+  adaptiveBitrate: true,
+  adaptiveResolution: false,
+  lowLatencyMode: true,
+  framePacing: true,
+  colorAccuracy: true,
+  preserveAspectRatio: true,
+};
+
+const DEFAULT_AUDIO: AudioSettings = {
+  muted: false,
+  volume: 0.85,
+  outputDeviceId: '',
+  source: 'stream',
+  syncOffsetMs: 0,
+};
+
+const DEFAULT_PREFERENCES: AppPreferences = {
+  startupSection: 'dashboard',
+  defaultConnection: 'usb',
+  autoReconnect: true,
+  accentColor: 'blue',
+  language: 'en-US',
+  recordingFormat: 'auto',
+  recordingSaveLabel: 'Downloads',
+  reduceAnimationsInGaming: true,
+};
+
+function readStorage<T>(key: string, fallback: T): T {
+  try {
+    const raw = localStorage.getItem(key);
+    if (!raw) return fallback;
+    return { ...(typeof fallback === 'object' && !Array.isArray(fallback) ? fallback : {}), ...JSON.parse(raw) } as T;
+  } catch {
+    return fallback;
+  }
+}
+
+function readStorageArray<T>(key: string, fallback: T[]): T[] {
+  try {
+    const raw = localStorage.getItem(key);
+    if (!raw) return fallback;
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+const NAV_ITEMS: Array<{ id: NavSection; label: string; icon: React.ReactNode; adminOnly?: boolean }> = [
+  { id: 'dashboard', label: 'Dashboard', icon: <LayoutDashboard className="h-4 w-4" /> },
+  { id: 'connect', label: 'Connect Device', icon: <Link2 className="h-4 w-4" /> },
+  { id: 'mirror', label: 'Screen Mirroring', icon: <MonitorPlay className="h-4 w-4" /> },
+  { id: 'live-studio', label: 'Exclusive Live Studio', icon: <Radio className="h-4 w-4" /> },
+  { id: 'gaming', label: 'Gaming Mode', icon: <Gamepad2 className="h-4 w-4" /> },
+  { id: 'recording', label: 'Screen Recording', icon: <Disc className="h-4 w-4" /> },
+  { id: 'transfer', label: 'File Transfer', icon: <FolderSync className="h-4 w-4" /> },
+  { id: 'profile', label: 'Profile', icon: <User className="h-4 w-4" /> },
+  { id: 'subscription', label: 'Plans & Billing', icon: <CreditCard className="h-4 w-4" /> },
+  { id: 'admin', label: 'Admin Console', icon: <Shield className="h-4 w-4" />, adminOnly: true },
+  { id: 'settings', label: 'Settings', icon: <Settings className="h-4 w-4" /> },
+  { id: 'about', label: 'About', icon: <Info className="h-4 w-4" /> },
+];
+
+export default function App() {
+  // Authentication state (token kept strictly in React memory — never localStorage)
+  const [authLoading, setAuthLoading] = useState(true);
+  const [authMeta, setAuthMeta] = useState<AuthMeta>({
+    bootstrapRequired: false,
+    allowPublicRegistration: false,
+    userCount: 0,
+  });
+  const [authUser, setAuthUser] = useState<AuthUser | null>(null);
+  const [authToken, setAuthToken] = useState<string | null>(null);
+  const authTokenRef = useRef<string | null>(null);
+  const [subscription, setSubscription] = useState<UserSubscription | null>(null);
+  const [effectivePlan, setEffectivePlan] = useState<PlanDefinition | null>(null);
+  const [upgradePrompt, setUpgradePrompt] = useState<UpgradePromptPayload | null>(null);
+  const [preselectedPlan, setPreselectedPlan] = useState<PlanId | null>(null);
+
+  const publicWatchToken = (() => {
+    try {
+      return new URLSearchParams(window.location.search).get('watch');
+    } catch {
+      return null;
+    }
+  })();
+
+  const companionCode = (() => {
+    try {
+      return new URLSearchParams(window.location.search).get('companion');
+    } catch {
+      return null;
+    }
+  })();
+
+  useEffect(() => {
+    authTokenRef.current = authToken;
+  }, [authToken]);
+
+  const authFetch = useCallback(async (input: RequestInfo | URL, init: RequestInit = {}) => {
+    const headers = new Headers(init.headers || {});
+    if (authTokenRef.current && !headers.has('Authorization')) {
+      headers.set('Authorization', `Bearer ${authTokenRef.current}`);
+    }
+    const res = await fetch(input, {
+      ...init,
+      headers,
+      credentials: 'include',
+    });
+    if (res.status === 401 && String(input).startsWith('/api/') && !String(input).startsWith('/api/auth/')) {
+      setAuthUser(null);
+      setAuthToken(null);
+      authTokenRef.current = null;
+    }
+    return res;
+  }, []);
+
+  const refreshAuthMeta = useCallback(async () => {
+    try {
+      const res = await fetch('/api/auth/meta', { credentials: 'include' });
+      if (res.ok) {
+        setAuthMeta((await res.json()) as AuthMeta);
+      }
+    } catch {
+      // ignore transient boot error
+    }
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    const initAuth = async () => {
+      try {
+        const [metaRes, meRes] = await Promise.all([
+          fetch('/api/auth/meta', { credentials: 'include' }),
+          fetch('/api/auth/me', { credentials: 'include' }),
+        ]);
+        if (!active) return;
+        if (metaRes.ok) {
+          setAuthMeta((await metaRes.json()) as AuthMeta);
+        }
+        if (meRes.ok) {
+          const data = await meRes.json();
+          if (data.authenticated && data.user) {
+            setAuthUser(data.user as AuthUser);
+          }
+        }
+      } catch {
+        // leave unauthenticated so AuthGate renders
+      } finally {
+        if (active) setAuthLoading(false);
+      }
+    };
+    initAuth();
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const handleAuthenticated = useCallback((user: AuthUser, token: string) => {
+    setAuthUser(user);
+    setAuthToken(token);
+    authTokenRef.current = token;
+  }, []);
+
+  const refreshAuthUser = useCallback(async () => {
+    try {
+      const res = await authFetch('/api/auth/me');
+      if (res.ok) {
+        const data = await res.json();
+        if (data.authenticated && data.user) {
+          setAuthUser(data.user as AuthUser);
+        }
+      }
+    } catch {
+      // ignore transient refresh failure
+    }
+  }, [authFetch]);
+
+  const handleLogout = useCallback(async () => {
+    try {
+      await authFetch('/api/auth/logout', { method: 'POST' });
+    } catch {
+      // ignore
+    }
+    setAuthUser(null);
+    setAuthToken(null);
+    setSubscription(null);
+    setEffectivePlan(null);
+    authTokenRef.current = null;
+    await refreshAuthMeta();
+  }, [authFetch, refreshAuthMeta]);
+
+  const handleLogoutAll = useCallback(async () => {
+    try {
+      await authFetch('/api/profile/logout-all', { method: 'POST' });
+    } catch {
+      // ignore
+    }
+    setAuthUser(null);
+    setAuthToken(null);
+    setSubscription(null);
+    setEffectivePlan(null);
+    authTokenRef.current = null;
+    await refreshAuthMeta();
+  }, [authFetch, refreshAuthMeta]);
+
+  const refreshSubscription = useCallback(async () => {
+    try {
+      const res = await authFetch('/api/subscriptions/me');
+      if (res.ok) {
+        const data = await res.json();
+        setSubscription(data.subscription || null);
+        setEffectivePlan(data.effectivePlan || null);
+      }
+    } catch {
+      // ignore
+    }
+  }, [authFetch]);
+
+  const [preferences, setPreferences] = useState<AppPreferences>(() =>
+    readStorage('em_preferences', DEFAULT_PREFERENCES)
+  );
+  const [section, setSection] = useState<NavSection>(() => {
+    try {
+      const payment = new URLSearchParams(window.location.search).get('payment');
+      if (payment === 'esewa_return' || payment === 'esewa_failed') {
+        return 'subscription';
+      }
+    } catch {
+      // ignore URL parsing errors
+    }
+    return preferences.startupSection || 'dashboard';
+  });
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+
+  const [quality, setQuality] = useState<VideoQualitySettings>(() =>
+    readStorage('em_quality', DEFAULT_QUALITY)
+  );
+  const [audio, setAudio] = useState<AudioSettings>(() =>
+    readStorage('em_audio', DEFAULT_AUDIO)
+  );
+  const [trustedDevices, setTrustedDevices] = useState<TrustedDevice[]>(() =>
+    readStorageArray('em_trusted_devices', [])
+  );
+  const [activeDeviceId, setActiveDeviceId] = useState<string | null>(() => {
+    try {
+      return localStorage.getItem('em_active_device_id');
+    } catch {
+      return null;
+    }
+  });
+  const [keyMappings, setKeyMappings] = useState<KeyMapBinding[]>(() =>
+    readStorageArray('em_key_mappings', DEFAULT_KEY_MAPPINGS)
+  );
+
+  // Backend & hardware status
+  const [systemStatus, setSystemStatus] = useState<SystemStatus | null>(null);
+  const [adbDevices, setAdbDevices] = useState<AdbDeviceSummary[]>([]);
+  const [capabilities, setCapabilities] = useState<HardwareCapabilities | null>(null);
+
+  // Live Mirror Stream & Refs
+  const [stream, setStream] = useState<MediaStream | null>(null);
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+  const audioCtxRef = useRef<AudioContext | null>(null);
+  const analyserRef = useRef<AnalyserNode | null>(null);
+
+  // In-App Browser WebUSB ADB & Wireless Companion state
+  const [webUsbConnection, setWebUsbConnection] = useState<WebUsbDeviceDetails | null>(null);
+  const webUsbMirrorHandleRef = useRef<WebUsbMirrorHandle | null>(null);
+  const [companionSession, setCompanionSession] = useState<{
+    code: string;
+    joinUrl: string;
+    qrDataUrl: string | null;
+    expiresAt: string;
+  } | null>(null);
+  const [companionPhase, setCompanionPhase] = useState<CompanionConnectionPhase | 'idle'>('idle');
+  const [companionPhoneInfo, setCompanionPhoneInfo] = useState<CompanionPhoneInfo | null>(null);
+  const companionBridgeRef = useRef<HostCompanionBridge | null>(null);
+
+  const [telemetry, setTelemetry] = useState<StreamTelemetry>({
+    active: false,
+    sourceLabel: '',
+    width: 0,
+    height: 0,
+    currentFps: 0,
+    averageFps: 0,
+    droppedFrames: 0,
+    totalFrames: 0,
+    frameTimeMs: 0,
+    estimatedBitrateMbps: 0,
+    audioActive: false,
+    audioLevel: 0,
+    captureStartedAt: null,
+    lastError: null,
+  });
+
+  // Recording state
+  const mediaRecorderRef = useRef<MediaRecorder | null>(null);
+  const recordChunksRef = useRef<Blob[]>([]);
+  const recordStartRef = useRef<number>(0);
+  const recordTimerRef = useRef<number | null>(null);
+  const micStreamRef = useRef<MediaStream | null>(null);
+  const [isRecording, setIsRecording] = useState(false);
+  const [isPaused, setIsPaused] = useState(false);
+  const [recordingDuration, setRecordingDuration] = useState(0);
+  const [recordingBytes, setRecordingBytes] = useState(0);
+  const [recordings, setRecordings] = useState<CapturedRecording[]>([]);
+
+  // File Transfer state
+  const [transferFiles, setTransferFiles] = useState<TransferFileRecord[]>([]);
+  const [activeUploads, setActiveUploads] = useState<ActiveUploadItem[]>([]);
+  const uploadXhrMapRef = useRef<Map<string, XMLHttpRequest>>(new Map());
+
+  // UI feedback & Setup guide
+  const [toast, setToast] = useState<{ id: number; msg: string; tone: 'info' | 'success' | 'error' } | null>(null);
+  const lastToastRef = useRef<{ msg: string; tone: string; at: number } | null>(null);
+  const [wizardOpen, setWizardOpen] = useState(false);
+  const [emblemFailed, setEmblemFailed] = useState(false);
+
+  const notify = useCallback((msg: string, tone: 'info' | 'success' | 'error' = 'info') => {
+    const clean = msg.trim();
+    if (!clean) return;
+    const now = Date.now();
+    if (
+      lastToastRef.current &&
+      lastToastRef.current.msg === clean &&
+      lastToastRef.current.tone === tone &&
+      now - lastToastRef.current.at < 2500
+    ) {
+      return;
+    }
+    lastToastRef.current = { msg: clean, tone, at: now };
+    setToast({ id: now, msg: clean, tone });
+  }, []);
+
+  useEffect(() => {
+    if (!toast) return;
+    const t = window.setTimeout(() => setToast(null), 3600);
+    return () => window.clearTimeout(t);
+  }, [toast]);
+
+  // Persist local preferences
+  useEffect(() => {
+    localStorage.setItem('em_preferences', JSON.stringify(preferences));
+  }, [preferences]);
+  useEffect(() => {
+    localStorage.setItem('em_quality', JSON.stringify(quality));
+  }, [quality]);
+  useEffect(() => {
+    localStorage.setItem('em_audio', JSON.stringify(audio));
+  }, [audio]);
+  useEffect(() => {
+    localStorage.setItem('em_trusted_devices', JSON.stringify(trustedDevices));
+  }, [trustedDevices]);
+  useEffect(() => {
+    if (activeDeviceId) localStorage.setItem('em_active_device_id', activeDeviceId);
+    else localStorage.removeItem('em_active_device_id');
+  }, [activeDeviceId]);
+  useEffect(() => {
+    localStorage.setItem('em_key_mappings', JSON.stringify(keyMappings));
+  }, [keyMappings]);
+
+  const activeDevice = trustedDevices.find((d) => d.id === activeDeviceId) || null;
+  const activeAdbSerial =
+    adbDevices.find((d) => d.state === 'device')?.serial ?? null;
+
+  const refreshSystemStatus = useCallback(async () => {
+    if (!authUser) return;
+    try {
+      const res = await authFetch('/api/system/status');
+      if (res.ok) {
+        const data: SystemStatus = await res.json();
+        setSystemStatus(data);
+      }
+    } catch {
+      // Ignore transient network poll error
+    }
+  }, [authFetch, authUser]);
+
+  const refreshAdbDevices = useCallback(async () => {
+    if (!authUser) return;
+    const desktopBridge = getDesktopBridge();
+    if (desktopBridge?.adbDevices) {
+      try {
+        const ipcRes = await desktopBridge.adbDevices();
+        if (ipcRes.ok && Array.isArray(ipcRes.devices)) {
+          setAdbDevices(ipcRes.devices);
+          return;
+        }
+      } catch {
+        // Fallback to HTTP endpoint
+      }
+    }
+    try {
+      const res = await authFetch('/api/adb/devices');
+      if (res.ok) {
+        const data = await res.json();
+        if (Array.isArray(data.devices)) {
+          setAdbDevices(data.devices);
+        }
+      }
+    } catch {
+      // Ignore transient poll error
+    }
+  }, [authFetch, authUser]);
+
+  const refreshTransfers = useCallback(async () => {
+    if (!authUser) return;
+    try {
+      const res = await authFetch('/api/transfers');
+      if (res.ok) {
+        const data = await res.json();
+        if (Array.isArray(data.files)) {
+          setTransferFiles(data.files);
+        }
+      }
+    } catch {
+      // Ignore
+    }
+  }, [authFetch, authUser]);
+
+  useEffect(() => {
+    detectHardwareCapabilities().then(setCapabilities).catch(() => {});
+  }, []);
+
+  useEffect(() => {
+    if (!authUser) return;
+    refreshSystemStatus();
+    refreshAdbDevices();
+    refreshTransfers();
+    refreshSubscription();
+    // Auto-route payment gateway return callbacks to Plans & Billing
+    try {
+      const params = new URLSearchParams(window.location.search);
+      if (params.get('payment')) {
+        setSection('subscription');
+      }
+    } catch {
+      // ignore
+    }
+    const poll = window.setInterval(refreshSystemStatus, 8000);
+    return () => window.clearInterval(poll);
+  }, [authUser, refreshSystemStatus, refreshAdbDevices, refreshTransfers, refreshSubscription]);
+
+  // Real-time stream telemetry & Web Audio peak meter loop
+  useEffect(() => {
+    if (!stream) {
+      setTelemetry((prev) => ({
+        ...prev,
+        active: false,
+        currentFps: 0,
+        audioLevel: 0,
+        audioActive: false,
+      }));
+      return;
+    }
+
+    const audioTracks = stream.getAudioTracks();
+    let audioCtx: AudioContext | null = null;
+    let analyser: AnalyserNode | null = null;
+    let freqData: Uint8Array<ArrayBuffer> | null = null;
+
+    if (audioTracks.length > 0 && typeof AudioContext !== 'undefined') {
+      try {
+        audioCtx = new AudioContext();
+        const src = audioCtx.createMediaStreamSource(new MediaStream([audioTracks[0]]));
+        analyser = audioCtx.createAnalyser();
+        analyser.fftSize = 256;
+        src.connect(analyser);
+        freqData = new Uint8Array(new ArrayBuffer(analyser.frequencyBinCount));
+        audioCtxRef.current = audioCtx;
+        analyserRef.current = analyser;
+      } catch {
+        // Audio metering unavailable
+      }
+    }
+
+    let rafId = 0;
+    let lastSample = performance.now();
+    let lastFrameCount = 0;
+    let lastPaintTime = performance.now();
+    const startWall = performance.now();
+    let smoothedDelta = 16.7;
+
+    const tick = (now: number) => {
+      const video = videoRef.current;
+      const frameDelta = Math.max(0, now - lastPaintTime);
+      lastPaintTime = now;
+      smoothedDelta = smoothedDelta * 0.85 + frameDelta * 0.15;
+
+      let audioLevel = 0;
+      if (analyser && freqData) {
+        analyser.getByteFrequencyData(freqData);
+        let sum = 0;
+        for (let i = 0; i < freqData.length; i++) sum += freqData[i];
+        audioLevel = Math.min(1, sum / (freqData.length * 140));
+      }
+
+      if (now - lastSample >= 500 && video) {
+        const dtSec = (now - lastSample) / 1000;
+        const qualityInfo =
+          typeof video.getVideoPlaybackQuality === 'function'
+            ? video.getVideoPlaybackQuality()
+            : null;
+        const total = qualityInfo?.totalVideoFrames ?? 0;
+        const dropped = qualityInfo?.droppedVideoFrames ?? 0;
+        const fps = total > 0 ? Math.round((total - lastFrameCount) / dtSec) : Math.round(1000 / Math.max(1, smoothedDelta));
+        const elapsedSec = Math.max(0.5, (now - startWall) / 1000);
+        const avgFps = total > 0 ? Math.round(total / elapsedSec) : fps;
+
+        lastFrameCount = total;
+        lastSample = now;
+
+        const w = video.videoWidth || 0;
+        const h = video.videoHeight || 0;
+        const estMbps = quality.bitrateMbps * (fps > 0 && quality.fps > 0 ? Math.min(1.15, fps / quality.fps) : 1);
+
+        setTelemetry((prev) => ({
+          ...prev,
+          active: true,
+          width: w,
+          height: h,
+          currentFps: Math.max(0, fps),
+          averageFps: Math.max(0, avgFps),
+          droppedFrames: dropped,
+          totalFrames: total,
+          frameTimeMs: smoothedDelta,
+          estimatedBitrateMbps: Math.max(0, estMbps),
+          audioActive: audioTracks.length > 0,
+          audioLevel,
+        }));
+      } else if (analyser) {
+        setTelemetry((prev) => ({ ...prev, audioLevel }));
+      }
+
+      rafId = requestAnimationFrame(tick);
+    };
+
+    rafId = requestAnimationFrame(tick);
+
+    return () => {
+      cancelAnimationFrame(rafId);
+      if (audioCtx) {
+        audioCtx.close().catch(() => {});
+      }
+      audioCtxRef.current = null;
+      analyserRef.current = null;
+    };
+  }, [stream, quality.bitrateMbps, quality.fps]);
+
+  const stopRecording = useCallback(() => {
+    const rec = mediaRecorderRef.current;
+    if (rec && rec.state !== 'inactive') {
+      rec.stop();
+    }
+    if (recordTimerRef.current) {
+      window.clearInterval(recordTimerRef.current);
+      recordTimerRef.current = null;
+    }
+    if (micStreamRef.current) {
+      micStreamRef.current.getTracks().forEach((t) => t.stop());
+      micStreamRef.current = null;
+    }
+    setIsRecording(false);
+    setIsPaused(false);
+  }, []);
+
+  const stopMirror = useCallback(() => {
+    stopRecording();
+    if (webUsbMirrorHandleRef.current) {
+      webUsbMirrorHandleRef.current.stop();
+      webUsbMirrorHandleRef.current = null;
+    }
+    if (stream) {
+      stream.getTracks().forEach((t) => t.stop());
+    }
+    setStream(null);
+    notify('Screen mirroring stopped.', 'info');
+  }, [stream, stopRecording, notify]);
+
+  const handleConnectWebUsb = useCallback(async (): Promise<WebUsbDeviceDetails | null> => {
+    if (webUsbConnection) {
+      try {
+        await webUsbConnection.adb.close();
+      } catch {
+        // ignore
+      }
+      setWebUsbConnection(null);
+    }
+    const details = await connectWebUsbAdb();
+    if (!details) return null;
+    setWebUsbConnection(details);
+
+    const devId = `usb-adb-${details.serial}`;
+    const newDev: TrustedDevice = {
+      id: devId,
+      name: details.name,
+      model: details.model,
+      manufacturer: details.manufacturer,
+      androidVersion: details.androidVersion,
+      resolution: details.resolution,
+      batteryLevel: details.batteryLevel,
+      connectionType: 'usb',
+      endpoint: details.serial,
+      lastConnectedAt: details.connectedAt,
+      trusted: true,
+    };
+    setTrustedDevices((prev) => {
+      const exists = prev.find((d) => d.id === devId);
+      if (exists) {
+        return prev.map((d) => (d.id === devId ? { ...d, ...newDev } : d));
+      }
+      return [newDev, ...prev];
+    });
+    setActiveDeviceId(devId);
+
+    details.adb.disconnected
+      .then(() => {
+        setWebUsbConnection((curr) => (curr?.serial === details.serial ? null : curr));
+        if (webUsbMirrorHandleRef.current) {
+          webUsbMirrorHandleRef.current.stop();
+          webUsbMirrorHandleRef.current = null;
+          setStream(null);
+        }
+      })
+      .catch(() => {});
+
+    notify(`USB ADB connected to ${details.name}`, 'success');
+    return details;
+  }, [webUsbConnection, notify]);
+
+  const handleDisconnectWebUsb = useCallback(async () => {
+    if (webUsbMirrorHandleRef.current) {
+      webUsbMirrorHandleRef.current.stop();
+      webUsbMirrorHandleRef.current = null;
+      setStream(null);
+    }
+    if (webUsbConnection) {
+      try {
+        await webUsbConnection.adb.close();
+      } catch {
+        // ignore
+      }
+      setWebUsbConnection(null);
+      notify('Disconnected USB ADB device.', 'info');
+    }
+  }, [webUsbConnection, notify]);
+
+  const handleStartWebUsbMirror = useCallback(async () => {
+    let target = webUsbConnection;
+    if (!target) {
+      target = await handleConnectWebUsb();
+      if (!target) return;
+    }
+    stopRecording();
+    if (webUsbMirrorHandleRef.current) {
+      webUsbMirrorHandleRef.current.stop();
+      webUsbMirrorHandleRef.current = null;
+    }
+    if (stream) {
+      stream.getTracks().forEach((t) => t.stop());
+    }
+    const handle = await startWebUsbLiveStream(target.adb, Math.min(60, quality.fps));
+    webUsbMirrorHandleRef.current = handle;
+    setStream(handle.stream);
+    setTelemetry((prev) => ({
+      ...prev,
+      active: true,
+      sourceLabel: `${target.name} (In-App USB ADB)`,
+      width: handle.width,
+      height: handle.height,
+      captureStartedAt: Date.now(),
+      lastError: null,
+    }));
+    notify(`In-app USB mirroring started (${target.name}).`, 'success');
+  }, [webUsbConnection, handleConnectWebUsb, stopRecording, stream, quality.fps, notify]);
+
+  const stopCompanionSession = useCallback(() => {
+    if (companionBridgeRef.current) {
+      companionBridgeRef.current.close();
+      companionBridgeRef.current = null;
+    }
+    setCompanionSession(null);
+    setCompanionPhase('idle');
+    setCompanionPhoneInfo(null);
+  }, []);
+
+  const startCompanionSession = useCallback(async () => {
+    stopCompanionSession();
+    setCompanionPhase('connecting');
+    try {
+      const res = await authFetch('/api/companion/session', { method: 'POST' });
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.error || 'Unable to create wireless QR room.');
+      }
+      setCompanionSession({
+        code: data.code,
+        joinUrl: data.joinUrl,
+        qrDataUrl: data.qrDataUrl || null,
+        expiresAt: data.expiresAt,
+      });
+
+      const bridge = createHostCompanionBridge({
+        code: data.code,
+        onPhaseChange: (phase) => setCompanionPhase(phase),
+        onPhoneJoined: () => {
+          notify('Phone connected! Tap "Mirror Phone Screen" on your Android phone.', 'success');
+        },
+        onDeviceInfo: (info) => {
+          setCompanionPhoneInfo(info);
+          const devId = `wifi-qr-${data.code}`;
+          const label = info.name || 'Wireless Android Phone';
+          const newDev: TrustedDevice = {
+            id: devId,
+            name: label,
+            model: label,
+            manufacturer: 'Android',
+            androidVersion: info.platform || 'Wireless',
+            resolution: info.resolution || 'Auto',
+            batteryLevel: info.batteryLevel ?? null,
+            connectionType: 'wifi',
+            endpoint: `Room ${data.code}`,
+            lastConnectedAt: new Date().toISOString(),
+            trusted: true,
+          };
+          setTrustedDevices((prev) => {
+            const exists = prev.find((d) => d.id === devId);
+            if (exists) return prev.map((d) => (d.id === devId ? { ...d, ...newDev } : d));
+            return [newDev, ...prev];
+          });
+          setActiveDeviceId(devId);
+        },
+        onStream: (remoteStream) => {
+          stopRecording();
+          if (webUsbMirrorHandleRef.current) {
+            webUsbMirrorHandleRef.current.stop();
+            webUsbMirrorHandleRef.current = null;
+          }
+          setStream((prevStream) => {
+            if (prevStream && prevStream !== remoteStream) {
+              prevStream.getTracks().forEach((t) => t.stop());
+            }
+            return remoteStream;
+          });
+          const trackLabel = remoteStream.getVideoTracks()[0]?.label || 'Wireless Phone Mirror';
+          setTelemetry((prev) => ({
+            ...prev,
+            active: true,
+            sourceLabel: trackLabel,
+            captureStartedAt: Date.now(),
+            lastError: null,
+          }));
+          notify('Wireless Android screen stream is now live!', 'success');
+        },
+        onStreamStopped: () => {
+          stopRecording();
+          setStream(null);
+          notify('Phone stopped wireless screen mirroring.', 'info');
+        },
+        onPhoneLeft: () => {
+          stopRecording();
+          setStream(null);
+        },
+        onError: (msg) => {
+          notify(msg, 'error');
+        },
+      });
+      companionBridgeRef.current = bridge;
+    } catch (err) {
+      setCompanionPhase('error');
+      notify(err instanceof Error ? err.message : 'Unable to start wireless QR session.', 'error');
+    }
+  }, [authFetch, notify, stopCompanionSession, stopRecording]);
+
+  useEffect(() => {
+    return () => {
+      companionBridgeRef.current?.close();
+      webUsbMirrorHandleRef.current?.stop();
+    };
+  }, []);
+
+  const startMirror = useCallback(async () => {
+    if (!navigator.mediaDevices?.getDisplayMedia) {
+      setTelemetry((prev) => ({
+        ...prev,
+        lastError: 'Display capture is not supported by this browser. Use Chrome or Edge.',
+      }));
+      notify('Display capture is unsupported in this browser.', 'error');
+      return;
+    }
+    try {
+      const dims = resolutionToConstraints(quality.resolution);
+      const captureStream = await navigator.mediaDevices.getDisplayMedia({
+        video: {
+          ...(dims.width ? { width: { ideal: dims.width } } : {}),
+          ...(dims.height ? { height: { ideal: dims.height } } : {}),
+          frameRate: { ideal: quality.fps, max: quality.fps },
+        },
+        audio: audio.source === 'stream',
+      });
+
+      const videoTrack = captureStream.getVideoTracks()[0];
+      const label = videoTrack?.label || 'Live Display Stream';
+      videoTrack?.addEventListener('ended', () => {
+        stopRecording();
+        setStream(null);
+      });
+
+      setStream(captureStream);
+      setTelemetry((prev) => ({
+        ...prev,
+        active: true,
+        sourceLabel: label,
+        captureStartedAt: Date.now(),
+        lastError: null,
+      }));
+      notify(`Mirroring started (${label}).`, 'success');
+    } catch (err) {
+      if (err instanceof DOMException && err.name === 'NotAllowedError') {
+        notify('Screen capture permission was cancelled.', 'info');
+        return;
+      }
+      const message = err instanceof Error ? err.message : 'Unable to start screen capture.';
+      setTelemetry((prev) => ({ ...prev, lastError: message }));
+      notify(message, 'error');
+    }
+  }, [quality.resolution, quality.fps, audio.source, stopRecording, notify]);
+
+  const toggleRecord = useCallback(async () => {
+    if (isRecording) {
+      stopRecording();
+      return;
+    }
+    if (!stream) {
+      notify('Start live mirroring before recording.', 'info');
+      return;
+    }
+    try {
+      const tracks: MediaStreamTrack[] = [...stream.getVideoTracks()];
+      if (audio.source === 'stream') {
+        tracks.push(...stream.getAudioTracks());
+      } else if (audio.source === 'microphone' && navigator.mediaDevices?.getUserMedia) {
+        try {
+          const mic = await navigator.mediaDevices.getUserMedia({ audio: true });
+          micStreamRef.current = mic;
+          tracks.push(...mic.getAudioTracks());
+        } catch {
+          notify('Microphone access denied; recording video only.', 'info');
+        }
+      }
+
+      const mixed = new MediaStream(tracks);
+      const chosen = chooseRecordingMimeType(preferences.recordingFormat, quality.codec);
+      const recorder = new MediaRecorder(mixed, {
+        mimeType: chosen.mimeType,
+        videoBitsPerSecond: quality.bitrateMbps * 1_000_000,
+      });
+
+      recordChunksRef.current = [];
+      let totalBytes = 0;
+      recordStartRef.current = Date.now();
+      setRecordingDuration(0);
+      setRecordingBytes(0);
+
+      recorder.ondataavailable = (event) => {
+        if (event.data && event.data.size > 0) {
+          recordChunksRef.current.push(event.data);
+          totalBytes += event.data.size;
+          setRecordingBytes(totalBytes);
+        }
+      };
+
+      recorder.onstop = () => {
+        const blob = new Blob(recordChunksRef.current, { type: chosen.mimeType });
+        const url = URL.createObjectURL(blob);
+        const duration = Math.max(1, Math.round((Date.now() - recordStartRef.current) / 1000));
+        const recItem: CapturedRecording = {
+          id: `rec-${Date.now()}`,
+          name: `exclusive-mirror-${new Date().toISOString().replace(/[:.]/g, '-')}.${chosen.ext}`,
+          url,
+          sizeBytes: blob.size,
+          durationSec: duration,
+          codec: chosen.label,
+          resolution: telemetry.width ? `${telemetry.width}×${telemetry.height}` : quality.resolution,
+          fps: telemetry.currentFps || quality.fps,
+          createdAt: new Date().toISOString(),
+          kind: 'video',
+        };
+        setRecordings((prev) => [recItem, ...prev]);
+        notify('Recording saved to Session Captures.', 'success');
+      };
+
+      recorder.start(1000);
+      mediaRecorderRef.current = recorder;
+      setIsRecording(true);
+      setIsPaused(false);
+      recordTimerRef.current = window.setInterval(() => {
+        setRecordingDuration((d) => d + 1);
+      }, 1000);
+      notify(`Recording started (${chosen.label}).`, 'success');
+    } catch (err) {
+      notify(err instanceof Error ? err.message : 'Unable to start MediaRecorder.', 'error');
+    }
+  }, [isRecording, stopRecording, stream, audio.source, preferences.recordingFormat, quality.codec, quality.bitrateMbps, quality.resolution, quality.fps, telemetry.width, telemetry.height, telemetry.currentFps, notify]);
+
+  const togglePauseRecord = useCallback(() => {
+    const rec = mediaRecorderRef.current;
+    if (!rec) return;
+    if (rec.state === 'recording') {
+      rec.pause();
+      setIsPaused(true);
+      if (recordTimerRef.current) {
+        window.clearInterval(recordTimerRef.current);
+        recordTimerRef.current = null;
+      }
+    } else if (rec.state === 'paused') {
+      rec.resume();
+      setIsPaused(false);
+      recordTimerRef.current = window.setInterval(() => {
+        setRecordingDuration((d) => d + 1);
+      }, 1000);
+    }
+  }, []);
+
+  const captureScreenshot = useCallback(async () => {
+    const video = videoRef.current;
+    if (video && stream && video.videoWidth > 0) {
+      const canvas = document.createElement('canvas');
+      canvas.width = video.videoWidth;
+      canvas.height = video.videoHeight;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) return;
+      ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+      canvas.toBlob((blob) => {
+        if (!blob) return;
+        const url = URL.createObjectURL(blob);
+        const item: CapturedRecording = {
+          id: `shot-${Date.now()}`,
+          name: `exclusive-mirror-shot-${Date.now()}.png`,
+          url,
+          sizeBytes: blob.size,
+          durationSec: 0,
+          codec: 'PNG',
+          resolution: `${canvas.width}×${canvas.height}`,
+          fps: 0,
+          createdAt: new Date().toISOString(),
+          kind: 'screenshot',
+        };
+        setRecordings((prev) => [item, ...prev]);
+        notify(`Captured ${canvas.width}×${canvas.height} screenshot.`, 'success');
+      }, 'image/png');
+      return;
+    }
+
+    if (webUsbConnection?.adb) {
+      try {
+        const blob = await captureWebUsbScreenshot(webUsbConnection.adb);
+        const url = URL.createObjectURL(blob);
+        setRecordings((prev) => [
+          {
+            id: `shot-${Date.now()}`,
+            name: `exclusive-mirror-usb-${Date.now()}.png`,
+            url,
+            sizeBytes: blob.size,
+            durationSec: 0,
+            codec: 'PNG (USB ADB)',
+            resolution: webUsbConnection.resolution || 'Device native',
+            fps: 0,
+            createdAt: new Date().toISOString(),
+            kind: 'screenshot',
+          },
+          ...prev,
+        ]);
+        notify(`Captured screenshot from ${webUsbConnection.name} via USB ADB.`, 'success');
+      } catch (err) {
+        notify(err instanceof Error ? err.message : 'USB ADB screenshot failed.', 'error');
+      }
+      return;
+    }
+
+    if (activeAdbSerial) {
+      try {
+        const res = await authFetch(`/api/adb/screenshot?serial=${encodeURIComponent(activeAdbSerial)}`);
+        if (!res.ok) throw new Error('ADB screenshot failed');
+        const blob = await res.blob();
+        const url = URL.createObjectURL(blob);
+        setRecordings((prev) => [
+          {
+            id: `shot-${Date.now()}`,
+            name: `exclusive-mirror-adb-${Date.now()}.png`,
+            url,
+            sizeBytes: blob.size,
+            durationSec: 0,
+            codec: 'PNG (ADB)',
+            resolution: 'Device native',
+            fps: 0,
+            createdAt: new Date().toISOString(),
+            kind: 'screenshot',
+          },
+          ...prev,
+        ]);
+        notify('Captured screenshot directly via ADB.', 'success');
+      } catch (err) {
+        notify(err instanceof Error ? err.message : 'Screenshot failed.', 'error');
+      }
+      return;
+    }
+
+    notify('Start live mirroring or connect a USB ADB device to take a screenshot.', 'info');
+  }, [stream, webUsbConnection, activeAdbSerial, authFetch, notify]);
+
+  const sendAdbInput = useCallback(
+    async (payload: Record<string, unknown>, quiet = false) => {
+      if (webUsbConnection?.adb) {
+        try {
+          await sendWebUsbInput(webUsbConnection.adb, payload);
+        } catch (err) {
+          if (!quiet) {
+            notify(err instanceof Error ? err.message : 'USB input command failed.', 'error');
+          }
+        }
+        return;
+      }
+
+      if (!activeAdbSerial) {
+        if (!quiet) notify('Connect your phone via In-App USB ADB to send hardware controls.', 'info');
+        return;
+      }
+      try {
+        const res = await authFetch('/api/adb/input', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ serial: activeAdbSerial, ...payload }),
+        });
+        const data = await res.json();
+        if (!res.ok && !quiet) notify(data.error || 'Input dispatch failed.', 'error');
+      } catch {
+        if (!quiet) notify('Unable to dispatch ADB input.', 'error');
+      }
+    },
+    [webUsbConnection, activeAdbSerial, authFetch, notify]
+  );
+
+  const handleStageTap = useCallback(
+    (nx: number, ny: number) => {
+      const targetW = telemetry.width || 1080;
+      const targetH = telemetry.height || 2400;
+      sendAdbInput({ type: 'tap', x: Math.round(nx * targetW), y: Math.round(ny * targetH) }, true);
+    },
+    [sendAdbInput, telemetry.width, telemetry.height]
+  );
+
+  const handleStageSwipe = useCallback(
+    (x1: number, y1: number, x2: number, y2: number) => {
+      const targetW = telemetry.width || 1080;
+      const targetH = telemetry.height || 2400;
+      sendAdbInput(
+        {
+          type: 'swipe',
+          x1: Math.round(x1 * targetW),
+          y1: Math.round(y1 * targetH),
+          x2: Math.round(x2 * targetW),
+          y2: Math.round(y2 * targetH),
+          duration: 240,
+        },
+        true
+      );
+    },
+    [sendAdbInput, telemetry.width, telemetry.height]
+  );
+
+  const handleClipboardSync = useCallback(async () => {
+    if (!navigator.clipboard?.readText) {
+      notify('Clipboard API unavailable in this browser context.', 'error');
+      return;
+    }
+    try {
+      const text = await navigator.clipboard.readText();
+      if (!text.trim()) {
+        notify('Clipboard is currently empty.', 'info');
+        return;
+      }
+      if (webUsbConnection?.adb || activeAdbSerial) {
+        await sendAdbInput({ type: 'text', text: text.trim().slice(0, 120) });
+        notify('Synced clipboard text to connected Android device.', 'success');
+      } else {
+        notify('Clipboard text read. Connect USB ADB to push directly to Android.', 'info');
+      }
+    } catch {
+      notify('Clipboard permission denied.', 'error');
+    }
+  }, [webUsbConnection, activeAdbSerial, sendAdbInput, notify]);
+
+  const uploadFiles = useCallback(
+    (fileList: FileList | File[], direction: 'pc-to-android' | 'android-to-pc', pushAdb: boolean) => {
+      const items = Array.from(fileList);
+      items.forEach((file) => {
+        const id = `up-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+        const entry: ActiveUploadItem = {
+          id,
+          name: file.name,
+          size: file.size,
+          progress: 0,
+          speedMbps: 0,
+          status: 'uploading',
+          direction,
+          file,
+        };
+        setActiveUploads((prev) => [entry, ...prev]);
+
+        const xhr = new XMLHttpRequest();
+        uploadXhrMapRef.current.set(id, xhr);
+        const startTime = performance.now();
+
+        xhr.upload.onprogress = (ev) => {
+          if (!ev.lengthComputable) return;
+          const pct = Math.round((ev.loaded / ev.total) * 100);
+          const sec = Math.max(0.05, (performance.now() - startTime) / 1000);
+          const speed = ev.loaded / (1024 * 1024) / sec;
+          setActiveUploads((prev) =>
+            prev.map((u) => (u.id === id ? { ...u, progress: pct, speedMbps: speed } : u))
+          );
+        };
+
+        xhr.onload = () => {
+          uploadXhrMapRef.current.delete(id);
+          if (xhr.status >= 200 && xhr.status < 300) {
+            setActiveUploads((prev) => prev.filter((u) => u.id !== id));
+            refreshTransfers();
+            notify(`Uploaded ${file.name}.`, 'success');
+          } else {
+            setActiveUploads((prev) =>
+              prev.map((u) => (u.id === id ? { ...u, status: 'error', error: 'Upload rejected' } : u))
+            );
+          }
+        };
+
+        xhr.onerror = () => {
+          uploadXhrMapRef.current.delete(id);
+          setActiveUploads((prev) =>
+            prev.map((u) => (u.id === id ? { ...u, status: 'error', error: 'Network error' } : u))
+          );
+        };
+
+        xhr.onabort = () => {
+          uploadXhrMapRef.current.delete(id);
+          setActiveUploads((prev) =>
+            prev.map((u) => (u.id === id ? { ...u, status: 'cancelled' } : u))
+          );
+        };
+
+        const form = new FormData();
+        form.append('file', file);
+        form.append('direction', direction);
+        if (pushAdb && activeAdbSerial) {
+          form.append('serial', activeAdbSerial);
+        }
+
+        xhr.open('POST', '/api/transfers/upload');
+        xhr.withCredentials = true;
+        if (authTokenRef.current) {
+          xhr.setRequestHeader('Authorization', `Bearer ${authTokenRef.current}`);
+        }
+        xhr.send(form);
+      });
+    },
+    [activeAdbSerial, refreshTransfers, notify]
+  );
+
+  const cancelUpload = useCallback((id: string) => {
+    const xhr = uploadXhrMapRef.current.get(id);
+    if (xhr) xhr.abort();
+  }, []);
+
+  const retryUpload = useCallback(
+    (item: ActiveUploadItem) => {
+      setActiveUploads((prev) => prev.filter((u) => u.id !== item.id));
+      uploadFiles([item.file], item.direction, Boolean(activeAdbSerial));
+    },
+    [uploadFiles, activeAdbSerial]
+  );
+
+  const deleteTransferFile = useCallback(
+    async (id: string) => {
+      try {
+        const res = await authFetch(`/api/transfers/${encodeURIComponent(id)}`, { method: 'DELETE' });
+        if (!res.ok) throw new Error('Delete failed');
+        setTransferFiles((prev) => prev.filter((f) => f.id !== id));
+        notify('Removed staged file.', 'info');
+      } catch (err) {
+        notify(err instanceof Error ? err.message : 'Unable to delete file.', 'error');
+      }
+    },
+    [authFetch, notify]
+  );
+
+  const activeNav = NAV_ITEMS.find((i) => i.id === section) || NAV_ITEMS[0];
+
+  const handleStageDrop = useCallback(
+    (files: FileList) => {
+      uploadFiles(files, 'pc-to-android', Boolean(activeAdbSerial));
+      setSection('transfer');
+    },
+    [uploadFiles, activeAdbSerial]
+  );
+
+  const renderView = () => {
+    switch (section) {
+      case 'dashboard':
+        return (
+          <DashboardView
+            stream={stream}
+            videoRef={videoRef}
+            telemetry={telemetry}
+            systemStatus={systemStatus}
+            activeDevice={activeDevice}
+            quality={quality}
+            audio={audio}
+            isRecording={isRecording}
+            isPaused={isPaused}
+            recordingDuration={recordingDuration}
+            adbDevicesCount={adbDevices.length}
+            transferCount={transferFiles.length}
+            onStartMirror={startMirror}
+            onStopMirror={stopMirror}
+            onScreenshot={captureScreenshot}
+            onToggleRecord={toggleRecord}
+            onTogglePauseRecord={togglePauseRecord}
+            onNavigate={setSection}
+            onRefreshSystem={refreshSystemStatus}
+            onFileDrop={handleStageDrop}
+            onStageTap={handleStageTap}
+            onStageSwipe={handleStageSwipe}
+          />
+        );
+      case 'connect':
+        return (
+          <ConnectView
+            systemStatus={systemStatus}
+            adbDevices={adbDevices}
+            capabilities={capabilities}
+            trustedDevices={trustedDevices}
+            activeDeviceId={activeDeviceId}
+            autoReconnect={preferences.autoReconnect}
+            quality={quality}
+            onToggleAutoReconnect={(next) =>
+              setPreferences((p) => ({ ...p, autoReconnect: next }))
+            }
+            onRefreshAdb={refreshAdbDevices}
+            onSelectActiveDevice={setActiveDeviceId}
+            onRenameDevice={(id, name) =>
+              setTrustedDevices((prev) =>
+                prev.map((d) => (d.id === id ? { ...d, name } : d))
+              )
+            }
+            onRemoveDevice={(id) => {
+              setTrustedDevices((prev) => prev.filter((d) => d.id !== id));
+              if (activeDeviceId === id) setActiveDeviceId(null);
+            }}
+            onAddTrustedDevice={(device) => {
+              setTrustedDevices((prev) => {
+                const exists = prev.find((d) => d.id === device.id);
+                if (exists) {
+                  return prev.map((d) =>
+                    d.id === device.id ? { ...d, lastConnectedAt: device.lastConnectedAt } : d
+                  );
+                }
+                return [device, ...prev];
+              });
+              setActiveDeviceId(device.id);
+            }}
+            onNotify={notify}
+            authFetch={authFetch}
+            onUpgradeRequired={setUpgradePrompt}
+            webUsbConnection={webUsbConnection}
+            isStreamActive={Boolean(stream)}
+            onConnectWebUsb={handleConnectWebUsb}
+            onDisconnectWebUsb={handleDisconnectWebUsb}
+            onStartWebUsbMirror={handleStartWebUsbMirror}
+            onCaptureScreenshot={captureScreenshot}
+            onOpenMirrorView={() => setSection('mirror')}
+            companionSession={companionSession}
+            companionPhase={companionPhase}
+            companionPhoneInfo={companionPhoneInfo}
+            onStartCompanionSession={startCompanionSession}
+            onStopCompanionSession={stopCompanionSession}
+          />
+        );
+      case 'mirror':
+        return (
+          <MirrorView
+            stream={stream}
+            videoRef={videoRef}
+            telemetry={telemetry}
+            systemStatus={systemStatus}
+            capabilities={capabilities}
+            activeDevice={activeDevice}
+            quality={quality}
+            audio={audio}
+            isRecording={isRecording}
+            isPaused={isPaused}
+            recordingDuration={recordingDuration}
+            onChangeQuality={(patch) => setQuality((q) => ({ ...q, ...patch }))}
+            onChangeAudio={(patch) => setAudio((a) => ({ ...a, ...patch }))}
+            onStartMirror={startMirror}
+            onStopMirror={stopMirror}
+            onScreenshot={captureScreenshot}
+            onToggleRecord={toggleRecord}
+            onTogglePauseRecord={togglePauseRecord}
+            onHardwareKey={(key) => sendAdbInput({ type: 'keyevent', key })}
+            onSendText={(text) => sendAdbInput({ type: 'text', text })}
+            onClipboardSync={handleClipboardSync}
+            onFileDrop={handleStageDrop}
+            onStageTap={handleStageTap}
+            onStageSwipe={handleStageSwipe}
+            effectivePlan={effectivePlan}
+            onUpgradeRequired={setUpgradePrompt}
+          />
+        );
+      case 'live-studio':
+        return (
+          <LiveStudioView
+            stream={stream}
+            telemetry={telemetry}
+            systemStatus={systemStatus}
+            capabilities={capabilities}
+            isRecording={isRecording}
+            recordingDuration={recordingDuration}
+            recordingBytes={recordingBytes}
+            recordings={recordings}
+            onStartMirror={startMirror}
+            onToggleRecord={toggleRecord}
+            onDeleteRecording={(id) =>
+              setRecordings((prev) => {
+                const target = prev.find((r) => r.id === id);
+                if (target) URL.revokeObjectURL(target.url);
+                return prev.filter((r) => r.id !== id);
+              })
+            }
+            onNotify={notify}
+            authFetch={authFetch}
+            authUser={authUser}
+            onUserUpdated={setAuthUser}
+            onRefreshUser={refreshAuthUser}
+            effectivePlan={effectivePlan}
+            onUpgradeRequired={setUpgradePrompt}
+          />
+        );
+      case 'gaming':
+        return (
+          <GamingView
+            stream={stream}
+            videoRef={videoRef}
+            telemetry={telemetry}
+            quality={quality}
+            audio={audio}
+            activeDevice={activeDevice}
+            keyMappings={keyMappings}
+            isRecording={isRecording}
+            isPaused={isPaused}
+            recordingDuration={recordingDuration}
+            reduceAnimations={preferences.reduceAnimationsInGaming}
+            onChangeQuality={(patch) => setQuality((q) => ({ ...q, ...patch }))}
+            onToggleReduceAnimations={(next) =>
+              setPreferences((p) => ({ ...p, reduceAnimationsInGaming: next }))
+            }
+            onUpdateKeyMappings={setKeyMappings}
+            onResetKeyMappings={() => {
+              setKeyMappings(DEFAULT_KEY_MAPPINGS);
+              notify('Keyboard bindings restored to defaults.', 'info');
+            }}
+            onStartMirror={startMirror}
+            onStopMirror={stopMirror}
+            onScreenshot={captureScreenshot}
+            onToggleRecord={toggleRecord}
+            onTogglePauseRecord={togglePauseRecord}
+            onStageTap={handleStageTap}
+            onStageSwipe={handleStageSwipe}
+            onNotify={notify}
+            activeAdbSerial={activeAdbSerial}
+            authFetch={authFetch}
+          />
+        );
+      case 'recording':
+        return (
+          <RecordingView
+            stream={stream}
+            telemetry={telemetry}
+            quality={quality}
+            audio={audio}
+            preferences={preferences}
+            isRecording={isRecording}
+            isPaused={isPaused}
+            recordingDuration={recordingDuration}
+            recordingBytes={recordingBytes}
+            recordings={recordings}
+            onChangeQuality={(patch) => setQuality((q) => ({ ...q, ...patch }))}
+            onChangeAudio={(patch) => setAudio((a) => ({ ...a, ...patch }))}
+            onChangePreferences={(patch) => setPreferences((p) => ({ ...p, ...patch }))}
+            onStartMirror={startMirror}
+            onToggleRecord={toggleRecord}
+            onTogglePauseRecord={togglePauseRecord}
+            onScreenshot={captureScreenshot}
+            onDeleteRecording={(id) =>
+              setRecordings((prev) => {
+                const target = prev.find((r) => r.id === id);
+                if (target) URL.revokeObjectURL(target.url);
+                return prev.filter((r) => r.id !== id);
+              })
+            }
+          />
+        );
+      case 'transfer':
+        return (
+          <TransferView
+            files={transferFiles}
+            activeUploads={activeUploads}
+            activeAdbSerial={activeAdbSerial}
+            onUploadFiles={uploadFiles}
+            onCancelUpload={cancelUpload}
+            onRetryUpload={retryUpload}
+            onDeleteFile={deleteTransferFile}
+            onRefresh={refreshTransfers}
+          />
+        );
+      case 'settings':
+        return (
+          <SettingsView
+            preferences={preferences}
+            quality={quality}
+            authUser={authUser!}
+            authFetch={authFetch}
+            onLogout={handleLogout}
+            onMetaUpdated={setAuthMeta}
+            onChangePreferences={(patch) => setPreferences((p) => ({ ...p, ...patch }))}
+            onChangeQuality={(patch) => setQuality((q) => ({ ...q, ...patch }))}
+            onOpenWizard={() => setWizardOpen(true)}
+            onResetDefaults={() => {
+              setPreferences(DEFAULT_PREFERENCES);
+              setQuality(DEFAULT_QUALITY);
+              setAudio(DEFAULT_AUDIO);
+              notify('Settings restored to defaults.', 'info');
+            }}
+            onNotify={notify}
+          />
+        );
+      case 'profile':
+        return (
+          <ProfileView
+            authUser={authUser!}
+            effectivePlan={effectivePlan}
+            subscription={subscription}
+            authFetch={authFetch}
+            onUserUpdated={setAuthUser}
+            onUpgradeRequired={setUpgradePrompt}
+            onNavigateSubscription={() => setSection('subscription')}
+            onLogoutAll={handleLogoutAll}
+            onNotify={notify}
+          />
+        );
+      case 'subscription':
+        return (
+          <SubscriptionView
+            authFetch={authFetch}
+            preselectedPlan={preselectedPlan}
+            onSubscriptionChanged={refreshSubscription}
+            onNotify={notify}
+          />
+        );
+      case 'admin':
+        return authUser?.role === 'admin' ? (
+          <AdminConsoleView
+            authFetch={authFetch}
+            onNotify={notify}
+            onPolicyUpdated={refreshAuthMeta}
+          />
+        ) : (
+          <div className="rounded-xl bg-[#0D1017] p-8 panel-border text-sm text-[#94A3B8]">
+            Administrator access is required to view this console.
+          </div>
+        );
+      case 'about':
+        return <AboutView systemStatus={systemStatus} capabilities={capabilities} />;
+    }
+  };
+
+  const sidebarContent = (
+    <div className="flex h-full flex-col bg-[#090C12] border-r border-white/10">
+      <div className="flex items-center gap-3 px-5 py-5 border-b border-white/8">
+        <div className="h-9 w-9 rounded-lg overflow-hidden bg-[#05070B] panel-border shrink-0 flex items-center justify-center">
+          {!emblemFailed ? (
+            <img
+              src={EMBLEM_URL}
+              alt="Exclusive Mirror"
+              referrerPolicy="no-referrer"
+              onError={() => setEmblemFailed(true)}
+              className="h-full w-full object-cover"
+            />
+          ) : (
+            <MonitorPlay className="h-5 w-5 text-[#60A5FA]" />
+          )}
+        </div>
+        <span className="font-display text-base font-semibold tracking-tight text-white whitespace-nowrap shrink-0">
+          Exclusive Mirror
+        </span>
+      </div>
+
+      <nav className="flex-1 overflow-y-auto px-3 py-4 space-y-1">
+        {NAV_ITEMS.filter((item) => !item.adminOnly || authUser?.role === 'admin').map((item) => {
+          const active = section === item.id;
+          return (
+            <button
+              key={item.id}
+              type="button"
+              onClick={() => {
+                setSection(item.id);
+                setMobileMenuOpen(false);
+              }}
+              className={`w-full flex items-center gap-3 rounded-lg px-3.5 py-2.5 text-sm font-medium transition-colors whitespace-nowrap ${
+                active
+                  ? 'bg-[#141D2F] text-white accent-focus-border'
+                  : 'text-[#94A3B8] hover:text-white hover:bg-white/[0.04]'
+              }`}
+            >
+              <span className={active ? 'text-[#60A5FA]' : 'text-[#64748B]'}>{item.icon}</span>
+              {item.label}
+            </button>
+          );
+        })}
+      </nav>
+
+      <div className="px-5 py-4 border-t border-white/8 text-xs space-y-1">
+        <p className="text-[#94A3B8] truncate">
+          {activeDevice ? activeDevice.name : stream ? 'Live Capture Active' : 'No Device Selected'}
+        </p>
+        <p className="font-mono text-[11px] tabular-nums text-[#64748B]">
+          {stream ? `${telemetry.width}×${telemetry.height} · ${telemetry.currentFps} FPS` : `${quality.resolution} · ${quality.fps} FPS target`}
+        </p>
+      </div>
+    </div>
+  );
+
+  if (publicWatchToken) {
+    return <PublicWatchView token={publicWatchToken} />;
+  }
+
+  if (companionCode) {
+    return <MobileCompanionView code={companionCode} />;
+  }
+
+  if (authLoading) {
+    return (
+      <div className="min-h-screen w-full bg-[#07090D] text-slate-300 flex items-center justify-center">
+        <div className="flex items-center gap-3 text-sm">
+          <Loader2 className="h-5 w-5 animate-spin text-blue-500" />
+          <span>Initializing Exclusive Mirror Pro…</span>
+        </div>
+      </div>
+    );
+  }
+
+  if (!authUser) {
+    return (
+      <AuthGate
+        meta={authMeta}
+        onAuthenticated={handleAuthenticated}
+        onMetaRefresh={refreshAuthMeta}
+      />
+    );
+  }
+
+  return (
+    <div className="min-h-screen bg-[#07090D] text-[#E6EBF5] flex">
+      {/* Desktop Sidebar */}
+      <aside className="hidden lg:block w-[248px] shrink-0 sticky top-0 h-screen">
+        {sidebarContent}
+      </aside>
+
+      {/* Mobile Drawer */}
+      {mobileMenuOpen && (
+        <div className="fixed inset-0 z-50 lg:hidden flex">
+          <div
+            className="fixed inset-0 bg-black/70"
+            onClick={() => setMobileMenuOpen(false)}
+          />
+          <div className="relative z-10 w-[260px] max-w-[82vw] h-full">
+            {sidebarContent}
+          </div>
+        </div>
+      )}
+
+      {/* Main Content Area */}
+      <div className="flex-1 min-w-0 flex flex-col">
+        <header className="sticky top-0 z-30 flex h-16 items-center justify-between gap-6 border-b border-white/10 bg-[#07090D]/90 px-4 sm:px-6 lg:px-8 backdrop-blur-md">
+          <div className="flex items-center gap-3 min-w-0">
+            <button
+              type="button"
+              onClick={() => setMobileMenuOpen(true)}
+              className="lg:hidden rounded-lg p-2 text-[#94A3B8] hover:text-white hover:bg-white/5"
+              aria-label="Open navigation"
+            >
+              <Menu className="h-5 w-5" />
+            </button>
+            <h1 className="font-display text-lg font-semibold tracking-tight text-white whitespace-nowrap truncate">
+              {activeNav.label}
+            </h1>
+          </div>
+
+          <div className="flex items-center gap-3 shrink-0">
+            <button
+              type="button"
+              onClick={() => setSection('profile')}
+              title={`${authUser.displayName} (${effectivePlan?.name || 'BASIC'})`}
+              className="hidden sm:inline-flex items-center gap-2 rounded-lg bg-[#0D1017] px-3 py-1.5 text-xs text-[#CBD5E1] panel-border hover:bg-[#141A26] whitespace-nowrap cursor-pointer"
+            >
+              {authUser.avatarUrl ? (
+                <img
+                  src={authUser.avatarUrl}
+                  alt={authUser.displayName}
+                  referrerPolicy="no-referrer"
+                  className="h-5 w-5 rounded-full object-cover border border-white/15"
+                />
+              ) : (
+                <span className="text-xs leading-none">{authUser.emoji || '🎮'}</span>
+              )}
+              <span className="truncate max-w-[120px]">{authUser.displayName}</span>
+              <span className="font-mono text-[10px] uppercase text-[#60A5FA]">
+                {effectivePlan?.name || authUser.role}
+              </span>
+            </button>
+            <button
+              type="button"
+              onClick={handleLogout}
+              title="Sign Out"
+              aria-label="Sign Out"
+              className="inline-flex items-center justify-center rounded-lg bg-[#0D1017] p-2 text-[#94A3B8] panel-border hover:text-white hover:bg-[#161D2B] cursor-pointer"
+            >
+              <LogOut className="h-3.5 w-3.5" />
+            </button>
+            {stream ? (
+              <button
+                type="button"
+                onClick={stopMirror}
+                className="rounded-lg bg-[#2A141A] px-4 py-2 text-xs font-medium text-[#FCA5A5] panel-border hover:bg-[#3A1B23] whitespace-nowrap shrink-0"
+              >
+                Stop Mirror
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={startMirror}
+                className="rounded-lg bg-[#3B82F6] px-4 py-2 text-xs font-medium text-white transition-colors hover:bg-[#2563EB] whitespace-nowrap shrink-0"
+              >
+                Start Mirror
+              </button>
+            )}
+          </div>
+        </header>
+
+        <main className="flex-1 px-4 py-6 sm:px-6 lg:px-8 max-w-[1600px] w-full mx-auto">
+          {renderView()}
+        </main>
+      </div>
+
+      {/* First-Launch Setup Guide Modal (triggered explicitly from Settings) */}
+      {wizardOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4">
+          <div className="w-full max-w-lg rounded-xl bg-[#0D1017] p-6 panel-border space-y-5">
+            <div className="flex items-start justify-between gap-4">
+              <div>
+                <h2 className="text-lg font-semibold text-white">Windows First-Launch Setup Guide</h2>
+                <p className="mt-1 text-xs text-[#94A3B8]">
+                  Prepare your Android device and Windows 10/11 PC for 4K / 120 FPS mirroring.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setWizardOpen(false)}
+                className="rounded-lg p-1.5 text-[#94A3B8] hover:text-white"
+                aria-label="Close setup guide"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <ol className="space-y-3 text-xs text-[#CBD5E1] leading-relaxed">
+              <li>
+                <span className="font-semibold text-white">1. Enable Android Developer Options:</span>{' '}
+                Settings → About phone → tap Build number 7 times.
+              </li>
+              <li>
+                <span className="font-semibold text-white">2. Enable USB or Wireless Debugging:</span>{' '}
+                Developer options → turn on USB debugging (or Wireless debugging on Android 11+).
+              </li>
+              <li>
+                <span className="font-semibold text-white">3. Run Windows Companion Script:</span>{' '}
+                Download Setup-ExclusiveMirror.ps1 below to verify or install Android platform-tools
+                (ADB) and scrcpy with your configured codec and bitrate.
+              </li>
+              <li>
+                <span className="font-semibold text-white">4. Start Mirroring:</span>{' '}
+                Authorize your PC on the phone screen and begin capturing at your target resolution.
+              </li>
+            </ol>
+            <div className="flex flex-wrap items-center justify-end gap-2.5 pt-2 border-t border-white/8">
+              <button
+                type="button"
+                onClick={() => setWizardOpen(false)}
+                className="rounded-lg bg-[#161E2E] px-4 py-2 text-xs font-medium text-[#E2E8F0] panel-border hover:bg-[#1E2940]"
+              >
+                Close
+              </button>
+              <a
+                href={`/api/export/windows-setup?resolution=${encodeURIComponent(
+                  quality.resolution
+                )}&fps=${quality.fps}&bitrate=${quality.bitrateMbps}&codec=${quality.codec}`}
+                download="Setup-ExclusiveMirror.ps1"
+                className="inline-flex items-center gap-1.5 rounded-lg bg-[#3B82F6] px-4 py-2 text-xs font-medium text-white hover:bg-[#2563EB]"
+              >
+                <Download className="h-3.5 w-3.5" />
+                Download Setup Script
+              </a>
+            </div>
+          </div>
+        </div>
+      )}
+
+      <UpgradeDialog
+        prompt={upgradePrompt}
+        onClose={() => setUpgradePrompt(null)}
+        onGoToPlans={(targetPlan) => {
+          setPreselectedPlan(targetPlan);
+          setSection('subscription');
+        }}
+      />
+
+      {/* Single Toast Notification */}
+      {toast && (
+        <div
+          key={toast.id}
+          role="status"
+          className="fixed bottom-5 right-5 z-50 flex items-center gap-2.5 rounded-xl bg-[#121722]/95 px-4 py-3 text-xs text-white panel-border shadow-2xl backdrop-blur-md max-w-sm"
+        >
+          {toast.tone === 'success' ? (
+            <CheckCircle2 className="h-4 w-4 text-[#4ADE80] shrink-0" />
+          ) : toast.tone === 'error' ? (
+            <AlertCircle className="h-4 w-4 text-[#F87171] shrink-0" />
+          ) : (
+            <Info className="h-4 w-4 text-[#60A5FA] shrink-0" />
+          )}
+          <span className="flex-1 leading-snug">{toast.msg}</span>
+          <button
+            type="button"
+            onClick={() => setToast(null)}
+            aria-label="Dismiss notification"
+            className="text-[#64748B] hover:text-white p-0.5 cursor-pointer"
+          >
+            <X className="h-3.5 w-3.5" />
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}

@@ -1,0 +1,113 @@
+import React from 'react';
+import { Lock, Monitor, ShieldCheck, Smartphone, Cpu } from 'lucide-react';
+import type { HardwareCapabilities, SystemStatus } from '../types';
+
+const EMBLEM_URL = '/src/assets/images/exclusive_mirror_emblem_1797998586654.jpg';
+
+interface AboutViewProps {
+  systemStatus: SystemStatus | null;
+  capabilities: HardwareCapabilities | null;
+}
+
+export const AboutView: React.FC<AboutViewProps> = ({ systemStatus, capabilities }) => {
+  return (
+    <div className="space-y-6">
+      <div className="rounded-xl bg-[#0D1017] p-6 panel-border flex flex-col sm:flex-row items-start sm:items-center gap-5">
+        <div className="h-16 w-16 rounded-xl overflow-hidden bg-[#05070B] panel-border shrink-0">
+          <img
+            src={EMBLEM_URL}
+            alt="Exclusive Mirror emblem"
+            referrerPolicy="no-referrer"
+            className="h-full w-full object-cover"
+          />
+        </div>
+        <div>
+          <h2 className="text-xl font-semibold text-white">Exclusive Mirror</h2>
+          <p className="mt-1 max-w-2xl text-sm text-[#94A3B8]">
+            Precision Android-to-PC screen mirroring control studio built for crisp video
+            output, low-latency interaction, audio monitoring, recording, and verified file
+            transfers.
+          </p>
+        </div>
+      </div>
+
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+        <div className="rounded-xl bg-[#0D1017] p-6 panel-border space-y-4">
+          <div className="flex items-center gap-2.5 text-white">
+            <Monitor className="h-4 w-4 text-[#60A5FA]" />
+            <h3 className="text-sm font-semibold">Live Runtime Capabilities</h3>
+          </div>
+          <div className="space-y-2.5 text-xs text-[#CBD5E1]">
+            <p className="leading-relaxed">
+              This web studio executes real browser display capture (`getDisplayMedia`), real
+              frame-rate & drop measurement, Web Audio peak metering, `MediaRecorder` video
+              recording, PNG screenshots, WebUSB/Web Bluetooth discovery pickers, and
+              SHA-256-verified file transfer staging backed by the local Express server.
+            </p>
+            <div className="pt-3 border-t border-white/8 grid grid-cols-2 gap-y-2">
+              <span className="text-[#64748B]">Host Platform</span>
+              <span className="font-mono text-right text-[#E2E8F0]">
+                {systemStatus ? `${systemStatus.platform} (${systemStatus.arch})` : '—'}
+              </span>
+              <span className="text-[#64748B]">Host ADB Binary</span>
+              <span className="text-right text-[#E2E8F0]">
+                {systemStatus?.adb.available ? 'Available' : 'Not installed'}
+              </span>
+              <span className="text-[#64748B]">Display Capture</span>
+              <span className="text-right text-[#E2E8F0]">
+                {capabilities?.displayMediaSupported ? 'Supported' : 'Unavailable'}
+              </span>
+              <span className="text-[#64748B]">WebUSB / Bluetooth</span>
+              <span className="text-right text-[#E2E8F0]">
+                {capabilities?.webUsbSupported ? 'USB Ready' : 'No USB'} ·{' '}
+                {capabilities?.webBluetoothSupported ? 'BT Ready' : 'No BT'}
+              </span>
+            </div>
+          </div>
+        </div>
+
+        <div className="rounded-xl bg-[#0D1017] p-6 panel-border space-y-4">
+          <div className="flex items-center gap-2.5 text-white">
+            <ShieldCheck className="h-4 w-4 text-[#4ADE80]" />
+            <h3 className="text-sm font-semibold">Security & Trust Architecture</h3>
+          </div>
+          <ul className="space-y-2.5 text-xs text-[#CBD5E1] leading-relaxed">
+            <li className="flex items-start gap-2.5">
+              <Lock className="h-3.5 w-3.5 mt-0.5 text-[#60A5FA] shrink-0" />
+              <span>
+                All ADB commands run via strict parameterized process arguments (`execFile`),
+                blocking shell injection and validating IP addresses, ports, serial IDs, and
+                key events.
+              </span>
+            </li>
+            <li className="flex items-start gap-2.5">
+              <Smartphone className="h-3.5 w-3.5 mt-0.5 text-[#A78BFA] shrink-0" />
+              <span>
+                No hidden background capture. Screen capture, USB access, and Bluetooth scans
+                always require explicit user consent through standard system prompts.
+              </span>
+            </li>
+            <li className="flex items-start gap-2.5">
+              <Cpu className="h-3.5 w-3.5 mt-0.5 text-[#4ADE80] shrink-0" />
+              <span>
+                Uploaded files are confined inside the server staging directory with sanitized
+                names and SHA-256 verification hashes.
+              </span>
+            </li>
+          </ul>
+        </div>
+      </div>
+
+      <div className="rounded-xl bg-[#0D1017] p-6 panel-border space-y-3">
+        <h3 className="text-sm font-semibold text-white">Windows Desktop Architecture</h3>
+        <p className="text-xs leading-relaxed text-[#94A3B8]">
+          For a standalone Windows 10/11 executable (.NET 10, WinUI 3 / WPF, MVVM, Direct3D 11
+          decoding, bundled ADB, scrcpy transport, and DXGI/NVML GPU telemetry), use the
+          downloadable <span className="font-mono text-[#E2E8F0]">Setup-ExclusiveMirror.ps1</span>{' '}
+          script in Settings to install Android platform-tools and scrcpy with your exact
+          resolution, FPS, codec, and bitrate profile.
+        </p>
+      </div>
+    </div>
+  );
+};
