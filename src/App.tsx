@@ -55,6 +55,7 @@ import { RecordingView } from './components/RecordingView';
 import { TransferView } from './components/TransferView';
 import { SettingsView } from './components/SettingsView';
 import { AboutView } from './components/AboutView';
+import { DownloadCenterView } from './components/DownloadCenterView';
 import { LiveStudioView } from './components/live/LiveStudioView';
 import { AuthGate } from './components/AuthGate';
 import { ProfileView } from './components/ProfileView';
@@ -144,6 +145,7 @@ const NAV_ITEMS: Array<{ id: NavSection; label: string; icon: React.ReactNode; a
   { id: 'gaming', label: 'Gaming Mode', icon: <Gamepad2 className="h-4 w-4" /> },
   { id: 'recording', label: 'Screen Recording', icon: <Disc className="h-4 w-4" /> },
   { id: 'transfer', label: 'File Transfer', icon: <FolderSync className="h-4 w-4" /> },
+  { id: 'download', label: 'Download App', icon: <Download className="h-4 w-4" /> },
   { id: 'profile', label: 'Profile', icon: <User className="h-4 w-4" /> },
   { id: 'subscription', label: 'Plans & Billing', icon: <CreditCard className="h-4 w-4" /> },
   { id: 'admin', label: 'Admin Console', icon: <Shield className="h-4 w-4" />, adminOnly: true },
@@ -1536,6 +1538,8 @@ export default function App() {
             onRefresh={refreshTransfers}
           />
         );
+      case 'download':
+        return <DownloadCenterView onNotify={notify} onInstallPwa={handleInstallApp} />;
       case 'settings':
         return (
           <SettingsView

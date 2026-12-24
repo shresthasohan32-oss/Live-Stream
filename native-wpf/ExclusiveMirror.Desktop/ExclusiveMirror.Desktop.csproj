@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWpf>true</UseWpf>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\ExclusiveMirror.Core\ExclusiveMirror.Core.csproj" />
+    <ProjectReference Include="..\ExclusiveMirror.ADB\ExclusiveMirror.ADB.csproj" />
+    <ProjectReference Include="..\ExclusiveMirror.Video\ExclusiveMirror.Video.csproj" />
+  </ItemGroup>
+</Project>

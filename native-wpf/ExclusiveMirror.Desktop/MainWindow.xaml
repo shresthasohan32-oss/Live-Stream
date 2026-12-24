@@ -1,0 +1,40 @@
+<Window x:Class="ExclusiveMirror.Desktop.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Exclusive Mirror — Native Windows Pro" Height="900" Width="1440"
+        Background="#07090D" Foreground="#E6EBF5" WindowStartupLocation="CenterScreen">
+    <Grid>
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="240"/>
+            <ColumnDefinition Width="*"/>
+        </Grid.ColumnDefinitions>
+
+        <!-- Sidebar Navigation -->
+        <Border Background="#0D1017" BorderBrush="#FFFFFF15" BorderThickness="0,0,1,0">
+            <StackPanel Margin="16">
+                <TextBlock Text="EXCLUSIVE MIRROR" FontSize="16" FontWeight="Bold" Foreground="White" Margin="0,0,0,24"/>
+                <Button Content="Dashboard" Margin="0,4" Padding="12,8" Background="#161E2E" Foreground="White" BorderBrush="#FFFFFF10"/>
+                <Button Content="Mirror" Margin="0,4" Padding="12,8" Background="Transparent" Foreground="#94A3B8" BorderBrush="Transparent"/>
+                <Button Content="Devices" Margin="0,4" Padding="12,8" Background="Transparent" Foreground="#94A3B8" BorderBrush="Transparent"/>
+                <Button Content="Recording Studio" Margin="0,4" Padding="12,8" Background="Transparent" Foreground="#94A3B8" BorderBrush="Transparent"/>
+                <Button Content="Live Streaming" Margin="0,4" Padding="12,8" Background="Transparent" Foreground="#94A3B8" BorderBrush="Transparent"/>
+                <Button Content="Performance" Margin="0,4" Padding="12,8" Background="Transparent" Foreground="#94A3B8" BorderBrush="Transparent"/>
+                <Button Content="Settings" Margin="0,4" Padding="12,8" Background="Transparent" Foreground="#94A3B8" BorderBrush="Transparent"/>
+            </StackPanel>
+        </Border>
+
+        <!-- Main Content Area -->
+        <Grid Grid.Column="1" Margin="24">
+            <StackPanel>
+                <TextBlock Text="Dashboard" FontSize="22" FontWeight="SemiBold" Foreground="White" Margin="0,0,0,16"/>
+                <Border Background="#0D1017" CornerRadius="12" Padding="20" BorderBrush="#FFFFFF10" BorderThickness="1">
+                    <StackPanel>
+                        <TextBlock Text="Connected Device" FontSize="14" Foreground="#94A3B8"/>
+                        <TextBlock Text="Exclusive Mirror Virtual Device (Android 15.0)" FontSize="18" FontWeight="Bold" Foreground="White" Margin="0,4,0,12"/>
+                        <Button Content="Connect Device" Width="160" Height="36" Background="#3B82F6" Foreground="White" FontWeight="Medium"/>
+                    </StackPanel>
+                </Border>
+            </StackPanel>
+        </Grid>
+    </Grid>
+</Window>

@@ -6,6 +6,7 @@ export type NavSection =
   | 'gaming'
   | 'recording'
   | 'transfer'
+  | 'download'
   | 'profile'
   | 'subscription'
   | 'admin'
