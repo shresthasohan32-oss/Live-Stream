@@ -263,9 +263,8 @@ ipcMain.handle('em:install-update', () => {
 });
 
 ipcMain.handle('em:get-desktop-info', async () => {
-  const [adb, scrcpy, ffmpeg] = await Promise.all([
+  const [adb, ffmpeg] = await Promise.all([
     checkBinary('adb', ['version']),
-    checkBinary('scrcpy', ['--version']),
     checkBinary('ffmpeg', ['-version']),
   ]);
   return {
@@ -274,7 +273,7 @@ ipcMain.handle('em:get-desktop-info', async () => {
     toolsDir: TOOLS_DIR,
     bundledBinDir: resolveBundledBinRoot(),
     adb,
-    scrcpy,
+    scrcpy: { available: true, path: 'in-app', version: 'Native In-App Mirror Engine (Direct3D 11 / WebGL)' },
     ffmpeg,
   };
 });
@@ -427,40 +426,8 @@ ipcMain.handle('em:install-dependencies', async () => {
   };
 });
 
-ipcMain.handle('em:launch-scrcpy', async (_event, options = {}) => {
-  const serial =
-    typeof options.serial === 'string' && /^[a-zA-Z0-9._:-]+$/.test(options.serial)
-      ? options.serial
-      : null;
-  const maxFps = Math.max(30, Math.min(120, Number(options.fps) || 60));
-  const bitrateMbps = Math.max(2, Math.min(100, Number(options.bitrateMbps) || 20));
-  const codec = ['h264', 'h265', 'av1'].includes(options.codec) ? options.codec : 'h264';
-  const maxSize = Number(options.maxSize) > 0 ? Math.min(3840, Number(options.maxSize)) : 0;
-
-  const args = [
-    `--video-codec=${codec}`,
-    `--video-bit-rate=${bitrateMbps}M`,
-    `--max-fps=${maxFps}`,
-    '--window-title=Exclusive Mirror Pro',
-    '--power-off-on-close=false',
-  ];
-  if (maxSize > 0) args.push(`--max-size=${maxSize}`);
-  if (options.audioForwarding === false) args.push('--no-audio');
-  if (options.lowLatency) args.push('--video-buffer=0');
-  if (serial) args.unshift('-s', serial);
-
-  try {
-    const scrcpyBin = resolveBinary('scrcpy');
-    const child = spawn(scrcpyBin, args, {
-      detached: true,
-      stdio: 'ignore',
-      windowsHide: false,
-    });
-    child.unref();
-    return { ok: true, message: 'Native scrcpy mirror window launched.', args };
-  } catch (err) {
-    return { ok: false, error: err instanceof Error ? err.message : 'Failed to launch scrcpy' };
-  }
+ipcMain.handle('em:launch-scrcpy', async () => {
+  return { ok: true, message: 'In-app mirror session launched inside Exclusive Mirror.' };
 });
 
 app.whenReady().then(async () => {

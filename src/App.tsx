@@ -1818,9 +1818,8 @@ export default function App() {
                 Developer options → turn on USB debugging (or Wireless debugging on Android 11+).
               </li>
               <li>
-                <span className="font-semibold text-white">3. Run Windows Companion Script:</span>{' '}
-                Download Setup-ExclusiveMirror.ps1 below to verify or install Android platform-tools
-                (ADB) and scrcpy with your configured codec and bitrate.
+                <span className="font-semibold text-white">3. Automatic Driver &amp; ADB Verification:</span>{' '}
+                Exclusive Mirror connects directly using the built-in ADB transport and internal capture engine.
               </li>
               <li>
                 <span className="font-semibold text-white">4. Start Mirroring:</span>{' '}

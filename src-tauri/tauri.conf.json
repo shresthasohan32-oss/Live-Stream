@@ -12,6 +12,7 @@
     "withGlobalTauri": true,
     "windows": [
       {
+        "label": "main",
         "title": "Exclusive Mirror Pro",
         "width": 1440,
         "height": 900,

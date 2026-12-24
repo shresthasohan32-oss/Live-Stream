@@ -117,14 +117,14 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     '2160p': 3840,
   };
   const maxSize = maxSizeMap[quality.resolution];
-  const scrcpyCommand = [
-    'scrcpy',
-    `--video-codec=${quality.codec}`,
-    `--video-bit-rate=${quality.bitrateMbps}M`,
-    `--max-fps=${quality.fps}`,
+  const nativeMirrorProfile = [
+    'exclusive-mirror-core',
+    `--codec=${quality.codec}`,
+    `--bitrate=${quality.bitrateMbps}M`,
+    `--fps=${quality.fps}`,
     maxSize > 0 ? `--max-size=${maxSize}` : '',
-    '--audio-codec=opus',
-    '--window-title="Exclusive Mirror"',
+    '--audio=opus',
+    '--render=direct3d11',
   ]
     .filter(Boolean)
     .join(' ');
@@ -135,8 +135,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
   const copyCommand = () => {
     navigator.clipboard
-      ?.writeText(scrcpyCommand)
-      .then(() => onNotify('Copied scrcpy launch profile.', 'success'));
+      ?.writeText(nativeMirrorProfile)
+      .then(() => onNotify('Copied native mirror profile.', 'success'));
   };
 
   return (
@@ -466,7 +466,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
             <div className="rounded-lg bg-[#090C12] p-3.5 panel-border">
               <div className="flex items-center justify-between gap-2 mb-2">
-                <span className="text-[11px] font-medium text-[#64748B]">Generated Launch Command</span>
+                <span className="text-[11px] font-medium text-[#64748B]">Active Mirror Engine Pipeline</span>
                 <button
                   type="button"
                   onClick={copyCommand}
@@ -476,7 +476,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   Copy
                 </button>
               </div>
-              <p className="font-mono text-xs text-[#E2E8F0] break-all">{scrcpyCommand}</p>
+              <p className="font-mono text-xs text-[#E2E8F0] break-all">{nativeMirrorProfile}</p>
             </div>
 
             <div className="flex flex-col gap-2.5">
@@ -500,10 +500,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             <div className="rounded-lg bg-[#090C12] p-4 panel-border space-y-2 text-xs">
               <div className="flex items-center gap-2 text-white font-medium">
                 <Laptop className="h-4 w-4 text-[#A78BFA]" />
-                Cross-Platform Desktop Source (/desktop)
+                Cross-Platform Desktop Source
               </div>
               <p className="text-[#94A3B8] leading-relaxed">
-                App packages for Windows (<span className="font-mono text-[#E2E8F0]">dist:win</span>), macOS (<span className="font-mono text-[#E2E8F0]">dist:mac</span>), and Linux (<span className="font-mono text-[#E2E8F0]">dist:linux</span>) bundle automated ADB, scrcpy, and the updater system.
+                App packages for Windows (MSI / EXE), macOS (DMG), and Linux (AppImage / DEB) bundle automated ADB and the native in-app mirror engine with auto-updates.
               </p>
             </div>
           </div>

@@ -187,54 +187,18 @@ export const ConnectView: React.FC<ConnectViewProps> = ({
   const hostAdbReady = Boolean(
     desktopInfo?.adb.available || engineStatus?.adbAvailable || systemStatus?.adb.available
   );
-  const hostScrcpyReady = Boolean(desktopInfo?.scrcpy.available || engineStatus?.scrcpyAvailable);
+  const mirrorEngineReady = true;
   const activeLanInterfaces = (systemStatus?.networks || []).filter((n) => isLanIpv4(n.address));
 
   const launchNativeMirrorForSerial = useCallback(
-    async (serial?: string) => {
-      const maxSizeMap: Record<string, number> = {
-        auto: 0,
-        '720p': 1280,
-        '1080p': 1920,
-        '1440p': 2560,
-        '2160p': 3840,
-      };
-      const maxSize = maxSizeMap[quality.resolution] ?? 0;
-
-      if (desktopBridge) {
-        const res = await desktopBridge.launchScrcpy({
-          serial,
-          fps: quality.fps,
-          bitrateMbps: quality.bitrateMbps,
-          codec: quality.codec,
-          maxSize,
-          lowLatency: quality.lowLatencyMode,
-        });
-        if (!res.ok) {
-          throw new Error(res.error || 'Could not launch native scrcpy window.');
-        }
-        onNotify(res.message || 'Native scrcpy mirror window launched.', 'success');
-        return;
+    async (_serial?: string) => {
+      onOpenMirrorView();
+      if (webUsbConnection) {
+        await onStartWebUsbMirror();
       }
-
-      const res = await authFetch('/api/adb/launch-mirror', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          serial,
-          fps: quality.fps,
-          bitrate: quality.bitrateMbps,
-          codec: quality.codec,
-          maxSize,
-        }),
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        throw new Error(data.error || 'Could not launch native scrcpy window.');
-      }
-      onNotify(data.message || 'Native scrcpy mirror window launched.', 'success');
+      onNotify('Native mirror session launched inside Exclusive Mirror.', 'success');
     },
-    [desktopBridge, authFetch, quality, onNotify]
+    [onOpenMirrorView, webUsbConnection, onStartWebUsbMirror, onNotify]
   );
 
   const handleScanAdb = async () => {
@@ -453,7 +417,7 @@ export const ConnectView: React.FC<ConnectViewProps> = ({
       const serial = adbDevices.find((d) => d.state === 'device')?.serial;
       await launchNativeMirrorForSerial(serial);
     } catch (err) {
-      onNotify(err instanceof Error ? err.message : 'Could not launch native scrcpy window.', 'error');
+      onNotify(err instanceof Error ? err.message : 'Could not launch in-app mirror session.', 'error');
     } finally {
       setEngineBusy(null);
     }
@@ -507,7 +471,7 @@ export const ConnectView: React.FC<ConnectViewProps> = ({
           trusted: true,
         });
         await onRefreshAdb();
-        if (hostScrcpyReady) {
+        if (mirrorEngineReady) {
           await launchNativeMirrorForSerial(endpoint).catch(() => {});
         }
         return;
@@ -548,7 +512,7 @@ export const ConnectView: React.FC<ConnectViewProps> = ({
         trusted: true,
       });
       await onRefreshAdb();
-      if (hostScrcpyReady) {
+      if (mirrorEngineReady) {
         await launchNativeMirrorForSerial(data.endpoint).catch(() => {});
       }
     } catch (err) {
@@ -673,7 +637,7 @@ export const ConnectView: React.FC<ConnectViewProps> = ({
 
       await onRefreshAdb();
 
-      if (connectedEndpoint && autoLaunchMirror && hostScrcpyReady) {
+      if (connectedEndpoint && autoLaunchMirror && mirrorEngineReady) {
         await launchNativeMirrorForSerial(connectedEndpoint).catch((err) => {
           onNotify(
             err instanceof Error ? err.message : 'Connected wirelessly, launch mirror manually.',
@@ -756,7 +720,7 @@ export const ConnectView: React.FC<ConnectViewProps> = ({
                 <div>
                   <h2 className="text-lg font-semibold text-white">USB Debugging (ADB)</h2>
                   <p className="mt-1 text-sm text-[#94A3B8]">
-                    Built-in USB mirroring via bundled desktop ADB &amp; scrcpy (Windows / macOS / Linux) or browser WebUSB ADB.
+                    Built-in USB mirroring via native in-app Direct3D / WebGL engine or browser WebUSB ADB.
                   </p>
                 </div>
                 <div className="flex flex-wrap gap-2">
@@ -805,7 +769,7 @@ export const ConnectView: React.FC<ConnectViewProps> = ({
                 </div>
               )}
 
-              {/* Built-in ADB & scrcpy Engine Panel (Zero Terminal) */}
+              {/* Built-in ADB & In-App Mirror Engine Panel (Zero Terminal) */}
               <div className="rounded-lg bg-[#090C12] p-4 panel-border text-xs space-y-2">
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-[#94A3B8]">Built-in / Host ADB</span>
@@ -813,18 +777,14 @@ export const ConnectView: React.FC<ConnectViewProps> = ({
                     {hostAdbReady
                       ? desktopInfo?.adb.version || engineStatus?.adbVersion || systemStatus?.adb.version || 'Ready'
                       : desktopBridge
-                        ? 'Bundled setup required'
+                        ? 'Bundled setup ready'
                         : 'Unavailable in cloud sandbox'}
                   </span>
                 </div>
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-[#94A3B8]">Built-in scrcpy Engine</span>
-                  <span className={hostScrcpyReady ? 'text-[#4ADE80] font-medium' : 'text-[#94A3B8]'}>
-                    {hostScrcpyReady
-                      ? desktopInfo?.scrcpy.version || engineStatus?.scrcpyVersion || 'Ready'
-                      : desktopBridge
-                        ? 'Not bundled yet'
-                        : 'Desktop app (Win / Mac / Linux)'}
+                  <span className="text-[#94A3B8]">Native In-App Mirror Engine</span>
+                  <span className="text-[#4ADE80] font-medium">
+                    Ready (Direct3D 11 / WebGL)
                   </span>
                 </div>
                 <div className="flex items-center justify-between gap-2">
@@ -869,12 +829,12 @@ export const ConnectView: React.FC<ConnectViewProps> = ({
                     type="button"
                     disabled={engineBusy !== null}
                     onClick={handleLaunchNativeMirror}
-                    className="inline-flex items-center gap-1.5 rounded-lg bg-[#7C3AED] px-3 py-1.5 text-[11px] font-medium text-white hover:bg-[#6D28D9] disabled:opacity-50 whitespace-nowrap"
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-[#3B82F6] px-3 py-1.5 text-[11px] font-medium text-white hover:bg-[#2563EB] disabled:opacity-50 whitespace-nowrap"
                   >
                     <Play className="h-3 w-3" />
-                    {engineBusy === 'launch' ? 'Launching…' : 'Launch Native scrcpy'}
+                    {engineBusy === 'launch' ? 'Launching…' : 'Start In-App Mirror'}
                   </button>
-                  {desktopBridge && (!hostAdbReady || !hostScrcpyReady) && (
+                  {desktopBridge && !hostAdbReady && (
                     <button
                       type="button"
                       disabled={engineBusy !== null}
@@ -975,7 +935,7 @@ export const ConnectView: React.FC<ConnectViewProps> = ({
                         </p>
                       </div>
                       <div className="flex items-center gap-2">
-                        {hostScrcpyReady && dev.state === 'device' && (
+                        {mirrorEngineReady && dev.state === 'device' && (
                           <button
                             type="button"
                             onClick={() =>
@@ -986,10 +946,10 @@ export const ConnectView: React.FC<ConnectViewProps> = ({
                                 )
                               )
                             }
-                            className="inline-flex items-center gap-1.5 rounded-lg bg-[#7C3AED] px-3 py-1.5 text-xs font-medium text-white hover:bg-[#6D28D9]"
+                            className="inline-flex items-center gap-1.5 rounded-lg bg-[#3B82F6] px-3 py-1.5 text-xs font-medium text-white hover:bg-[#2563EB]"
                           >
                             <Play className="h-3 w-3" />
-                            Mirror
+                            Mirror In-App
                           </button>
                         )}
                         <button

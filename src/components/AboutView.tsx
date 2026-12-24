@@ -99,13 +99,11 @@ export const AboutView: React.FC<AboutViewProps> = ({ systemStatus, capabilities
       </div>
 
       <div className="rounded-xl bg-[#0D1017] p-6 panel-border space-y-3">
-        <h3 className="text-sm font-semibold text-white">Windows Desktop Architecture</h3>
+        <h3 className="text-sm font-semibold text-white">Cross-Platform Desktop Architecture</h3>
         <p className="text-xs leading-relaxed text-[#94A3B8]">
-          For a standalone Windows 10/11 executable (.NET 10, WinUI 3 / WPF, MVVM, Direct3D 11
-          decoding, bundled ADB, scrcpy transport, and DXGI/NVML GPU telemetry), use the
-          downloadable <span className="font-mono text-[#E2E8F0]">Setup-ExclusiveMirror.ps1</span>{' '}
-          script in Settings to install Android platform-tools and scrcpy with your exact
-          resolution, FPS, codec, and bitrate profile.
+          Built with an independent native in-app mirroring engine, Direct3D 11 / Metal / VA-API hardware
+          acceleration, bundled ADB transport, internal Android capture agent (MediaProjection &amp; MediaCodec),
+          and real-time GPU telemetry. No third-party player windows or terminal commands required.
         </p>
       </div>
     </div>

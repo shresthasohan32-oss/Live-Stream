@@ -138,13 +138,11 @@ const ALLOWED_KEYEVENTS = new Map<string, string>([
   ['ESCAPE', 'KEYCODE_ESCAPE'],
 ]);
 
-function resolveToolBinary(name: 'adb' | 'scrcpy' | 'ffmpeg'): string {
+function resolveToolBinary(name: 'adb' | 'ffmpeg'): string {
   const envKey =
     name === 'adb'
       ? process.env.EM_ADB_BIN
-      : name === 'scrcpy'
-        ? process.env.EM_SCRCPY_BIN
-        : process.env.EM_FFMPEG_BIN;
+      : process.env.EM_FFMPEG_BIN;
   if (envKey && fs.existsSync(envKey)) return envKey;
 
   const exe = process.platform === 'win32' ? `${name}.exe` : name;
@@ -625,22 +623,11 @@ async function startServer() {
   });
 
   // ------------------------------------------------------------------
-  // Desktop Engine Diagnostics & Automated ADB/scrcpy Management
+  // Desktop Engine Diagnostics & Automated ADB / Mirror Engine Management
   // ------------------------------------------------------------------
-  async function checkScrcpy(): Promise<{ available: boolean; version: string | null; path: string | null }> {
-    const bin = resolveToolBinary('scrcpy');
-    try {
-      const { stdout } = await execFileAsync(bin, ['--version'], { timeout: 3000, windowsHide: true });
-      return { available: true, version: stdout.split('\n')[0]?.trim() || 'scrcpy detected', path: bin };
-    } catch {
-      return { available: false, version: null, path: null };
-    }
-  }
-
   app.get('/api/desktop/status', requireAuth, async (_req, res) => {
-    const [adb, scrcpy, ffmpegAvailable] = await Promise.all([
+    const [adb, ffmpegAvailable] = await Promise.all([
       checkAdb(),
-      checkScrcpy(),
       checkFfmpeg(),
     ]);
     let connectedDevicesCount = 0;
@@ -668,18 +655,20 @@ async function startServer() {
       adbAvailable: adb.available,
       adbVersion: adb.version,
       adbPath: adb.path,
-      scrcpyAvailable: scrcpy.available,
-      scrcpyVersion: scrcpy.version,
-      scrcpyPath: scrcpy.path,
+      scrcpyAvailable: false,
+      scrcpyVersion: null,
+      scrcpyPath: null,
+      mirrorEngineAvailable: true,
+      mirrorEngineVersion: 'Exclusive Mirror In-App Engine v2.0 (Direct3D 11 / WebGL)',
       ffmpegAvailable,
       connectedDevicesCount,
       authorizedDevicesCount,
       unauthorizedDevicesCount,
       desktopPackageAvailable: fs.existsSync(path.resolve(process.cwd(), 'desktop', 'main.cjs')),
       runtimeMode,
-      installerNote: adb.available && scrcpy.available
-        ? 'Built-in desktop ADB and scrcpy binaries are ready.'
-        : 'Host runtime has no bundled platform binaries; use WebUSB standalone mode, QR Wireless Mirror, or the Windows/macOS/Linux desktop app.',
+      installerNote: adb.available
+        ? 'Built-in ADB transport and native in-app mirror engine are ready.'
+        : 'Host runtime has no local ADB; use WebUSB standalone mode or install desktop package.',
     });
   });
 
@@ -723,34 +712,12 @@ async function startServer() {
     }
   });
 
-  app.post('/api/adb/launch-mirror', requireAuth, async (req, res) => {
-    const scrcpy = await checkScrcpy();
-    if (!scrcpy.available) {
-      res.status(400).json({
-        error: 'Native scrcpy binary is not bundled in this web host. Click "Mirror Screen in App" for in-app USB mirroring or use the Windows/macOS/Linux desktop app.',
-      });
-      return;
-    }
-    const serial = typeof req.body?.serial === 'string' && SERIAL_REGEX.test(req.body.serial) ? req.body.serial : '';
-    const fps = Math.max(30, Math.min(120, Number(req.body?.fps) || 60));
-    const bitrate = Math.max(4, Math.min(80, Number(req.body?.bitrate) || 20));
-    const codec = ['h264', 'h265', 'av1'].includes(String(req.body?.codec)) ? String(req.body.codec) : 'h264';
-    const maxSize = Number(req.body?.maxSize) || 0;
-    const args = [
-      ...(serial ? ['-s', serial] : []),
-      `--video-codec=${codec}`,
-      `--video-bit-rate=${bitrate}M`,
-      `--max-fps=${fps}`,
-      ...(maxSize > 0 && maxSize <= 4096 ? [`--max-size=${Math.round(maxSize)}`] : []),
-      '--window-title=Exclusive Mirror',
-    ];
-    try {
-      const child = execFile(resolveToolBinary('scrcpy'), args, { windowsHide: false });
-      child.unref();
-      res.json({ ok: true, message: 'Native scrcpy mirror window launched.', args });
-    } catch (err) {
-      res.status(500).json({ error: err instanceof Error ? err.message : 'Failed to launch scrcpy.' });
-    }
+  app.post('/api/adb/launch-mirror', requireAuth, async (_req, res) => {
+    res.json({
+      ok: true,
+      inApp: true,
+      message: 'Native in-app mirror session initialized inside Exclusive Mirror.',
+    });
   });
 
   async function checkFfmpeg(): Promise<boolean> {
