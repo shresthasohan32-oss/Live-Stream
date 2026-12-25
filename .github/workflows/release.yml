@@ -22,6 +22,9 @@ jobs:
   build:
     name: Build Electron (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
+    env:
+      HAS_WIN_CSC_LINK: ${{ secrets.WIN_CSC_LINK != '' }}
+      HAS_MAC_CSC_LINK: ${{ secrets.MAC_CSC_LINK != '' }}
     strategy:
       fail-fast: false
       matrix:
@@ -64,24 +67,38 @@ jobs:
           npm --prefix desktop install --no-audit --no-fund
 
       - name: Build Windows installers (NSIS .exe + .msi)
-        if: matrix.os == 'windows-latest'
+        if: matrix.os == 'windows-latest' && env.HAS_WIN_CSC_LINK != 'true'
         shell: pwsh
         run: npm --prefix desktop run dist:win
         env:
           GITHUB_REPOSITORY: ${{ github.repository }}
-          CSC_IDENTITY_AUTO_DISCOVERY: ${{ secrets.WIN_CSC_LINK != '' }}
-          # Optional Windows code signing (add secrets in GitHub repo settings when ready):
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+
+      - name: Build signed Windows installers (NSIS .exe + .msi)
+        if: matrix.os == 'windows-latest' && env.HAS_WIN_CSC_LINK == 'true'
+        shell: pwsh
+        run: npm --prefix desktop run dist:win
+        env:
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          CSC_IDENTITY_AUTO_DISCOVERY: 'true'
           CSC_LINK: ${{ secrets.WIN_CSC_LINK }}
           CSC_KEY_PASSWORD: ${{ secrets.WIN_CSC_KEY_PASSWORD }}
 
-      - name: Build macOS installers (.dmg + .zip for x64 & arm64)
-        if: matrix.os == 'macos-latest'
+      - name: Build unsigned macOS installers (.dmg + .zip for x64 & arm64)
+        if: matrix.os == 'macos-latest' && env.HAS_MAC_CSC_LINK != 'true'
         shell: bash
         run: npm --prefix desktop run dist:mac
         env:
           GITHUB_REPOSITORY: ${{ github.repository }}
-          CSC_IDENTITY_AUTO_DISCOVERY: ${{ secrets.MAC_CSC_LINK != '' }}
-          # Optional macOS signing & notarization (add secrets in GitHub repo settings when ready):
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+
+      - name: Build signed macOS installers (.dmg + .zip for x64 & arm64)
+        if: matrix.os == 'macos-latest' && env.HAS_MAC_CSC_LINK == 'true'
+        shell: bash
+        run: npm --prefix desktop run dist:mac
+        env:
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          CSC_IDENTITY_AUTO_DISCOVERY: 'true'
           CSC_LINK: ${{ secrets.MAC_CSC_LINK }}
           CSC_KEY_PASSWORD: ${{ secrets.MAC_CSC_KEY_PASSWORD }}
           APPLE_ID: ${{ secrets.APPLE_ID }}
