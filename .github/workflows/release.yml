@@ -4,7 +4,6 @@ on:
   push:
     tags:
       - 'v*.*.*'
-      - 'v*.*.*-*'
   workflow_dispatch:
     inputs:
       tag:
@@ -31,6 +30,11 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event_name == 'workflow_dispatch' && inputs.tag != '' && inputs.tag || github.ref }}
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
 
       - name: Setup Node.js 22
         uses: actions/setup-node@v4
@@ -39,18 +43,22 @@ jobs:
 
       - name: Sync package version to release tag
         shell: bash
+        env:
+          RELEASE_TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || (github.event_name == 'push' && github.ref_name || '') }}
         run: |
-          TAG="${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}"
-          if [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
-            node scripts/set-version.mjs "$TAG"
+          if [[ -z "$RELEASE_TAG" ]]; then
+            echo "No release tag provided; keeping existing package.json version."
+          elif [[ "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+            node scripts/set-version.mjs "$RELEASE_TAG"
           else
-            echo "No semver tag provided ($TAG); keeping existing package.json version."
+            echo "::error::Release tag '$RELEASE_TAG' is not a supported semantic version."
+            exit 1
           fi
 
       - name: Install dependencies and build app bundle
         shell: bash
         run: |
-          npm install --no-audit --no-fund
+          bun install --frozen-lockfile
           npm run build
           npm run build:desktop-server
           npm --prefix desktop install --no-audit --no-fund
@@ -87,29 +95,46 @@ jobs:
         env:
           GITHUB_REPOSITORY: ${{ github.repository }}
 
-      - name: Generate per-OS SHA-256 checksums (Windows)
-        if: matrix.os == 'windows-latest'
-        shell: pwsh
-        run: |
-          $files = Get-ChildItem -Path desktop/release -File | Where-Object { $_.Extension -in '.exe', '.msi', '.zip' }
-          $lines = foreach ($f in $files) {
-            $hash = (Get-FileHash -Path $f.FullName -Algorithm SHA256).Hash.ToLower()
-            "$hash  $($f.Name)"
-          }
-          $lines | Set-Content -Path desktop/release/SHA256SUMS-windows.txt -Encoding utf8NoBOM
-          Get-ChildItem -Path desktop/release -File
-
-      - name: Generate per-OS SHA-256 checksums (macOS & Linux)
-        if: matrix.os != 'windows-latest'
+      - name: Generate per-OS SHA-256 checksums
         shell: bash
+        env:
+          BUILD_PLATFORM: ${{ runner.os }}
         run: |
-          cd desktop/release
-          if [ "${{ matrix.os }}" = "macos-latest" ]; then
-            shasum -a 256 *.dmg *.zip > SHA256SUMS-macos.txt 2>/dev/null || true
-          else
-            sha256sum *.AppImage *.deb > SHA256SUMS-linux.txt 2>/dev/null || true
-          fi
-          ls -lh
+          node <<'NODE'
+          const crypto = require('node:crypto');
+          const fs = require('node:fs');
+          const path = require('node:path');
+
+          const platform = process.env.BUILD_PLATFORM.toLowerCase();
+          const expectedExtensions = {
+            windows: ['.exe', '.msi'],
+            macos: ['.dmg', '.zip'],
+            linux: ['.AppImage', '.deb'],
+          }[platform];
+          if (!expectedExtensions) throw new Error(`Unsupported runner OS: ${platform}`);
+
+          const releaseDir = path.join('desktop', 'release');
+          const names = fs.readdirSync(releaseDir).filter((name) =>
+            expectedExtensions.some((extension) => name.endsWith(extension)),
+          );
+          const expectedPerExtension = platform === 'macos' ? 2 : 1;
+          for (const extension of expectedExtensions) {
+            const count = names.filter((name) => name.endsWith(extension)).length;
+            if (count !== expectedPerExtension) {
+              throw new Error(`Expected ${expectedPerExtension} ${extension} installer(s), found ${count}`);
+            }
+          }
+
+          const lines = names.sort().map((name) => {
+            const contents = fs.readFileSync(path.join(releaseDir, name));
+            return `${crypto.createHash('sha256').update(contents).digest('hex')}  ${name}`;
+          });
+          fs.writeFileSync(
+            path.join(releaseDir, `SHA256SUMS-${platform}.txt`),
+            `${lines.join('\n')}\n`,
+          );
+          console.log(lines.join('\n'));
+          NODE
 
       - name: Upload Artifacts
         uses: actions/upload-artifact@v4
@@ -133,25 +158,40 @@ jobs:
     if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.tag != '')
     runs-on: ubuntu-latest
     steps:
-      - name: Download all OS artifacts
-        uses: actions/download-artifact@v4
-        with:
-          path: downloaded-artifacts
-          merge-multiple: true
-
       - name: Detect prerelease channel
         id: meta
         shell: bash
+        env:
+          RELEASE_TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
         run: |
-          TAG="${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}"
-          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
-          if echo "$TAG" | grep -Eiq '-(alpha|beta|rc)'; then
+          if [[ ! "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+            echo "::error::Release tag '$RELEASE_TAG' is not a supported semantic version."
+            exit 1
+          fi
+          echo "tag=$RELEASE_TAG" >> "$GITHUB_OUTPUT"
+          if [[ "$RELEASE_TAG" == *-* ]]; then
             echo "prerelease=true" >> "$GITHUB_OUTPUT"
             echo "channel=beta" >> "$GITHUB_OUTPUT"
           else
             echo "prerelease=false" >> "$GITHUB_OUTPUT"
             echo "channel=stable" >> "$GITHUB_OUTPUT"
           fi
+
+      - name: Checkout release tag
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ steps.meta.outputs.tag }}
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Download all OS artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: downloaded-artifacts
+          merge-multiple: true
 
       - name: Merge SHA256SUMS.txt and generate release-metadata.json
         shell: bash
@@ -160,54 +200,100 @@ jobs:
           RELEASE_CHANNEL: ${{ steps.meta.outputs.channel }}
           RELEASE_PRERELEASE: ${{ steps.meta.outputs.prerelease }}
           RELEASE_REPO: ${{ github.repository }}
-          RELEASE_SHA: ${{ github.sha }}
         run: |
-          cd downloaded-artifacts
-          cat SHA256SUMS-*.txt | sort -k2 > SHA256SUMS.txt || true
-          rm -f SHA256SUMS-*.txt
-          node -e "
-            const fs = require('fs');
-            const path = require('path');
-            const sums = {};
-            if (fs.existsSync('SHA256SUMS.txt')) {
-              for (const line of fs.readFileSync('SHA256SUMS.txt', 'utf-8').split(/\r?\n/)) {
-                const m = line.trim().match(/^([a-fA-F0-9]{64})\s+\*?(.+)$/);
-                if (m) sums[path.basename(m[2].trim())] = m[1].toLowerCase();
-              }
+          node <<'NODE'
+          const fs = require('node:fs');
+          const path = require('node:path');
+          const crypto = require('node:crypto');
+
+          const releaseDir = 'downloaded-artifacts';
+          const names = fs.readdirSync(releaseDir).filter((name) =>
+            /\.(exe|msi|dmg|zip|AppImage|deb)$/i.test(name),
+          );
+          const expectedCounts = {
+            '.exe': 1,
+            '.msi': 1,
+            '.dmg': 2,
+            '.zip': 2,
+            '.AppImage': 1,
+            '.deb': 1,
+          };
+          if (names.length !== 8) {
+            throw new Error(`Expected 8 installer assets, found ${names.length}`);
+          }
+          for (const [extension, expected] of Object.entries(expectedCounts)) {
+            const actual = names.filter((name) => name.endsWith(extension)).length;
+            if (actual !== expected) {
+              throw new Error(`Expected ${expected} ${extension} installer(s), found ${actual}`);
             }
-            const files = fs.readdirSync('.')
-              .filter((f) => /\.(exe|msi|dmg|zip|AppImage|deb)$/i.test(f))
-              .sort()
-              .map((name) => ({
-                name,
-                sizeBytes: fs.statSync(name).size,
-                sha256: sums[name] || null,
-              }));
-            const metadata = {
-              tag: process.env.RELEASE_TAG,
-              version: (process.env.RELEASE_TAG || '').replace(/^v/, ''),
-              channel: process.env.RELEASE_CHANNEL,
-              prerelease: process.env.RELEASE_PRERELEASE === 'true',
-              repository: process.env.RELEASE_REPO,
-              commitSha: process.env.RELEASE_SHA,
-              builtAt: new Date().toISOString(),
-              autoUpdateSupport: {
-                windowsNsis: true,
-                windowsMsi: false,
-                macDmgZip: 'requires-code-signing-and-notarization',
-                linuxAppImage: true,
-                linuxDeb: false,
-              },
-              assets: files,
-            };
-            fs.writeFileSync('release-metadata.json', JSON.stringify(metadata, null, 2) + '\n', 'utf-8');
-          "
+          }
+
+          const checksumFiles = fs.readdirSync(releaseDir)
+            .filter((name) => /^SHA256SUMS-(windows|macos|linux)\.txt$/.test(name));
+          if (checksumFiles.length !== 3) {
+            throw new Error(`Expected checksums from all 3 platforms, found ${checksumFiles.length}`);
+          }
+          const checksums = new Map();
+          for (const checksumFile of checksumFiles) {
+            const lines = fs.readFileSync(path.join(releaseDir, checksumFile), 'utf8')
+              .trim()
+              .split(/\r?\n/);
+            for (const line of lines) {
+              const match = line.match(/^([a-fA-F0-9]{64})  (.+)$/);
+              if (!match || checksums.has(match[2])) {
+                throw new Error(`Invalid or duplicate checksum entry in ${checksumFile}: ${line}`);
+              }
+              checksums.set(match[2], match[1].toLowerCase());
+            }
+          }
+          if (checksums.size !== names.length || names.some((name) => !checksums.has(name))) {
+            throw new Error('Checksum entries do not match the installer assets');
+          }
+
+          const sortedNames = [...names].sort();
+          const checksumLines = sortedNames.map((name) => `${checksums.get(name)}  ${name}`);
+          fs.writeFileSync(path.join(releaseDir, 'SHA256SUMS.txt'), `${checksumLines.join('\n')}\n`);
+          for (const checksumFile of checksumFiles) {
+            fs.unlinkSync(path.join(releaseDir, checksumFile));
+          }
+
+          const assets = sortedNames.map((name) => ({
+            name,
+            sizeBytes: fs.statSync(path.join(releaseDir, name)).size,
+            sha256: checksums.get(name),
+          }));
+          const metadata = {
+            tag: process.env.RELEASE_TAG,
+            version: process.env.RELEASE_TAG.replace(/^v/, ''),
+            channel: process.env.RELEASE_CHANNEL,
+            prerelease: process.env.RELEASE_PRERELEASE === 'true',
+            repository: process.env.RELEASE_REPO,
+            commitSha: require('node:child_process')
+              .execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' })
+              .trim(),
+            builtAt: new Date().toISOString(),
+            autoUpdateSupport: {
+              windowsNsis: true,
+              windowsMsi: false,
+              macDmgZip: 'requires-code-signing-and-notarization',
+              linuxAppImage: true,
+              linuxDeb: false,
+            },
+            assets,
+          };
+          fs.writeFileSync(
+            path.join(releaseDir, 'release-metadata.json'),
+            `${JSON.stringify(metadata, null, 2)}\n`,
+            'utf8',
+          );
+          NODE
 
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ steps.meta.outputs.tag }}
-          files: downloaded-artifacts/*
+          files: |
+            downloaded-artifacts/*
           draft: false
           prerelease: ${{ steps.meta.outputs.prerelease == 'true' }}
           generate_release_notes: true
