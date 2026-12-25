@@ -6,26 +6,76 @@ export interface DesktopBinaryInfo {
   version: string | null;
 }
 
+export interface DesktopUpdaterSupport {
+  supported: boolean;
+  packageType: string;
+  reason: string;
+}
+
+export interface DesktopVersionInfo {
+  ok: boolean;
+  version: string;
+  isPackaged: boolean;
+  updaterConfigured: boolean;
+  updaterSupport?: DesktopUpdaterSupport;
+  repository: string | null;
+  platform: string;
+  arch: string;
+}
+
+export interface DesktopSettingsPayload {
+  ok: boolean;
+  autoUpdates: boolean;
+  updateChannel: 'stable' | 'beta';
+  version: string;
+  updaterConfigured: boolean;
+  updaterSupport?: DesktopUpdaterSupport;
+  repository: string | null;
+}
+
 export interface DesktopInfoPayload {
   platform: string;
   arch: string;
+  version?: string;
+  isPackaged?: boolean;
+  updaterConfigured?: boolean;
+  repository?: string | null;
   toolsDir: string;
+  userDataDir?: string;
   bundledBinDir?: string;
   adb: DesktopBinaryInfo;
   scrcpy: DesktopBinaryInfo;
   ffmpeg?: DesktopBinaryInfo;
 }
 
+export interface UpdateReleaseInfo {
+  version?: string;
+  releaseDate?: string;
+  releaseNotes?: string;
+}
+
 export type UpdateStatusPayload =
   | { status: 'checking' }
-  | { status: 'available'; info?: { version?: string; releaseNotes?: string } }
-  | { status: 'not-available'; info?: unknown }
+  | { status: 'available'; info?: UpdateReleaseInfo; autoDownload?: boolean }
+  | { status: 'not-available'; info?: UpdateReleaseInfo }
+  | { status: 'unconfigured'; error: string }
   | { status: 'error'; error: string }
-  | { status: 'progress'; progress: { percent: number; transferred: number; total: number } }
-  | { status: 'downloaded'; info?: { version?: string } };
+  | {
+      status: 'progress';
+      progress: {
+        percent: number;
+        transferred: number;
+        total: number;
+        bytesPerSecond?: number;
+      };
+    }
+  | { status: 'downloaded'; info?: UpdateReleaseInfo };
 
 export interface DesktopBridge {
   isDesktop: boolean;
+  getAppVersion?: () => Promise<DesktopVersionInfo>;
+  getDesktopSettings?: () => Promise<DesktopSettingsPayload>;
+  setAutoUpdates?: (enabled: boolean) => Promise<{ ok: boolean; autoUpdates?: boolean; error?: string }>;
   getDesktopInfo: () => Promise<DesktopInfoPayload>;
   startAdb: () => Promise<{ ok: boolean; message?: string; error?: string }>;
   restartAdb: () => Promise<{ ok: boolean; message?: string; error?: string }>;
@@ -58,9 +108,17 @@ export interface DesktopBridge {
     audioForwarding?: boolean;
     lowLatency?: boolean;
   }) => Promise<{ ok: boolean; message?: string; error?: string }>;
-  checkForUpdates: () => Promise<{ ok: boolean; updateInfo?: unknown; error?: string }>;
+  checkForUpdates: () => Promise<{
+    ok: boolean;
+    unconfigured?: boolean;
+    updateInfo?: UpdateReleaseInfo;
+    error?: string;
+  }>;
+  downloadUpdate?: () => Promise<{ ok: boolean; unconfigured?: boolean; error?: string }>;
   setUpdateChannel?: (channel: 'stable' | 'beta') => Promise<{ ok: boolean; channel?: string }>;
-  installUpdate: () => Promise<{ ok: boolean }>;
+  installUpdate: () => Promise<{ ok: boolean; error?: string }>;
+  retryBackend?: () => Promise<{ ok: boolean; error?: string }>;
+  openExternal?: (url: string) => Promise<{ ok: boolean; error?: string }>;
   onUpdateStatus: (callback: (payload: UpdateStatusPayload) => void) => () => void;
   onDevicesChanged: (callback: (lines: string[]) => void) => () => void;
 }

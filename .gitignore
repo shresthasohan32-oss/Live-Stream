@@ -1,8 +1,41 @@
+# Dependencies
 node_modules/
+desktop/node_modules/
+
+# Build & packaging outputs
 build/
 dist/
+desktop/release/
 coverage/
-.DS_Store
-*.log
+*.tsbuildinfo
+
+# Local runtime & user data (never commit accounts, sessions, OTPs, or transfers)
+data/
+*.sqlite
+*.sqlite3
+
+# Environment & secrets
 .env*
 !.env.example
+desktop/dev-app-update.yml
+
+# Code-signing certificates & private keys (never commit credentials)
+*.pfx
+*.p12
+*.key
+*.pem
+*.cer
+*.csr
+*.mobileprovision
+
+# Legacy native build artifacts (if built locally)
+src-tauri/target/
+native-wpf/bin/
+native-wpf/obj/
+
+# OS & editor artifacts
+.DS_Store
+Thumbs.db
+*.log
+npm-debug.log*
+yarn-error.log*

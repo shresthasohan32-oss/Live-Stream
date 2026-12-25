@@ -1,15 +1,22 @@
 {
   "name": "react-example",
   "private": true,
-  "version": "0.0.0",
+  "version": "2.0.0",
   "type": "module",
   "scripts": {
     "dev": "tsx server.ts",
     "build": "vite build && esbuild server.ts --bundle --platform=node --format=esm --packages=external --outfile=dist/server.js",
+    "build:desktop-server": "node desktop/prepare-server.mjs",
+    "release:version": "node scripts/set-version.mjs",
     "start": "node dist/server.js",
     "preview": "vite preview",
     "clean": "rm -rf dist",
-    "lint": "tsc --noEmit"
+    "lint": "tsc --noEmit",
+    "electron": "npm run build && npm run build:desktop-server && npm --prefix desktop start",
+    "dist": "npm run build && npm run build:desktop-server && npm --prefix desktop run dist",
+    "dist:win": "npm run build && npm run build:desktop-server && npm --prefix desktop run dist:win",
+    "dist:mac": "npm run build && npm run build:desktop-server && npm --prefix desktop run dist:mac",
+    "dist:linux": "npm run build && npm run build:desktop-server && npm --prefix desktop run dist:linux"
   },
   "dependencies": {
     "@google/genai": "^2.4.0",

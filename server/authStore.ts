@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import { DATA_DIR } from './dataPaths.ts';
 
 export type UserRole = 'admin' | 'user';
 
@@ -71,7 +72,6 @@ interface PersistedAuthDb {
   settings: AuthSettings;
 }
 
-const DATA_DIR = path.resolve(process.cwd(), 'data');
 const AUTH_DB_PATH = path.resolve(DATA_DIR, 'auth-store.json');
 
 const SHORT_SESSION_MS = 12 * 60 * 60 * 1000; // 12 hours

@@ -2,6 +2,9 @@ const { contextBridge, ipcRenderer } = require('electron');
 
 contextBridge.exposeInMainWorld('exclusiveMirrorDesktop', {
   isDesktop: true,
+  getAppVersion: () => ipcRenderer.invoke('em:get-app-version'),
+  getDesktopSettings: () => ipcRenderer.invoke('em:get-desktop-settings'),
+  setAutoUpdates: (enabled) => ipcRenderer.invoke('em:set-auto-updates', enabled),
   getDesktopInfo: () => ipcRenderer.invoke('em:get-desktop-info'),
   startAdb: () => ipcRenderer.invoke('em:adb-start'),
   restartAdb: () => ipcRenderer.invoke('em:adb-restart'),
@@ -12,8 +15,11 @@ contextBridge.exposeInMainWorld('exclusiveMirrorDesktop', {
   installDependencies: () => ipcRenderer.invoke('em:install-dependencies'),
   launchScrcpy: (options) => ipcRenderer.invoke('em:launch-scrcpy', options),
   checkForUpdates: () => ipcRenderer.invoke('em:check-for-updates'),
+  downloadUpdate: () => ipcRenderer.invoke('em:download-update'),
   setUpdateChannel: (channel) => ipcRenderer.invoke('em:set-update-channel', channel),
   installUpdate: () => ipcRenderer.invoke('em:install-update'),
+  retryBackend: () => ipcRenderer.invoke('em:retry-backend'),
+  openExternal: (url) => ipcRenderer.invoke('em:open-external', url),
   onUpdateStatus: (callback) => {
     if (typeof callback !== 'function') return () => {};
     const listener = (_event, statusPayload) => callback(statusPayload);

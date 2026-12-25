@@ -12,6 +12,7 @@ import { fileURLToPath } from 'url';
 import { isAllowedRequestOrigin } from './server/oauthHelpers.ts';
 import { registerLiveStudioRoutes } from './server/liveRoutes.ts';
 import { registerCompanionRoutesAndWs } from './server/companionSignaling.ts';
+import { DATA_DIR } from './server/dataPaths.ts';
 import {
   REMEMBER_COOKIE_NAME,
   TRUSTED_DEVICE_COOKIE_NAME,
@@ -50,8 +51,8 @@ const execFileAsync = promisify(execFile);
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-const PORT = 3000;
-const DATA_DIR = path.resolve(process.cwd(), 'data');
+const PORT = Math.max(1, Math.min(65535, Number(process.env.PORT) || 3000));
+const HOST = (process.env.HOST || '0.0.0.0').trim();
 const TRANSFER_DIR = path.resolve(DATA_DIR, 'transfers');
 const MANIFEST_PATH = path.resolve(DATA_DIR, 'transfers-manifest.json');
 
@@ -1210,37 +1211,19 @@ async function startServer() {
     res.json({ ok: true, id: removed.id });
   });
 
-  // Real downloadable Windows PowerShell setup & launch script tailored to settings
+  // Real downloadable Windows PowerShell ADB setup script tailored to settings
   app.get('/api/export/windows-setup', requireAuth, (req, res) => {
     const resolution = String(req.query.resolution || '1440p').replace(/[^a-zA-Z0-9]/g, '');
     const fps = Math.max(30, Math.min(120, Number(req.query.fps) || 60));
     const bitrate = Math.max(4, Math.min(100, Number(req.query.bitrate) || 20));
     const codec = ['h264', 'h265', 'av1'].includes(String(req.query.codec)) ? String(req.query.codec) : 'h265';
-    const maxSizeMap: Record<string, number> = {
-      auto: 0,
-      '720p': 1280,
-      '1080p': 1920,
-      '1440p': 2560,
-      '2160p': 3840,
-    };
-    const maxSize = maxSizeMap[resolution] ?? 2560;
-    const args = [
-      `--video-codec=${codec}`,
-      `--video-bit-rate=${bitrate}M`,
-      `--max-fps=${fps}`,
-      maxSize > 0 ? `--max-size=${maxSize}` : '',
-      '--audio-codec=opus',
-      '--window-title="Exclusive Mirror"',
-      '--power-off-on-close=false',
-    ]
-      .filter(Boolean)
-      .join(' ');
 
-    const script = `# Exclusive Mirror - Windows 10/11 Companion Setup Script
-# Installs/verifies ADB (platform-tools) and scrcpy via winget, then launches your configured profile.
+    const script = `# Exclusive Mirror Pro - Windows 10/11 ADB Setup Script
+# Installs/verifies Android Platform Tools (ADB) via winget for USB and Wireless ADB debugging.
+# Mirroring runs directly inside the Exclusive Mirror Pro desktop application.
 
 $ErrorActionPreference = "Stop"
-Write-Host "Exclusive Mirror - Environment Setup" -ForegroundColor Cyan
+Write-Host "Exclusive Mirror Pro - ADB Environment Setup" -ForegroundColor Cyan
 
 if (-not (Get-Command winget -ErrorAction SilentlyContinue)) {
   Write-Host "Windows Package Manager (winget) not found. Install App Installer from Microsoft Store." -ForegroundColor Yellow
@@ -1254,25 +1237,199 @@ if (-not (Get-Command adb -ErrorAction SilentlyContinue)) {
   Write-Host "ADB detected: $((adb version | Select-Object -First 1))" -ForegroundColor Green
 }
 
-if (-not (Get-Command scrcpy -ErrorAction SilentlyContinue)) {
-  Write-Host "Installing scrcpy high-performance mirroring engine..."
-  winget install --id Genymobile.scrcpy -e --accept-source-agreements --accept-package-agreements
-} else {
-  Write-Host "scrcpy detected: $((scrcpy --version | Select-Object -First 1))" -ForegroundColor Green
-}
-
 Write-Host ""
 Write-Host "Checking connected Android devices..."
 adb devices -l
 
 Write-Host ""
-Write-Host "Launching Exclusive Mirror profile (${resolution} @ ${fps} FPS, ${bitrate} Mbps, ${codec})..."
-scrcpy ${args}
+Write-Host "Configured profile: ${resolution} @ ${fps} FPS, ${bitrate} Mbps, ${codec}"
+Write-Host "Open the Exclusive Mirror Pro desktop app and click Start In-App Mirror."
 `;
 
     res.setHeader('Content-Type', 'text/plain; charset=utf-8');
     res.setHeader('Content-Disposition', 'attachment; filename="Setup-ExclusiveMirror.ps1"');
     res.send(script);
+  });
+
+  // Public desktop release metadata backed directly by GitHub Releases API
+  const releaseCache: { key: string; fetchedAt: number; payload: Record<string, unknown> } = {
+    key: '',
+    fetchedAt: 0,
+    payload: {},
+  };
+
+  function resolveGitHubRepo(): string | null {
+    const direct = (process.env.GITHUB_REPOSITORY || '').trim();
+    const owner = (process.env.GH_OWNER || '').trim();
+    const repo = (process.env.GH_REPO || '').trim();
+    const candidate = direct || (owner && repo ? `${owner}/${repo}` : '');
+    if (!/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(candidate)) {
+      return null;
+    }
+    return candidate;
+  }
+
+  app.get('/api/releases/latest', async (req, res) => {
+    const includeBeta = req.query.channel === 'beta';
+    const repo = resolveGitHubRepo();
+    if (!repo) {
+      res.json({
+        configured: false,
+        repo: null,
+        channel: includeBeta ? 'beta' : 'stable',
+        reason:
+          'No GitHub repository is configured yet. Set GITHUB_REPOSITORY (owner/repo) or GH_OWNER and GH_REPO in environment variables to display live published installers.',
+        release: null,
+        assets: [],
+      });
+      return;
+    }
+
+    const cacheKey = `${repo}:${includeBeta ? 'beta' : 'stable'}`;
+    if (releaseCache.key === cacheKey && Date.now() - releaseCache.fetchedAt < 5 * 60 * 1000) {
+      res.json(releaseCache.payload);
+      return;
+    }
+
+    try {
+      const headers: Record<string, string> = {
+        Accept: 'application/vnd.github+json',
+        'User-Agent': 'Exclusive-Mirror-Pro-Server',
+      };
+      const apiUrl = includeBeta
+        ? `https://api.github.com/repos/${repo}/releases?per_page=10`
+        : `https://api.github.com/repos/${repo}/releases/latest`;
+      const ghRes = await fetch(apiUrl, { headers });
+      if (ghRes.status === 404) {
+        const emptyPayload = {
+          configured: true,
+          repo,
+          channel: includeBeta ? 'beta' : 'stable',
+          releasesUrl: `https://github.com/${repo}/releases`,
+          reason: `No published ${includeBeta ? 'beta or stable' : 'stable'} release found yet on ${repo}. Push a version tag (e.g. v2.0.0) to trigger GitHub Actions.`,
+          release: null,
+          assets: [],
+        };
+        releaseCache.key = cacheKey;
+        releaseCache.fetchedAt = Date.now();
+        releaseCache.payload = emptyPayload;
+        res.json(emptyPayload);
+        return;
+      }
+      if (!ghRes.ok) {
+        res.status(502).json({
+          configured: true,
+          repo,
+          releasesUrl: `https://github.com/${repo}/releases`,
+          reason: `GitHub API returned HTTP ${ghRes.status}.`,
+          release: null,
+          assets: [],
+        });
+        return;
+      }
+
+      const raw = await ghRes.json();
+      const target = includeBeta
+        ? (Array.isArray(raw) ? raw.find((r: any) => !r.draft) : null)
+        : raw;
+
+      if (!target || target.draft) {
+        const emptyPayload = {
+          configured: true,
+          repo,
+          channel: includeBeta ? 'beta' : 'stable',
+          releasesUrl: `https://github.com/${repo}/releases`,
+          reason: `No published release is available yet on ${repo}.`,
+          release: null,
+          assets: [],
+        };
+        releaseCache.key = cacheKey;
+        releaseCache.fetchedAt = Date.now();
+        releaseCache.payload = emptyPayload;
+        res.json(emptyPayload);
+        return;
+      }
+
+      const rawAssets: Array<Record<string, any>> = Array.isArray(target.assets) ? target.assets : [];
+      const checksumAsset = rawAssets.find((a) => /^sha256sums(\.txt)?$/i.test(String(a.name || '')));
+      const checksumMap = new Map<string, string>();
+      if (checksumAsset?.browser_download_url) {
+        try {
+          const sumRes = await fetch(String(checksumAsset.browser_download_url), {
+            headers: { 'User-Agent': 'Exclusive-Mirror-Pro-Server' },
+          });
+          if (sumRes.ok) {
+            const text = await sumRes.text();
+            for (const line of text.split(/\r?\n/)) {
+              const match = line.trim().match(/^([a-fA-F0-9]{64})\s+\*?(.+)$/);
+              if (match) {
+                checksumMap.set(path.basename(match[2].trim()), match[1].toLowerCase());
+              }
+            }
+          }
+        } catch {
+          // Checksums remain null if file cannot be read
+        }
+      }
+
+      const installerAssets = rawAssets
+        .filter((a) => /\.(exe|msi|dmg|zip|AppImage|deb|rpm)$/i.test(String(a.name || '')))
+        .map((a) => {
+          const name = String(a.name || '');
+          const lower = name.toLowerCase();
+          const platform = lower.endsWith('.exe') || lower.endsWith('.msi') || lower.includes('win')
+            ? 'windows'
+            : lower.endsWith('.dmg') || lower.includes('mac') || lower.includes('darwin')
+              ? 'macos'
+              : 'linux';
+          const arch = lower.includes('arm64') || lower.includes('aarch64')
+            ? 'ARM64'
+            : lower.includes('universal')
+              ? 'Universal'
+              : 'x64';
+          const format = name.split('.').pop()?.toUpperCase() || 'FILE';
+          return {
+            name,
+            platform,
+            arch,
+            format,
+            sizeBytes: Number(a.size) || 0,
+            downloadUrl: String(a.browser_download_url || ''),
+            downloadCount: Number(a.download_count) || 0,
+            sha256: checksumMap.get(name) || null,
+          };
+        });
+
+      const payload = {
+        configured: true,
+        repo,
+        channel: includeBeta ? 'beta' : 'stable',
+        releasesUrl: `https://github.com/${repo}/releases`,
+        reason: null,
+        release: {
+          tagName: String(target.tag_name || ''),
+          name: String(target.name || target.tag_name || ''),
+          body: String(target.body || ''),
+          publishedAt: String(target.published_at || ''),
+          prerelease: Boolean(target.prerelease),
+          htmlUrl: String(target.html_url || `https://github.com/${repo}/releases`),
+        },
+        assets: installerAssets,
+      };
+      releaseCache.key = cacheKey;
+      releaseCache.fetchedAt = Date.now();
+      releaseCache.payload = payload;
+      res.json(payload);
+    } catch (err) {
+      res.status(502).json({
+        configured: true,
+        repo,
+        releasesUrl: `https://github.com/${repo}/releases`,
+        reason: err instanceof Error ? err.message : 'Unable to reach GitHub Releases API.',
+        release: null,
+        assets: [],
+      });
+    }
   });
 
   if (process.env.NODE_ENV !== 'production') {
@@ -1293,8 +1450,8 @@ scrcpy ${args}
     });
   }
 
-  httpServer.listen(PORT, '0.0.0.0', () => {
-    console.log(`Exclusive Mirror server running on http://localhost:${PORT}`);
+  httpServer.listen(PORT, HOST, () => {
+    console.log(`Exclusive Mirror server running on http://${HOST === '0.0.0.0' ? 'localhost' : HOST}:${PORT}`);
   });
 }
 

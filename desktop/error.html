@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Exclusive Mirror Pro — Connection Error</title>
+    <style>
+      * { box-sizing: border-box; margin: 0; padding: 0; }
+      body {
+        min-height: 100vh;
+        background: #07090d;
+        color: #e6ebf5;
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 24px;
+      }
+      .panel {
+        max-width: 460px;
+        width: 100%;
+        background: #0d1017;
+        border: 1px solid rgba(255,255,255,0.10);
+        border-radius: 14px;
+        padding: 32px;
+        text-align: center;
+      }
+      h1 { font-size: 18px; font-weight: 600; margin-bottom: 10px; }
+      p { font-size: 13px; color: #94a3b8; line-height: 1.55; margin-bottom: 20px; }
+      code {
+        display: block;
+        background: #090c12;
+        border: 1px solid rgba(255,255,255,0.08);
+        border-radius: 8px;
+        padding: 10px 12px;
+        font-size: 11px;
+        color: #fca5a5;
+        margin-bottom: 20px;
+        word-break: break-word;
+      }
+      button {
+        background: #3b82f6;
+        color: #fff;
+        border: none;
+        border-radius: 8px;
+        padding: 10px 22px;
+        font-size: 13px;
+        font-weight: 600;
+        cursor: pointer;
+      }
+      button:hover { background: #2563eb; }
+    </style>
+  </head>
+  <body>
+    <div class="panel">
+      <h1>Unable to start local desktop engine</h1>
+      <p>
+        Exclusive Mirror Pro could not connect to its built-in background service.
+        Check that no security tool is blocking the app, then click Retry.
+      </p>
+      <code id="detail">Backend startup timed out.</code>
+      <button type="button" id="retryBtn">Retry Startup</button>
+    </div>
+    <script>
+      const params = new URLSearchParams(window.location.search);
+      const reason = params.get('reason');
+      if (reason) {
+        document.getElementById('detail').textContent = reason;
+      }
+      document.getElementById('retryBtn').addEventListener('click', () => {
+        const bridge = window.exclusiveMirrorDesktop;
+        if (bridge && typeof bridge.retryBackend === 'function') {
+          bridge.retryBackend();
+        } else {
+          window.location.reload();
+        }
+      });
+    </script>
+  </body>
+</html>

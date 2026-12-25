@@ -43,39 +43,135 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 }) => {
   const desktopBridge = getDesktopBridge();
   const [settingsTab, setSettingsTab] = useState<'preferences' | 'account'>('preferences');
-  const [updateStatus, setUpdateStatus] = useState<string>('Up to date (v2.0.0)');
+  const [appVersion, setAppVersion] = useState<string | null>(null);
+  const [updaterConfigured, setUpdaterConfigured] = useState<boolean>(false);
+  const [updaterSupportNote, setUpdaterSupportNote] = useState<string | null>(null);
+  const [updateRepo, setUpdateRepo] = useState<string | null>(null);
+  const [updateState, setUpdateState] = useState<
+    'idle' | 'checking' | 'available' | 'downloading' | 'downloaded' | 'up-to-date' | 'unconfigured' | 'error'
+  >(desktopBridge ? 'idle' : 'unconfigured');
+  const [updateStatus, setUpdateStatus] = useState<string>(
+    desktopBridge ? 'Ready to check for updates' : 'Web mode — updates run in the desktop app'
+  );
+  const [availableVersion, setAvailableVersion] = useState<string | null>(null);
+  const [releaseNotes, setReleaseNotes] = useState<string>('');
   const [updateProgress, setUpdateProgress] = useState<number | null>(null);
+  const [downloadSpeed, setDownloadSpeed] = useState<string | null>(null);
   const [updateDownloaded, setUpdateDownloaded] = useState(false);
   const [checkingUpdate, setCheckingUpdate] = useState(false);
+  const [downloadingUpdate, setDownloadingUpdate] = useState(false);
   const [updateChannel, setUpdateChannel] = useState<'stable' | 'beta'>('stable');
   const [autoUpdatesEnabled, setAutoUpdatesEnabled] = useState(true);
+
+  useEffect(() => {
+    let active = true;
+    if (!desktopBridge) return () => {};
+
+    if (desktopBridge.getDesktopSettings) {
+      desktopBridge
+        .getDesktopSettings()
+        .then((res) => {
+          if (!active || !res?.ok) return;
+          setAppVersion(res.version || null);
+          setAutoUpdatesEnabled(Boolean(res.autoUpdates));
+          setUpdateChannel(res.updateChannel === 'beta' ? 'beta' : 'stable');
+          setUpdaterConfigured(Boolean(res.updaterConfigured));
+          setUpdaterSupportNote(res.updaterSupport?.reason || null);
+          setUpdateRepo(res.repository || null);
+          if (res.updaterSupport && !res.updaterSupport.supported) {
+            setUpdateState('unconfigured');
+            setUpdateStatus(res.updaterSupport.reason);
+          } else if (!res.updaterConfigured) {
+            setUpdateState('unconfigured');
+            setUpdateStatus('Updater inactive until built from your GitHub repository.');
+          }
+        })
+        .catch(() => {});
+    } else if (desktopBridge.getAppVersion) {
+      desktopBridge
+        .getAppVersion()
+        .then((res) => {
+          if (!active || !res?.ok) return;
+          setAppVersion(res.version || null);
+          setUpdaterConfigured(Boolean(res.updaterConfigured));
+          setUpdateRepo(res.repository || null);
+        })
+        .catch(() => {});
+    }
+
+    return () => {
+      active = false;
+    };
+  }, [desktopBridge]);
 
   useEffect(() => {
     if (!desktopBridge?.onUpdateStatus) return;
     return desktopBridge.onUpdateStatus((payload) => {
       if (payload.status === 'checking') {
+        setUpdateState('checking');
         setUpdateStatus('Checking for updates...');
         setCheckingUpdate(true);
       } else if (payload.status === 'available') {
-        setUpdateStatus(`Update v${payload.info?.version || ''} available! Downloading...`);
+        const nextVer = payload.info?.version ? `v${payload.info.version}` : 'new version';
+        setAvailableVersion(payload.info?.version || null);
+        setReleaseNotes(payload.info?.releaseNotes || '');
+        setUpdateDownloaded(false);
+        setUpdateProgress(null);
+        setDownloadSpeed(null);
+        setUpdateState(payload.autoDownload ? 'downloading' : 'available');
+        setUpdateStatus(
+          payload.autoDownload
+            ? `Update ${nextVer} available. Downloading...`
+            : `Update ${nextVer} available. Click Download Update to fetch it.`
+        );
         setCheckingUpdate(false);
+        if (payload.autoDownload) {
+          setDownloadingUpdate(true);
+        }
       } else if (payload.status === 'not-available') {
-        setUpdateStatus('You are running the latest version (v2.0.0).');
+        const ver = payload.info?.version || appVersion;
+        setUpdateState('up-to-date');
+        setUpdateStatus(ver ? `Up to date (v${ver}).` : 'You are running the latest version.');
+        setAvailableVersion(null);
+        setReleaseNotes('');
         setCheckingUpdate(false);
+        setDownloadingUpdate(false);
+      } else if (payload.status === 'unconfigured') {
+        setUpdateState('unconfigured');
+        setUpdateStatus(payload.error);
+        setCheckingUpdate(false);
+        setDownloadingUpdate(false);
       } else if (payload.status === 'progress') {
-        setUpdateProgress(Math.round(payload.progress.percent));
-        setUpdateStatus(`Downloading update (${Math.round(payload.progress.percent)}%)...`);
+        const pct = Math.max(0, Math.min(100, Math.round(payload.progress.percent)));
+        setUpdateState('downloading');
+        setUpdateProgress(pct);
+        setDownloadingUpdate(true);
+        if (payload.progress.bytesPerSecond && payload.progress.bytesPerSecond > 0) {
+          const mbps = payload.progress.bytesPerSecond / (1024 * 1024);
+          setDownloadSpeed(mbps >= 1 ? `${mbps.toFixed(1)} MB/s` : `${Math.round(payload.progress.bytesPerSecond / 1024)} KB/s`);
+        }
+        setUpdateStatus(`Downloading update (${pct}%)...`);
       } else if (payload.status === 'downloaded') {
-        setUpdateStatus('Update downloaded! Ready to install & restart.');
+        const ver = payload.info?.version ? `v${payload.info.version} ` : '';
+        if (payload.info?.releaseNotes) {
+          setReleaseNotes(payload.info.releaseNotes);
+        }
+        setUpdateState('downloaded');
+        setUpdateStatus(`Update ${ver}downloaded. Ready to install & restart.`);
         setUpdateProgress(100);
+        setDownloadSpeed(null);
         setUpdateDownloaded(true);
+        setDownloadingUpdate(false);
         setCheckingUpdate(false);
       } else if (payload.status === 'error') {
+        setUpdateState('error');
         setUpdateStatus(`Update error: ${payload.error}`);
         setCheckingUpdate(false);
+        setDownloadingUpdate(false);
+        setDownloadSpeed(null);
       }
     });
-  }, [desktopBridge]);
+  }, [desktopBridge, appVersion]);
 
   const handleCheckForUpdates = async () => {
     if (!desktopBridge) {
@@ -83,17 +179,55 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       return;
     }
     setCheckingUpdate(true);
+    setUpdateState('checking');
     setUpdateStatus('Checking for updates...');
     try {
       const res = await desktopBridge.checkForUpdates();
       if (!res.ok) {
+        setUpdateState(res.unconfigured ? 'unconfigured' : 'error');
         setUpdateStatus(res.error || 'Check for updates failed');
       }
     } catch (err) {
+      setUpdateState('error');
       setUpdateStatus(err instanceof Error ? err.message : 'Check failed');
     } finally {
       setCheckingUpdate(false);
     }
+  };
+
+  const handleDownloadUpdate = async () => {
+    if (!desktopBridge?.downloadUpdate) return;
+    setDownloadingUpdate(true);
+    setUpdateState('downloading');
+    setUpdateStatus('Starting update download...');
+    try {
+      const res = await desktopBridge.downloadUpdate();
+      if (!res.ok) {
+        setUpdateState(res.unconfigured ? 'unconfigured' : 'error');
+        setUpdateStatus(res.error || 'Download failed.');
+        setDownloadingUpdate(false);
+        onNotify(res.error || 'Update download failed.', 'error');
+      }
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Download failed.';
+      setUpdateState('error');
+      setUpdateStatus(msg);
+      setDownloadingUpdate(false);
+      onNotify(msg, 'error');
+    }
+  };
+
+  const handleAutoUpdatesToggle = async (enabled: boolean) => {
+    setAutoUpdatesEnabled(enabled);
+    if (desktopBridge?.setAutoUpdates) {
+      const res = await desktopBridge.setAutoUpdates(enabled);
+      if (!res.ok) {
+        setAutoUpdatesEnabled(!enabled);
+        onNotify(res.error || 'Could not save auto-update preference.', 'error');
+        return;
+      }
+    }
+    onNotify(`Automatic updates ${enabled ? 'enabled' : 'disabled'}.`, 'success');
   };
 
   const handleChannelChange = async (ch: 'stable' | 'beta') => {
@@ -106,7 +240,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
   const handleInstallUpdate = async () => {
     if (!desktopBridge) return;
-    await desktopBridge.installUpdate();
+    const res = await desktopBridge.installUpdate();
+    if (!res.ok) {
+      onNotify(res.error || 'Unable to install update right now.', 'error');
+    }
   };
 
   const maxSizeMap: Record<ResolutionPreset, number> = {
@@ -372,16 +509,36 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               <div>
                 <h2 className="text-base font-semibold text-white">Desktop App &amp; Auto-Updates</h2>
                 <p className="text-xs text-[#94A3B8]">
-                  Exclusive Mirror Pro v2.0.0 (Windows, macOS, Linux)
+                  {appVersion
+                    ? `Exclusive Mirror Pro v${appVersion} (Desktop)`
+                    : 'Exclusive Mirror Pro (Windows, macOS, Linux)'}
                 </p>
               </div>
             </div>
 
             <div className="rounded-lg bg-[#090C12] p-4 panel-border space-y-3 text-xs">
-              <div className="flex items-center justify-between">
-                <span className="text-[#94A3B8]">Update Status</span>
-                <span className="text-[#4ADE80] font-mono">{updateStatus}</span>
+              <div className="flex items-start justify-between gap-3">
+                <span className="text-[#94A3B8] shrink-0">Update Status</span>
+                <span
+                  className={`font-mono text-right break-words ${
+                    updateState === 'error'
+                      ? 'text-[#FCA5A5]'
+                      : updateState === 'unconfigured'
+                        ? 'text-[#94A3B8]'
+                        : updateState === 'available' || updateState === 'downloading'
+                          ? 'text-[#60A5FA]'
+                          : 'text-[#4ADE80]'
+                  }`}
+                >
+                  {updateStatus}
+                </span>
               </div>
+              {updateRepo && (
+                <div className="flex items-center justify-between gap-3 text-[11px]">
+                  <span className="text-[#64748B]">Release Source</span>
+                  <span className="font-mono text-[#CBD5E1] truncate">{updateRepo}</span>
+                </div>
+              )}
               <div className="grid grid-cols-2 gap-3 pt-2 border-t border-white/8">
                 <label className="block text-[#94A3B8]">
                   Release Channel
@@ -400,7 +557,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     <input
                       type="checkbox"
                       checked={autoUpdatesEnabled}
-                      onChange={(e) => setAutoUpdatesEnabled(e.target.checked)}
+                      onChange={(e) => void handleAutoUpdatesToggle(e.target.checked)}
                       className="h-3.5 w-3.5 rounded accent-[#4ADE80]"
                     />
                   </label>
@@ -409,8 +566,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               {updateProgress !== null && (
                 <div className="space-y-1 pt-1">
                   <div className="flex justify-between text-[11px] text-[#64748B]">
-                    <span>Downloading…</span>
-                    <span>{updateProgress}%</span>
+                    <span>{downloadingUpdate ? 'Downloading…' : 'Download complete'}</span>
+                    <span>
+                      {updateProgress}%{downloadSpeed ? ` · ${downloadSpeed}` : ''}
+                    </span>
                   </div>
                   <div className="h-1.5 w-full bg-[#161E2E] rounded-full overflow-hidden">
                     <div
@@ -420,18 +579,42 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   </div>
                 </div>
               )}
+              {releaseNotes && (
+                <div className="pt-2 border-t border-white/8 space-y-1">
+                  <p className="text-[11px] font-medium text-[#CBD5E1]">
+                    Release Notes{availableVersion ? ` (v${availableVersion})` : ''}
+                  </p>
+                  <pre className="text-[11px] text-[#94A3B8] whitespace-pre-wrap font-sans leading-relaxed max-h-28 overflow-y-auto">
+                    {releaseNotes}
+                  </pre>
+                </div>
+              )}
             </div>
 
             <div className="flex flex-col gap-2.5">
               <button
                 type="button"
-                disabled={checkingUpdate}
+                disabled={checkingUpdate || downloadingUpdate}
                 onClick={handleCheckForUpdates}
                 className="inline-flex items-center justify-center gap-2 rounded-lg bg-[#161E2E] px-4 py-2.5 text-xs font-medium text-white panel-border hover:bg-[#1E2940] disabled:opacity-60 cursor-pointer"
               >
                 <RefreshCw className={`h-4 w-4 text-[#60A5FA] ${checkingUpdate ? 'animate-spin' : ''}`} />
-                {checkingUpdate ? 'Checking...' : 'Check for Updates'}
+                {checkingUpdate
+                  ? 'Checking...'
+                  : updateState === 'error'
+                    ? 'Retry Update Check'
+                    : 'Check for Updates'}
               </button>
+              {availableVersion && !updateDownloaded && !downloadingUpdate && (
+                <button
+                  type="button"
+                  onClick={handleDownloadUpdate}
+                  className="inline-flex items-center justify-center gap-2 rounded-lg bg-[#3B82F6] px-4 py-2.5 text-xs font-medium text-white hover:bg-[#2563EB] cursor-pointer"
+                >
+                  <Download className="h-4 w-4" />
+                  Download Update v{availableVersion}
+                </button>
+              )}
               {updateDownloaded && (
                 <button
                   type="button"
@@ -443,9 +626,20 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 </button>
               )}
             </div>
-            {!desktopBridge && (
+            {!desktopBridge ? (
               <p className="text-[11px] text-[#64748B] leading-relaxed">
-                Auto-updater is active when running inside the installed Windows, macOS, or Linux desktop app wrapper.
+                In-app auto-updates run on Windows NSIS (.exe), Linux AppImage, and code-signed macOS builds. Windows .msi and Linux .deb packages update manually via GitHub Releases.
+              </p>
+            ) : !updaterConfigured ? (
+              <p className="text-[11px] text-[#64748B] leading-relaxed">
+                {updaterSupportNote ||
+                  'Automatic updates require a packaged release built from your GitHub repository. User data is never deleted during updates.'}
+              </p>
+            ) : (
+              <p className="text-[11px] text-[#64748B] leading-relaxed">
+                {updaterSupportNote
+                  ? `${updaterSupportNote} Your settings, devices, and account data are preserved in your OS profile directory.`
+                  : 'Your settings, devices, and account data are stored in your OS profile directory and preserved across updates.'}
               </p>
             )}
           </div>

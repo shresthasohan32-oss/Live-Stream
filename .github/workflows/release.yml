@@ -4,6 +4,13 @@ on:
   push:
     tags:
       - 'v*.*.*'
+      - 'v*.*.*-*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Optional release tag (leave empty to build artifacts only)'
+        required: false
+        type: string
 
 permissions:
   contents: write
@@ -26,64 +33,169 @@ jobs:
         with:
           node-version: '20'
 
-      - name: Install Dependencies & Build
+      - name: Sync package version to release tag
+        shell: bash
+        run: |
+          TAG="${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}"
+          if [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+            node scripts/set-version.mjs "$TAG"
+          else
+            echo "No semver tag provided ($TAG); using existing package.json version."
+          fi
+
+      - name: Install dependencies and build app bundle
         run: |
           npm install
           npm run build
-          cd desktop
-          npm install
+          npm run build:desktop-server
+          npm --prefix desktop install
 
-      - name: Build Windows App
+      - name: Build Windows installers (NSIS .exe + .msi)
         if: matrix.os == 'windows-latest'
-        run: |
-          cd desktop
-          npm run dist:win
+        shell: pwsh
+        run: npm --prefix desktop run dist:win
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          # Optional Windows code signing (add secrets in GitHub repo settings when ready):
+          CSC_LINK: ${{ secrets.WIN_CSC_LINK }}
+          CSC_KEY_PASSWORD: ${{ secrets.WIN_CSC_KEY_PASSWORD }}
 
-      - name: Build macOS App
+      - name: Build macOS installers (.dmg + .zip for x64 & arm64)
         if: matrix.os == 'macos-latest'
-        run: |
-          cd desktop
-          npm run dist:mac
+        run: npm --prefix desktop run dist:mac
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          # Optional macOS signing & notarization (add secrets in GitHub repo settings when ready):
+          CSC_LINK: ${{ secrets.MAC_CSC_LINK }}
+          CSC_KEY_PASSWORD: ${{ secrets.MAC_CSC_KEY_PASSWORD }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
 
-      - name: Build Linux App
+      - name: Build Linux installers (.AppImage + .deb)
         if: matrix.os == 'ubuntu-latest'
-        run: |
-          cd desktop
-          npm run dist:linux
+        run: npm --prefix desktop run dist:linux
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+
+      - name: Generate per-OS SHA-256 checksums (Windows)
+        if: matrix.os == 'windows-latest'
+        shell: pwsh
+        run: |
+          $files = Get-ChildItem -Path desktop/release -File | Where-Object { $_.Extension -in '.exe', '.msi', '.zip' }
+          $lines = foreach ($f in $files) {
+            $hash = (Get-FileHash -Path $f.FullName -Algorithm SHA256).Hash.ToLower()
+            "$hash  $($f.Name)"
+          }
+          $lines | Set-Content -Path desktop/release/SHA256SUMS-windows.txt -Encoding UTF8
+
+      - name: Generate per-OS SHA-256 checksums (macOS & Linux)
+        if: matrix.os != 'windows-latest'
+        run: |
+          cd desktop/release
+          if [ "${{ matrix.os }}" = "macos-latest" ]; then
+            shasum -a 256 *.dmg *.zip > SHA256SUMS-macos.txt 2>/dev/null || true
+          else
+            sha256sum *.AppImage *.deb > SHA256SUMS-linux.txt 2>/dev/null || true
+          fi
 
       - name: Upload Artifacts
         uses: actions/upload-artifact@v4
         with:
           name: release-artifacts-${{ matrix.os }}
+          if-no-files-found: error
           path: |
             desktop/release/*.exe
+            desktop/release/*.msi
             desktop/release/*.dmg
             desktop/release/*.zip
             desktop/release/*.AppImage
             desktop/release/*.deb
             desktop/release/*.yml
+            desktop/release/*.blockmap
+            desktop/release/SHA256SUMS-*.txt
 
   publish:
-    name: Publish Release
+    name: Publish GitHub Release
     needs: build
+    if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.tag != '')
     runs-on: ubuntu-latest
     steps:
-      - name: Download Artifacts
+      - name: Download all OS artifacts
         uses: actions/download-artifact@v4
         with:
           path: downloaded-artifacts
+          merge-multiple: true
+
+      - name: Detect prerelease channel
+        id: meta
+        run: |
+          TAG="${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          if echo "$TAG" | grep -Eiq '-(alpha|beta|rc)'; then
+            echo "prerelease=true" >> "$GITHUB_OUTPUT"
+            echo "channel=beta" >> "$GITHUB_OUTPUT"
+          else
+            echo "prerelease=false" >> "$GITHUB_OUTPUT"
+            echo "channel=stable" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Merge SHA256SUMS.txt and generate release-metadata.json
+        env:
+          RELEASE_TAG: ${{ steps.meta.outputs.tag }}
+          RELEASE_CHANNEL: ${{ steps.meta.outputs.channel }}
+          RELEASE_PRERELEASE: ${{ steps.meta.outputs.prerelease }}
+          RELEASE_REPO: ${{ github.repository }}
+          RELEASE_SHA: ${{ github.sha }}
+        run: |
+          cd downloaded-artifacts
+          cat SHA256SUMS-*.txt | sort -k2 > SHA256SUMS.txt || true
+          rm -f SHA256SUMS-*.txt
+          node -e "
+            const fs = require('fs');
+            const path = require('path');
+            const sums = {};
+            if (fs.existsSync('SHA256SUMS.txt')) {
+              for (const line of fs.readFileSync('SHA256SUMS.txt', 'utf-8').split(/\r?\n/)) {
+                const m = line.trim().match(/^([a-fA-F0-9]{64})\s+\*?(.+)$/);
+                if (m) sums[path.basename(m[2].trim())] = m[1].toLowerCase();
+              }
+            }
+            const files = fs.readdirSync('.')
+              .filter((f) => /\.(exe|msi|dmg|zip|AppImage|deb)$/i.test(f))
+              .sort()
+              .map((name) => ({
+                name,
+                sizeBytes: fs.statSync(name).size,
+                sha256: sums[name] || null,
+              }));
+            const metadata = {
+              tag: process.env.RELEASE_TAG,
+              version: (process.env.RELEASE_TAG || '').replace(/^v/, ''),
+              channel: process.env.RELEASE_CHANNEL,
+              prerelease: process.env.RELEASE_PRERELEASE === 'true',
+              repository: process.env.RELEASE_REPO,
+              commitSha: process.env.RELEASE_SHA,
+              builtAt: new Date().toISOString(),
+              autoUpdateSupport: {
+                windowsNsis: true,
+                windowsMsi: false,
+                macDmgZip: 'requires-code-signing-and-notarization',
+                linuxAppImage: true,
+                linuxDeb: false,
+              },
+              assets: files,
+            };
+            fs.writeFileSync('release-metadata.json', JSON.stringify(metadata, null, 2) + '\n', 'utf-8');
+          "
 
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          files: downloaded-artifacts/**/*
+          tag_name: ${{ steps.meta.outputs.tag }}
+          files: downloaded-artifacts/*
           draft: false
-          prerelease: false
+          prerelease: ${{ steps.meta.outputs.prerelease == 'true' }}
+          generate_release_notes: true
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

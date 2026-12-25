@@ -5,6 +5,7 @@ import net from 'node:net';
 import path from 'node:path';
 import tls from 'node:tls';
 import { findUserById } from './authStore.ts';
+import { DATA_DIR } from './dataPaths.ts';
 
 export type OAuthPlatformId = 'google' | 'youtube' | 'twitch' | 'facebook' | 'tiktok';
 
@@ -137,7 +138,6 @@ interface PersistedUserVaultEnvelope {
   destinations: UserRtmpDestination[];
 }
 
-const DATA_DIR = path.resolve(process.cwd(), 'data');
 const VAULT_DIR = path.resolve(DATA_DIR, 'social-vault');
 const LEGACY_DESTINATIONS_PATH = path.resolve(DATA_DIR, 'rtmp-destinations.json');
 const RTMP_URL_REGEX = /^rtmps?:\/\/[a-zA-Z0-9.\-:]+(\/[a-zA-Z0-9._\-\/]*)?$/;

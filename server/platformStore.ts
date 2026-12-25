@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import { DATA_DIR } from './dataPaths.ts';
 
 export type PlanId = 'BASIC' | 'STANDARD' | 'PRO' | 'PRO_MAX';
 export type SubscriptionStatus = 'active' | 'expired' | 'cancelled';
@@ -171,7 +172,6 @@ interface PlatformDb {
   auditLogs: SystemAuditLog[];
 }
 
-const DATA_DIR = path.resolve(process.cwd(), 'data');
 const PLATFORM_DB_PATH = path.resolve(DATA_DIR, 'platform-store.json');
 const PAYMENT_TTL_MS = 15 * 60 * 1000; // 15 minutes
 const MAX_LOGS = 500;

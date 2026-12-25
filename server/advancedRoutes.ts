@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import { DATA_DIR } from './dataPaths.ts';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import type express from 'express';
@@ -92,7 +93,7 @@ import {
 
 const execFileAsync = promisify(execFile);
 const SERIAL_REGEX = /^[a-zA-Z0-9._:\-]{2,64}$/;
-const AVATAR_DIR = path.resolve(process.cwd(), 'data', 'avatars');
+const AVATAR_DIR = path.resolve(DATA_DIR, 'avatars');
 const AVATAR_FILE_REGEX = /^[a-f0-9\-]{36}\.(png|jpg|jpeg|webp)$/i;
 
 type AuthedReq = express.Request & { authUser?: PublicUser; authSessionHash?: string };

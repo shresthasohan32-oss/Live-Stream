@@ -1,27 +1,37 @@
-# Exclusive Mirror Pro — Windows, macOS & Linux Desktop App (Electron)
+# Exclusive Mirror Pro — Desktop Packaging (Electron)
 
-This folder packages **Exclusive Mirror Pro** as a standalone native desktop application with zero terminal setup for end users:
-- **Windows:** NSIS `.exe` installer (`npm run dist:win`)
-- **macOS (Apple Intel & Apple Silicon):** Universal `.dmg` / `.zip` (`npm run dist:mac`)
-- **Linux:** `.AppImage` and `.deb` (`npm run dist:linux`)
+This directory packages **Exclusive Mirror Pro** into standalone installers for Windows, macOS, and Linux using Electron, `electron-builder`, and `electron-updater`:
 
-## Bundling built-in ADB & scrcpy binaries
+- **Windows (`x64`):** NSIS `.exe` installer and `.msi` installer (`npm run dist:win`)
+- **macOS (`x64` + `arm64`):** `.dmg` and `.zip` (`npm run dist:mac`)
+- **Linux (`x64`):** `.AppImage` and `.deb` (`npm run dist:linux`)
 
-Place platform binaries in `desktop/resources/bin/` before running `electron-builder` so the app resolves them straight from `resources/bin/` without requiring users to install tools on `PATH`:
+## How the Packaged Backend Works
 
-- `desktop/resources/bin/win32-x64/adb.exe` (+ `AdbWinApi.dll`, `AdbWinUsbApi.dll`, `scrcpy.exe`, `scrcpy-server`, `ffmpeg.exe`)
-- `desktop/resources/bin/darwin-arm64/adb`, `scrcpy`, `scrcpy-server` (Apple Silicon)
-- `desktop/resources/bin/darwin-x64/adb`, `scrcpy`, `scrcpy-server` (Intel Mac)
-- `desktop/resources/bin/linux-x64/adb`, `scrcpy`, `scrcpy-server`
+Running `npm run build:desktop-server` bundles `server.ts` into a self-contained ESM file (`dist/server.desktop.mjs`) with zero runtime `node_modules` required. Inside Electron, `main.cjs` launches that bundle on a dynamic free `127.0.0.1` port using `ELECTRON_RUN_AS_NODE=1` and sets `EM_DATA_DIR` to the OS `userData/data` directory so accounts, subscriptions, settings, and transfers remain persistent across updates.
 
-All ADB & scrcpy commands are executed silently (`windowsHide: true`) via Electron IPC and local backend handlers.
+## Optional Bundled Tools
 
-## Building
+You may optionally place platform-specific `adb` / `ffmpeg` binaries inside `desktop/resources/bin/`:
+
+- `desktop/resources/bin/win32-x64/` (`adb.exe`, `AdbWinApi.dll`, `AdbWinUsbApi.dll`, `ffmpeg.exe`)
+- `desktop/resources/bin/darwin-arm64/` (`adb`, `ffmpeg`)
+- `desktop/resources/bin/darwin-x64/` (`adb`, `ffmpeg`)
+- `desktop/resources/bin/linux-x64/` (`adb`, `ffmpeg`)
+
+If not bundled, the desktop shell resolves system-installed tools when available and surfaces clear status messages.
+
+## Building & Releasing
+
+Run from the repository root:
 
 ```bash
 npm install
-npm run build
-cd desktop
-npm install
-npm run dist:win   # or dist:mac / dist:linux
+npm --prefix desktop install
+npm run electron       # Local build + launch Electron
+npm run dist:win       # Windows NSIS .exe + .msi
+npm run dist:mac       # macOS .dmg + .zip
+npm run dist:linux     # Linux .AppImage + .deb
 ```
+
+See [PUBLISHING.md](./PUBLISHING.md) for GitHub Releases, SHA-256 checksums, and optional code-signing secrets.
