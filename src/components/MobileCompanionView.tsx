@@ -9,6 +9,7 @@ import {
   AlertCircle,
 } from 'lucide-react';
 import { buildCompanionWsUrl } from '../services/webrtcCompanion';
+import { toFriendlyMessage } from '../lib/friendlyMessage';
 
 interface MobileCompanionViewProps {
   code: string;
@@ -262,7 +263,7 @@ export const MobileCompanionView: React.FC<MobileCompanionViewProps> = ({ code }
         setStatusMessage('Permission cancelled. Tap below to try again.');
         return;
       }
-      setRoomError(err instanceof Error ? err.message : 'Unable to start wireless capture.');
+      setRoomError(toFriendlyMessage(err, 'Unable to start wireless capture right now.'));
     }
   };
 
@@ -297,9 +298,9 @@ export const MobileCompanionView: React.FC<MobileCompanionViewProps> = ({ code }
             <span>Verifying pairing room…</span>
           </div>
         ) : roomError ? (
-          <div className="rounded-xl bg-[#2A141A] p-4 text-xs text-[#FCA5A5] panel-border flex items-start gap-2.5">
-            <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
-            <span>{roomError}</span>
+          <div className="rounded-xl bg-[#111726]/95 px-4 py-3 text-xs text-[#E2E8F0] panel-border flex items-start gap-2.5">
+            <AlertCircle className="h-4 w-4 shrink-0 mt-0.5 text-[#FBBF24]" />
+            <span>{toFriendlyMessage(roomError, 'Unable to connect right now.')}</span>
           </div>
         ) : (
           <>

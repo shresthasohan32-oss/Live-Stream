@@ -9,7 +9,9 @@ import {
   Circle,
   Pause,
   Play,
+  Info,
 } from 'lucide-react';
+import { toFriendlyMessage } from '../lib/friendlyMessage';
 import type {
   KeyMapBinding,
   MirrorWindowDimensions,
@@ -339,7 +341,15 @@ export const MirrorStage: React.FC<MirrorStageProps> = ({
             )}
           </div>
           {telemetry.lastError && (
-            <p className="mt-4 max-w-md text-xs text-[#F87171] leading-relaxed">{telemetry.lastError}</p>
+            <div className="mt-4 inline-flex max-w-md items-center gap-2 rounded-lg bg-[#121722]/90 px-3.5 py-2 text-xs text-[#CBD5E1] panel-border">
+              <Info className="h-3.5 w-3.5 shrink-0 text-[#FBBF24]" />
+              <span className="leading-snug text-left">
+                {toFriendlyMessage(
+                  telemetry.lastError,
+                  'Could not start mirroring. Check your device connection and try again.'
+                )}
+              </span>
+            </div>
           )}
           <div className="mt-6 flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-xs text-[#64748B]">
             <span>Target {quality.resolution === 'auto' ? 'Auto' : quality.resolution}</span>

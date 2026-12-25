@@ -17,6 +17,7 @@ import {
   Wallet,
   X,
 } from 'lucide-react';
+import { toFriendlyMessage } from '../lib/friendlyMessage';
 import type {
   EsewaGatewayStatus,
   PaymentMethodOption,
@@ -914,7 +915,12 @@ export const SubscriptionView: React.FC<SubscriptionViewProps> = ({
                     Apply
                   </button>
                 </div>
-                {promoError && <p className="text-rose-300">{promoError}</p>}
+                {promoError && (
+                  <p className="text-[#FBBF24] flex items-center gap-1.5">
+                    <AlertCircle className="h-3.5 w-3.5 shrink-0" />
+                    {toFriendlyMessage(promoError, 'Promo code could not be applied.')}
+                  </p>
+                )}
                 {promoResult && (
                   <p className="text-emerald-400 flex items-center gap-1.5">
                     <CheckCircle2 className="h-3.5 w-3.5" />
@@ -923,9 +929,9 @@ export const SubscriptionView: React.FC<SubscriptionViewProps> = ({
                 )}
 
                 {checkoutError && (
-                  <div className="rounded-lg border border-rose-500/30 bg-rose-500/10 p-3 text-rose-200 flex items-start gap-2">
-                    <AlertCircle className="h-4 w-4 text-rose-400 shrink-0 mt-0.5" />
-                    <span>{checkoutError}</span>
+                  <div className="rounded-lg bg-[#111726]/95 panel-border border-[#F59E0B]/25 p-3 text-[#E2E8F0] flex items-start gap-2.5">
+                    <AlertCircle className="h-4 w-4 text-[#FBBF24] shrink-0 mt-0.5" />
+                    <span>{toFriendlyMessage(checkoutError, 'Unable to start checkout right now.')}</span>
                   </div>
                 )}
 
@@ -1036,20 +1042,28 @@ export const SubscriptionView: React.FC<SubscriptionViewProps> = ({
                   {statusFeedback && (
                     <div
                       role="status"
-                      className={`rounded-lg border p-3 text-[11px] flex items-start gap-2 ${
+                      className={`rounded-lg bg-[#111726]/95 panel-border p-3 text-[11px] text-[#E2E8F0] flex items-start gap-2.5 ${
                         statusFeedback.tone === 'success'
-                          ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-200'
+                          ? 'border-[#22C55E]/25'
                           : statusFeedback.tone === 'info'
-                            ? 'border-blue-500/30 bg-blue-500/10 text-blue-200'
-                            : 'border-rose-500/30 bg-rose-500/10 text-rose-200'
+                            ? 'border-[#3B82F6]/25'
+                            : 'border-[#F59E0B]/25'
                       }`}
                     >
                       {statusFeedback.tone === 'success' ? (
-                        <CheckCircle2 className="h-4 w-4 text-emerald-400 shrink-0 mt-0.5" />
+                        <CheckCircle2 className="h-4 w-4 text-[#4ADE80] shrink-0 mt-0.5" />
                       ) : (
-                        <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
+                        <AlertCircle
+                          className={`h-4 w-4 shrink-0 mt-0.5 ${
+                            statusFeedback.tone === 'info' ? 'text-[#60A5FA]' : 'text-[#FBBF24]'
+                          }`}
+                        />
                       )}
-                      <span>{statusFeedback.text}</span>
+                      <span>
+                        {statusFeedback.tone === 'success'
+                          ? statusFeedback.text
+                          : toFriendlyMessage(statusFeedback.text)}
+                      </span>
                     </div>
                   )}
 

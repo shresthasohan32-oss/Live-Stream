@@ -16,6 +16,7 @@ import {
   EyeOff,
 } from 'lucide-react';
 import type { AuthMeta, AuthUser, UserRole, UserSessionSummary } from '../types';
+import { toFriendlyMessage } from '../lib/friendlyMessage';
 
 interface AccountAccessPanelProps {
   user: AuthUser;
@@ -247,18 +248,18 @@ export const AccountAccessPanel: React.FC<AccountAccessPanelProps> = ({
     <div className="space-y-6">
       {feedback && (
         <div
-          className={`rounded-xl border px-4 py-2.5 text-xs flex items-center gap-2 ${
+          className={`rounded-xl bg-[#111726]/95 panel-border px-4 py-2.5 text-xs text-[#E2E8F0] flex items-center gap-2.5 ${
             feedback.type === 'ok'
-              ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-200'
-              : 'border-rose-500/30 bg-rose-500/10 text-rose-200'
+              ? 'border-[#22C55E]/25'
+              : 'border-[#F59E0B]/25'
           }`}
         >
           {feedback.type === 'ok' ? (
-            <CheckCircle2 className="h-4 w-4 text-emerald-400 shrink-0" />
+            <CheckCircle2 className="h-4 w-4 text-[#4ADE80] shrink-0" />
           ) : (
-            <AlertCircle className="h-4 w-4 text-rose-400 shrink-0" />
+            <AlertCircle className="h-4 w-4 text-[#FBBF24] shrink-0" />
           )}
-          <span>{feedback.text}</span>
+          <span>{feedback.type === 'ok' ? feedback.text : toFriendlyMessage(feedback.text)}</span>
         </div>
       )}
 

@@ -17,6 +17,7 @@ import {
 import emblemImg from '../assets/images/exclusive_mirror_emblem_1797998586654.jpg';
 import type { AuthMeta, AuthUser } from '../types';
 import { OtpCodeInput } from './OtpCodeInput';
+import { toFriendlyMessage } from '../lib/friendlyMessage';
 import {
   getGoogleAccessToken,
   googleSignIn,
@@ -566,10 +567,10 @@ export const AuthGate: React.FC<AuthGateProps> = ({
             {error ? (
               <div
                 role="alert"
-                className="mb-4 rounded-xl border border-rose-500/30 bg-rose-500/10 px-3.5 py-2.5 text-xs text-rose-200 flex items-start gap-2"
+                className="mb-4 rounded-xl bg-[#111726]/95 panel-border px-3.5 py-2.5 text-xs text-[#E2E8F0] flex items-start gap-2.5"
               >
-                <AlertCircle className="h-4 w-4 text-rose-400 shrink-0 mt-0.5" />
-                <span>{error}</span>
+                <AlertCircle className="h-4 w-4 text-[#FBBF24] shrink-0 mt-0.5" />
+                <span>{toFriendlyMessage(error, 'Please check your details and try again.')}</span>
               </div>
             ) : notice ? (
               <div

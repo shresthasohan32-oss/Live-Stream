@@ -23,6 +23,7 @@ import {
   Lock,
   X,
 } from 'lucide-react';
+import { toFriendlyMessage } from '../../lib/friendlyMessage';
 import type {
   AuthUser,
   CapturedRecording,
@@ -806,16 +807,16 @@ export const LiveStudioView: React.FC<LiveStudioViewProps> = ({
         </div>
 
         {broadcastError && (
-          <div className="flex items-center justify-between gap-3 rounded-lg bg-[#DC2626]/12 border border-[#DC2626]/30 px-3.5 py-2.5 text-xs text-[#FCA5A5]">
-            <div className="flex items-center gap-2 min-w-0">
-              <AlertCircle className="h-4 w-4 shrink-0" />
-              <span className="truncate">{broadcastError}</span>
+          <div className="flex items-center justify-between gap-3 rounded-xl bg-[#111726]/95 panel-border border-[#F59E0B]/25 px-3.5 py-2.5 text-xs text-[#E2E8F0]">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <AlertCircle className="h-4 w-4 shrink-0 text-[#FBBF24]" />
+              <span className="truncate">{toFriendlyMessage(broadcastError, 'Unable to start broadcast right now.')}</span>
             </div>
             <button
               type="button"
               onClick={() => setBroadcastError(null)}
-              className="text-[#FCA5A5] hover:text-white shrink-0"
-              aria-label="Dismiss error"
+              className="text-[#94A3B8] hover:text-white shrink-0 cursor-pointer"
+              aria-label="Dismiss notice"
             >
               <X className="h-3.5 w-3.5" />
             </button>

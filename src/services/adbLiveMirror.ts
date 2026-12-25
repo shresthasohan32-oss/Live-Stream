@@ -45,7 +45,7 @@ export async function startHostAdbLiveStream({
         }
       );
       if (!res.ok) {
-        let errMsg = `ADB frame failed (HTTP ${res.status})`;
+        let errMsg = 'Unable to read screen from your Android device.';
         try {
           const data = (await res.json()) as { error?: string };
           if (data?.error) errMsg = data.error;

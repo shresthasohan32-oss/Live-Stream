@@ -9,6 +9,7 @@ import {
   X,
 } from 'lucide-react';
 import { getDesktopBridge, type UpdateStatusPayload } from '../services/desktopBridge';
+import { isNoUpdateMessage, toFriendlyMessage } from '../lib/friendlyMessage';
 
 interface UpdateModalProps {
   open: boolean;
@@ -74,7 +75,7 @@ export const UpdateModal: React.FC<UpdateModalProps> = ({
   const [supportReason, setSupportReason] = useState<string | null>(null);
   const [checking, setChecking] = useState<boolean>(false);
   const [statusTone, setStatusTone] = useState<'idle' | 'ok' | 'update' | 'error'>('idle');
-  const [statusMessage, setStatusMessage] = useState<string>('Click Check for Updates to check GitHub Releases.');
+  const [statusMessage, setStatusMessage] = useState<string>('Ready to check for updates.');
   const [latestVersion, setLatestVersion] = useState<string | null>(null);
   const [releaseNotes, setReleaseNotes] = useState<string>('');
   const [releaseUrl, setReleaseUrl] = useState<string | null>(null);
@@ -120,7 +121,7 @@ export const UpdateModal: React.FC<UpdateModalProps> = ({
         onUpdateAvailableChange?.(ver);
       } else if (payload.status === 'not-available') {
         setStatusTone('ok');
-        setStatusMessage(`You are on the latest version (v${installedVersion}).`);
+        setStatusMessage(`Exclusive Mirror Pro is up to date (v${installedVersion}).`);
         setLatestVersion(null);
         setChecking(false);
         onUpdateAvailableChange?.(null);
@@ -136,8 +137,15 @@ export const UpdateModal: React.FC<UpdateModalProps> = ({
         setStatusMessage('Update downloaded and ready to install & restart.');
       } else if (payload.status === 'error') {
         setChecking(false);
-        setStatusTone('error');
-        setStatusMessage(payload.error);
+        if (isNoUpdateMessage(payload.error)) {
+          setStatusTone('ok');
+          setStatusMessage(`Exclusive Mirror Pro is up to date (v${installedVersion}).`);
+          setLatestVersion(null);
+          onUpdateAvailableChange?.(null);
+        } else {
+          setStatusTone('error');
+          setStatusMessage(toFriendlyMessage(payload.error, 'Unable to check for updates right now.'));
+        }
       }
     });
   }, [desktopBridge, installedVersion, onUpdateAvailableChange]);
@@ -149,8 +157,8 @@ export const UpdateModal: React.FC<UpdateModalProps> = ({
     setReleaseUrl(data.release?.htmlUrl || data.releasesUrl || null);
 
     if (!data.configured) {
-      setStatusTone('idle');
-      setStatusMessage(data.reason || 'No GitHub Releases repository configured.');
+      setStatusTone('ok');
+      setStatusMessage(`Exclusive Mirror Pro is up to date (v${installedVersion}).`);
       setLatestVersion(null);
       onUpdateAvailableChange?.(null);
       return;
@@ -158,9 +166,7 @@ export const UpdateModal: React.FC<UpdateModalProps> = ({
 
     if (!data.release) {
       setStatusTone('ok');
-      setStatusMessage(
-        data.reason || `No published ${channel} release found yet on ${data.repo}.`
-      );
+      setStatusMessage(`Exclusive Mirror Pro is up to date (v${installedVersion}).`);
       setLatestVersion(null);
       setReleaseNotes('');
       setDownloadUrl(null);
@@ -183,12 +189,12 @@ export const UpdateModal: React.FC<UpdateModalProps> = ({
       const clean = remoteTag.replace(/^v/i, '');
       setLatestVersion(clean);
       setStatusTone('update');
-      setStatusMessage(`New version ${remoteTag} is available! (Installed: v${installedVersion})`);
+      setStatusMessage(`Version ${remoteTag} is available (installed: v${installedVersion}).`);
       onUpdateAvailableChange?.(clean);
     } else {
       setLatestVersion(null);
       setStatusTone('ok');
-      setStatusMessage(`You are up to date (Installed: v${installedVersion} · Latest: ${remoteTag}).`);
+      setStatusMessage(`Exclusive Mirror Pro is up to date (v${installedVersion}).`);
       onUpdateAvailableChange?.(null);
     }
   }, [channel, installedVersion, onUpdateAvailableChange]);
@@ -198,25 +204,39 @@ export const UpdateModal: React.FC<UpdateModalProps> = ({
     setProgress(null);
     setDownloaded(false);
     setStatusTone('idle');
-    setStatusMessage('Checking GitHub Releases...');
+    setStatusMessage('Checking for updates...');
     try {
       if (desktopBridge && updaterSupported) {
         const res = await desktopBridge.checkForUpdates();
         if (res.ok) return;
         if (!res.unconfigured) {
-          setStatusTone('error');
-          setStatusMessage(res.error || 'Update check failed.');
+          if (isNoUpdateMessage(res.error)) {
+            setStatusTone('ok');
+            setStatusMessage(`Exclusive Mirror Pro is up to date (v${installedVersion}).`);
+            setLatestVersion(null);
+            onUpdateAvailableChange?.(null);
+          } else {
+            setStatusTone('error');
+            setStatusMessage(toFriendlyMessage(res.error, 'Unable to check for updates right now.'));
+          }
           return;
         }
       }
       await checkViaReleasesApi();
     } catch (err) {
-      setStatusTone('error');
-      setStatusMessage(err instanceof Error ? err.message : 'Unable to check for updates.');
+      if (isNoUpdateMessage(err)) {
+        setStatusTone('ok');
+        setStatusMessage(`Exclusive Mirror Pro is up to date (v${installedVersion}).`);
+        setLatestVersion(null);
+        onUpdateAvailableChange?.(null);
+      } else {
+        setStatusTone('error');
+        setStatusMessage(toFriendlyMessage(err, 'Unable to check for updates right now.'));
+      }
     } finally {
       setChecking(false);
     }
-  }, [desktopBridge, updaterSupported, checkViaReleasesApi]);
+  }, [desktopBridge, updaterSupported, checkViaReleasesApi, installedVersion, onUpdateAvailableChange]);
 
   useEffect(() => {
     if (open) {
@@ -298,7 +318,7 @@ export const UpdateModal: React.FC<UpdateModalProps> = ({
             ) : statusTone === 'ok' ? (
               <CheckCircle2 className="h-4 w-4 text-[#4ADE80] shrink-0 mt-0.5" />
             ) : statusTone === 'error' ? (
-              <AlertCircle className="h-4 w-4 text-[#F87171] shrink-0 mt-0.5" />
+              <AlertCircle className="h-4 w-4 text-[#FBBF24] shrink-0 mt-0.5" />
             ) : (
               <Sparkles className="h-4 w-4 text-[#94A3B8] shrink-0 mt-0.5" />
             )}

@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { BadgeCheck, Eye, Loader2, MonitorPlay, Radio, ArrowLeft } from 'lucide-react';
+import { toFriendlyMessage } from '../lib/friendlyMessage';
 
 interface PublicWatchData {
   link: {
@@ -33,7 +34,7 @@ export const PublicWatchView: React.FC<{ token: string }> = ({ token }) => {
         setData(body as PublicWatchData);
       })
       .catch((err) => {
-        setError(err instanceof Error ? err.message : 'Unable to load viewer link.');
+        setError(toFriendlyMessage(err, 'Unable to load viewer link right now.'));
       })
       .finally(() => setLoading(false));
   }, [token]);

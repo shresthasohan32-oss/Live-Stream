@@ -13,6 +13,7 @@ import type {
 } from '../types';
 import { AccountAccessPanel } from './AccountAccessPanel';
 import { getDesktopBridge } from '../services/desktopBridge';
+import { isNoUpdateMessage, toFriendlyMessage } from '../lib/friendlyMessage';
 
 interface SettingsViewProps {
   preferences: AppPreferences;
@@ -138,7 +139,11 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         setDownloadingUpdate(false);
       } else if (payload.status === 'unconfigured') {
         setUpdateState('unconfigured');
-        setUpdateStatus(payload.error);
+        setUpdateStatus(
+          isNoUpdateMessage(payload.error)
+            ? 'Exclusive Mirror Pro is up to date.'
+            : toFriendlyMessage(payload.error, 'Updates are unavailable right now.')
+        );
         setCheckingUpdate(false);
         setDownloadingUpdate(false);
       } else if (payload.status === 'progress') {
@@ -157,15 +162,22 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           setReleaseNotes(payload.info.releaseNotes);
         }
         setUpdateState('downloaded');
-        setUpdateStatus(`Update ${ver}downloaded. Ready to install & restart.`);
+        setUpdateStatus(`Update ${ver}ready to install & restart.`);
         setUpdateProgress(100);
         setDownloadSpeed(null);
         setUpdateDownloaded(true);
         setDownloadingUpdate(false);
         setCheckingUpdate(false);
       } else if (payload.status === 'error') {
-        setUpdateState('error');
-        setUpdateStatus(`Update error: ${payload.error}`);
+        if (isNoUpdateMessage(payload.error)) {
+          setUpdateState('up-to-date');
+          setUpdateStatus(
+            appVersion ? `Exclusive Mirror Pro is up to date (v${appVersion}).` : 'Exclusive Mirror Pro is up to date.'
+          );
+        } else {
+          setUpdateState('error');
+          setUpdateStatus(toFriendlyMessage(payload.error, 'Unable to check for updates right now.'));
+        }
         setCheckingUpdate(false);
         setDownloadingUpdate(false);
         setDownloadSpeed(null);
@@ -184,12 +196,26 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     try {
       const res = await desktopBridge.checkForUpdates();
       if (!res.ok) {
-        setUpdateState(res.unconfigured ? 'unconfigured' : 'error');
-        setUpdateStatus(res.error || 'Check for updates failed');
+        if (isNoUpdateMessage(res.error)) {
+          setUpdateState('up-to-date');
+          setUpdateStatus(
+            appVersion ? `Exclusive Mirror Pro is up to date (v${appVersion}).` : 'Exclusive Mirror Pro is up to date.'
+          );
+        } else {
+          setUpdateState(res.unconfigured ? 'unconfigured' : 'error');
+          setUpdateStatus(toFriendlyMessage(res.error, 'Unable to check for updates right now.'));
+        }
       }
     } catch (err) {
-      setUpdateState('error');
-      setUpdateStatus(err instanceof Error ? err.message : 'Check failed');
+      if (isNoUpdateMessage(err)) {
+        setUpdateState('up-to-date');
+        setUpdateStatus(
+          appVersion ? `Exclusive Mirror Pro is up to date (v${appVersion}).` : 'Exclusive Mirror Pro is up to date.'
+        );
+      } else {
+        setUpdateState('error');
+        setUpdateStatus(toFriendlyMessage(err, 'Unable to check for updates right now.'));
+      }
     } finally {
       setCheckingUpdate(false);
     }
@@ -203,13 +229,14 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     try {
       const res = await desktopBridge.downloadUpdate();
       if (!res.ok) {
+        const msg = toFriendlyMessage(res.error, 'Unable to download the update right now.');
         setUpdateState(res.unconfigured ? 'unconfigured' : 'error');
-        setUpdateStatus(res.error || 'Download failed.');
+        setUpdateStatus(msg);
         setDownloadingUpdate(false);
-        onNotify(res.error || 'Update download failed.', 'error');
+        onNotify(msg, 'error');
       }
     } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Download failed.';
+      const msg = toFriendlyMessage(err, 'Unable to download the update right now.');
       setUpdateState('error');
       setUpdateStatus(msg);
       setDownloadingUpdate(false);
@@ -522,7 +549,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 <span
                   className={`font-mono text-right break-words ${
                     updateState === 'error'
-                      ? 'text-[#FCA5A5]'
+                      ? 'text-[#FBBF24]'
                       : updateState === 'unconfigured'
                         ? 'text-[#94A3B8]'
                         : updateState === 'available' || updateState === 'downloading'

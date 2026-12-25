@@ -85,6 +85,7 @@ import {
   type HostAdbMirrorHandle,
 } from './services/adbLiveMirror';
 import { getDesktopBridge } from './services/desktopBridge';
+import { toFriendlyMessage } from './lib/friendlyMessage';
 
 const EMBLEM_URL = '/src/assets/images/exclusive_mirror_emblem_1797998586654.jpg';
 
@@ -441,7 +442,10 @@ export default function App() {
   const [emblemFailed, setEmblemFailed] = useState(false);
 
   const notify = useCallback((msg: string, tone: 'info' | 'success' | 'error' = 'info') => {
-    const clean = msg.trim();
+    const clean =
+      tone === 'error'
+        ? toFriendlyMessage(msg, 'Something went wrong. Please try again.')
+        : msg.replace(/^(update error|error)\s*:\s*/i, '').trim();
     if (!clean) return;
     const now = Date.now();
     if (
@@ -2004,26 +2008,42 @@ export default function App() {
         onNotify={notify}
       />
 
-      {/* Single Toast Notification */}
+      {/* Unified Notification Toast */}
       {toast && (
         <div
           key={toast.id}
           role="status"
-          className="fixed bottom-5 right-5 z-50 flex items-center gap-2.5 rounded-xl bg-[#121722]/95 px-4 py-3 text-xs text-white panel-border shadow-2xl backdrop-blur-md max-w-sm"
+          className={`fixed bottom-5 right-5 z-50 flex items-center gap-3 rounded-xl bg-[#0F141F]/95 pl-3.5 pr-3 py-3 text-xs text-[#F1F5F9] border shadow-2xl backdrop-blur-md max-w-sm ${
+            toast.tone === 'success'
+              ? 'border-[#4ADE80]/30'
+              : toast.tone === 'error'
+                ? 'border-[#FBBF24]/30'
+                : 'border-[#3B82F6]/30'
+          }`}
         >
-          {toast.tone === 'success' ? (
-            <CheckCircle2 className="h-4 w-4 text-[#4ADE80] shrink-0" />
-          ) : toast.tone === 'error' ? (
-            <AlertCircle className="h-4 w-4 text-[#F87171] shrink-0" />
-          ) : (
-            <Info className="h-4 w-4 text-[#60A5FA] shrink-0" />
-          )}
+          <span
+            className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg ${
+              toast.tone === 'success'
+                ? 'bg-[#4ADE80]/15 text-[#4ADE80]'
+                : toast.tone === 'error'
+                  ? 'bg-[#FBBF24]/15 text-[#FBBF24]'
+                  : 'bg-[#3B82F6]/15 text-[#60A5FA]'
+            }`}
+          >
+            {toast.tone === 'success' ? (
+              <CheckCircle2 className="h-4 w-4" />
+            ) : toast.tone === 'error' ? (
+              <AlertCircle className="h-4 w-4" />
+            ) : (
+              <Info className="h-4 w-4" />
+            )}
+          </span>
           <span className="flex-1 leading-snug">{toast.msg}</span>
           <button
             type="button"
             onClick={() => setToast(null)}
             aria-label="Dismiss notification"
-            className="text-[#64748B] hover:text-white p-0.5 cursor-pointer"
+            className="rounded-md p-1 text-[#64748B] hover:bg-white/5 hover:text-white cursor-pointer"
           >
             <X className="h-3.5 w-3.5" />
           </button>

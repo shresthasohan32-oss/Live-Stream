@@ -16,6 +16,7 @@ import {
   AlertCircle,
   Send,
 } from 'lucide-react';
+import { toFriendlyMessage } from '../lib/friendlyMessage';
 import type {
   AuthUser,
   PlanDefinition,
@@ -496,7 +497,12 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                   </button>
                 )}
               </div>
-              {otpError && <p className="text-xs text-rose-300">{otpError}</p>}
+              {otpError && (
+                <p className="text-xs text-[#FBBF24] flex items-center gap-1.5">
+                  <AlertCircle className="h-3.5 w-3.5 shrink-0" />
+                  {toFriendlyMessage(otpError, 'Please check the code and try again.')}
+                </p>
+              )}
               {otpChallengeId && (
                 <div className="space-y-3 pt-2 border-t border-amber-500/20">
                   <OtpCodeInput

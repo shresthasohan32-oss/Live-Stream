@@ -17,6 +17,7 @@ import {
   AlertCircle,
 } from 'lucide-react';
 import { getDesktopBridge } from '../services/desktopBridge';
+import { toFriendlyMessage } from '../lib/friendlyMessage';
 
 interface DownloadCenterViewProps {
   onNotify: (msg: string, tone?: 'info' | 'success' | 'error') => void;
@@ -122,12 +123,19 @@ export const DownloadCenterView: React.FC<DownloadCenterViewProps> = ({ onNotify
       const data = (await res.json()) as LiveReleaseResponse;
       if (!res.ok) {
         setReleaseData(data);
-        setFetchError(data.reason || `Unable to reach release feed (HTTP ${res.status}).`);
+        setFetchError(
+          toFriendlyMessage(
+            data.reason,
+            'Releases are temporarily unavailable. Please try again shortly.'
+          )
+        );
       } else {
         setReleaseData(data);
       }
     } catch (err) {
-      setFetchError(err instanceof Error ? err.message : 'Unable to fetch release metadata.');
+      setFetchError(
+        toFriendlyMessage(err, 'Unable to load available downloads right now.')
+      );
       setReleaseData(null);
     } finally {
       setLoading(false);
@@ -335,10 +343,10 @@ export const DownloadCenterView: React.FC<DownloadCenterViewProps> = ({ onNotify
           Checking published releases...
         </div>
       ) : fetchError ? (
-        <div className="rounded-xl bg-[#0D1017] p-6 panel-border flex items-start gap-3 text-xs text-[#FCA5A5]">
-          <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
+        <div className="rounded-xl bg-[#0D1017] p-5 panel-border flex items-start gap-3 text-xs">
+          <AlertCircle className="h-4 w-4 shrink-0 mt-0.5 text-[#FBBF24]" />
           <div className="space-y-1">
-            <p className="font-semibold text-white">Could not load release feed</p>
+            <p className="font-semibold text-white">Downloads unavailable right now</p>
             <p className="text-[#94A3B8] leading-relaxed">{fetchError}</p>
           </div>
         </div>
