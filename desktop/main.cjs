@@ -511,9 +511,20 @@ function configureAutoUpdater() {
     });
   });
   autoUpdater.on('error', (err) => {
+    const rawMsg = err instanceof Error ? err.message : 'Unable to check or download update.';
+    if (/no published versions on github|cannot find (latest|beta|alpha|rc).*\.yml/i.test(rawMsg)) {
+      sendUpdateStatus({
+        status: 'not-available',
+        info: {
+          version: app.getVersion(),
+          releaseNotes: '',
+        },
+      });
+      return;
+    }
     sendUpdateStatus({
       status: 'error',
-      error: err instanceof Error ? err.message : 'Unable to check or download update.',
+      error: rawMsg,
     });
   });
   autoUpdater.on('download-progress', (progress) => {
@@ -680,6 +691,13 @@ handleTrusted('em:check-for-updates', async () => {
     };
   } catch (err) {
     const msg = err instanceof Error ? err.message : 'Update check failed.';
+    if (/no published versions on github|cannot find (latest|beta|alpha|rc).*\.yml/i.test(msg)) {
+      sendUpdateStatus({
+        status: 'not-available',
+        info: { version: app.getVersion() },
+      });
+      return { ok: true, updateInfo: undefined };
+    }
     sendUpdateStatus({ status: 'error', error: msg });
     return { ok: false, error: msg };
   }
