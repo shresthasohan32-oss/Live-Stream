@@ -1,5 +1,5 @@
 import React from 'react';
-import { Lock, Monitor, ShieldCheck, Smartphone, Cpu } from 'lucide-react';
+import { Lock, Monitor, RefreshCw, ShieldCheck, Smartphone, Cpu } from 'lucide-react';
 import type { HardwareCapabilities, SystemStatus } from '../types';
 
 const EMBLEM_URL = '/src/assets/images/exclusive_mirror_emblem_1797998586654.jpg';
@@ -7,28 +7,45 @@ const EMBLEM_URL = '/src/assets/images/exclusive_mirror_emblem_1797998586654.jpg
 interface AboutViewProps {
   systemStatus: SystemStatus | null;
   capabilities: HardwareCapabilities | null;
+  onCheckUpdates?: () => void;
 }
 
-export const AboutView: React.FC<AboutViewProps> = ({ systemStatus, capabilities }) => {
+export const AboutView: React.FC<AboutViewProps> = ({
+  systemStatus,
+  capabilities,
+  onCheckUpdates,
+}) => {
   return (
     <div className="space-y-6">
-      <div className="rounded-xl bg-[#0D1017] p-6 panel-border flex flex-col sm:flex-row items-start sm:items-center gap-5">
-        <div className="h-16 w-16 rounded-xl overflow-hidden bg-[#05070B] panel-border shrink-0">
-          <img
-            src={EMBLEM_URL}
-            alt="Exclusive Mirror emblem"
-            referrerPolicy="no-referrer"
-            className="h-full w-full object-cover"
-          />
+      <div className="rounded-xl bg-[#0D1017] p-6 panel-border flex flex-col sm:flex-row items-start sm:items-center justify-between gap-5">
+        <div className="flex flex-col sm:flex-row items-start sm:items-center gap-5">
+          <div className="h-16 w-16 rounded-xl overflow-hidden bg-[#05070B] panel-border shrink-0">
+            <img
+              src={EMBLEM_URL}
+              alt="Exclusive Mirror emblem"
+              referrerPolicy="no-referrer"
+              className="h-full w-full object-cover"
+            />
+          </div>
+          <div>
+            <h2 className="text-xl font-semibold text-white">Exclusive Mirror Pro</h2>
+            <p className="mt-1 max-w-2xl text-sm text-[#94A3B8]">
+              Precision Android-to-PC screen mirroring control studio built for crisp video
+              output, low-latency interaction, audio monitoring, recording, and verified file
+              transfers.
+            </p>
+          </div>
         </div>
-        <div>
-          <h2 className="text-xl font-semibold text-white">Exclusive Mirror</h2>
-          <p className="mt-1 max-w-2xl text-sm text-[#94A3B8]">
-            Precision Android-to-PC screen mirroring control studio built for crisp video
-            output, low-latency interaction, audio monitoring, recording, and verified file
-            transfers.
-          </p>
-        </div>
+        {onCheckUpdates && (
+          <button
+            type="button"
+            onClick={onCheckUpdates}
+            className="inline-flex items-center gap-2 rounded-lg bg-[#162238] px-4 py-2.5 text-xs font-medium text-[#60A5FA] panel-border hover:bg-[#1E2E4A] whitespace-nowrap shrink-0 cursor-pointer"
+          >
+            <RefreshCw className="h-3.5 w-3.5" />
+            Check for Updates
+          </button>
+        )}
       </div>
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">

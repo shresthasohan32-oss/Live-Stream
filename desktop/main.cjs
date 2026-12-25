@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, session, shell } = require('electron');
+const { app, BrowserWindow, desktopCapturer, ipcMain, session, shell } = require('electron');
 const { autoUpdater } = require('electron-updater');
 const path = require('path');
 const fs = require('fs');
@@ -22,6 +22,7 @@ let adbWatchTimer = null;
 let knownDevices = new Set();
 let isQuitting = false;
 let lastBackendError = '';
+let selectedDisplaySourceId = null;
 
 // Single-instance lock so relaunching focuses the running desktop window
 const gotSingleInstanceLock = app.requestSingleInstanceLock();
@@ -919,6 +920,39 @@ handleTrusted('em:install-dependencies', async () => {
   };
 });
 
+handleTrusted('em:get-capture-sources', async () => {
+  try {
+    const sources = await desktopCapturer.getSources({
+      types: ['screen', 'window'],
+      thumbnailSize: { width: 320, height: 180 },
+      fetchWindowIcons: false,
+    });
+    return {
+      ok: true,
+      sources: sources.map((s) => ({
+        id: s.id,
+        name: s.name,
+        kind: s.id.startsWith('screen:') ? 'screen' : 'window',
+        thumbnail: s.thumbnail ? s.thumbnail.toDataURL() : '',
+      })),
+    };
+  } catch (err) {
+    return {
+      ok: false,
+      sources: [],
+      error: err instanceof Error ? err.message : 'Unable to enumerate capture sources.',
+    };
+  }
+});
+
+handleTrusted('em:set-capture-source', (_event, sourceId) => {
+  if (sourceId !== null && typeof sourceId !== 'string') {
+    return { ok: false, error: 'Invalid source ID.' };
+  }
+  selectedDisplaySourceId = sourceId || null;
+  return { ok: true, sourceId: selectedDisplaySourceId };
+});
+
 handleTrusted('em:launch-scrcpy', async () => ({
   ok: true,
   message: 'In-app mirror session launched inside Exclusive Mirror Pro.',
@@ -934,6 +968,35 @@ app.whenReady().then(async () => {
   session.defaultSession.setDevicePermissionHandler((details) => {
     return details.deviceType === 'usb' || details.deviceType === 'hid';
   });
+  if (typeof session.defaultSession.setDisplayMediaRequestHandler === 'function') {
+    session.defaultSession.setDisplayMediaRequestHandler(
+      async (request, callback) => {
+        try {
+          const sources = await desktopCapturer.getSources({
+            types: ['screen', 'window'],
+            thumbnailSize: { width: 0, height: 0 },
+          });
+          if (!sources.length) {
+            callback({});
+            return;
+          }
+          const picked =
+            (selectedDisplaySourceId && sources.find((s) => s.id === selectedDisplaySourceId)) ||
+            sources.find((s) => s.id.startsWith('screen:')) ||
+            sources[0];
+          selectedDisplaySourceId = null;
+          const response = { video: picked };
+          if (request.audioRequested && process.platform === 'win32') {
+            response.audio = 'loopback';
+          }
+          callback(response);
+        } catch {
+          callback({});
+        }
+      },
+      { useSystemPicker: false }
+    );
+  }
 
   fs.mkdirSync(TOOLS_DIR, { recursive: true });
   fs.mkdirSync(USER_DATA_STORE_DIR, { recursive: true });

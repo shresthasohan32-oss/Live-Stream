@@ -19,6 +19,7 @@ import {
   User,
   CreditCard,
   Shield,
+  RefreshCw,
 } from 'lucide-react';
 import type {
   ActiveUploadItem,
@@ -78,6 +79,11 @@ import {
   type CompanionPhoneInfo,
   type HostCompanionBridge,
 } from './services/webrtcCompanion';
+import { UpdateModal } from './components/UpdateModal';
+import {
+  startHostAdbLiveStream,
+  type HostAdbMirrorHandle,
+} from './services/adbLiveMirror';
 import { getDesktopBridge } from './services/desktopBridge';
 
 const EMBLEM_URL = '/src/assets/images/exclusive_mirror_emblem_1797998586654.jpg';
@@ -381,6 +387,9 @@ export default function App() {
   // In-App Browser WebUSB ADB & Wireless Companion state
   const [webUsbConnection, setWebUsbConnection] = useState<WebUsbDeviceDetails | null>(null);
   const webUsbMirrorHandleRef = useRef<WebUsbMirrorHandle | null>(null);
+  const hostAdbMirrorHandleRef = useRef<HostAdbMirrorHandle | null>(null);
+  const [updateModalOpen, setUpdateModalOpen] = useState(false);
+  const [availableUpdateVersion, setAvailableUpdateVersion] = useState<string | null>(null);
   const [companionSession, setCompanionSession] = useState<{
     code: string;
     joinUrl: string;
@@ -685,6 +694,10 @@ export default function App() {
       webUsbMirrorHandleRef.current.stop();
       webUsbMirrorHandleRef.current = null;
     }
+    if (hostAdbMirrorHandleRef.current) {
+      hostAdbMirrorHandleRef.current.stop();
+      hostAdbMirrorHandleRef.current = null;
+    }
     if (stream) {
       stream.getTracks().forEach((t) => t.stop());
     }
@@ -891,16 +904,16 @@ export default function App() {
     return () => {
       companionBridgeRef.current?.close();
       webUsbMirrorHandleRef.current?.stop();
+      hostAdbMirrorHandleRef.current?.stop();
     };
   }, []);
 
-  const startMirror = useCallback(async () => {
+  const startScreenCapture = useCallback(async () => {
     if (!navigator.mediaDevices?.getDisplayMedia) {
-      setTelemetry((prev) => ({
-        ...prev,
-        lastError: 'Display capture is not supported by this browser. Use Chrome or Edge.',
-      }));
-      notify('Display capture is unsupported in this browser.', 'error');
+      const msg =
+        'Screen capture is unavailable in this window. Connect your Android phone via USB/Wireless ADB to mirror directly inside the app.';
+      setTelemetry((prev) => ({ ...prev, lastError: msg }));
+      notify(msg, 'error');
       return;
     }
     try {
@@ -921,6 +934,14 @@ export default function App() {
         setStream(null);
       });
 
+      if (hostAdbMirrorHandleRef.current) {
+        hostAdbMirrorHandleRef.current.stop();
+        hostAdbMirrorHandleRef.current = null;
+      }
+      if (webUsbMirrorHandleRef.current) {
+        webUsbMirrorHandleRef.current.stop();
+        webUsbMirrorHandleRef.current = null;
+      }
       setStream(captureStream);
       setTelemetry((prev) => ({
         ...prev,
@@ -935,11 +956,89 @@ export default function App() {
         notify('Screen capture permission was cancelled.', 'info');
         return;
       }
-      const message = err instanceof Error ? err.message : 'Unable to start screen capture.';
+      const isNotSupported =
+        (err instanceof DOMException && err.name === 'NotSupportedError') ||
+        (err instanceof Error && /not supported/i.test(err.message));
+      const message = isNotSupported
+        ? 'Direct desktop capture is unavailable in this older app build. Update Exclusive Mirror Pro or connect your phone via ADB to mirror directly inside the app.'
+        : err instanceof Error
+          ? err.message
+          : 'Unable to start screen capture.';
       setTelemetry((prev) => ({ ...prev, lastError: message }));
       notify(message, 'error');
     }
   }, [quality.resolution, quality.fps, audio.source, stopRecording, notify]);
+
+  const startHostAdbMirror = useCallback(
+    async (serial: string) => {
+      stopRecording();
+      if (webUsbMirrorHandleRef.current) {
+        webUsbMirrorHandleRef.current.stop();
+        webUsbMirrorHandleRef.current = null;
+      }
+      if (hostAdbMirrorHandleRef.current) {
+        hostAdbMirrorHandleRef.current.stop();
+        hostAdbMirrorHandleRef.current = null;
+      }
+      if (stream) {
+        stream.getTracks().forEach((t) => t.stop());
+      }
+      setTelemetry((prev) => ({ ...prev, lastError: null }));
+      notify('Starting live Android screen mirror via ADB...', 'info');
+      try {
+        const handle = await startHostAdbLiveStream({
+          serial,
+          authFetch,
+          targetFps: Math.min(30, quality.fps),
+          onError: (msg) => {
+            hostAdbMirrorHandleRef.current = null;
+            setStream(null);
+            setTelemetry((prev) => ({ ...prev, active: false, lastError: msg }));
+            notify(`Mirror stopped: ${msg}`, 'error');
+          },
+        });
+        hostAdbMirrorHandleRef.current = handle;
+        setStream(handle.stream);
+        const label = activeDevice?.name ? `${activeDevice.name} (In-App ADB)` : `${serial} (In-App ADB)`;
+        setTelemetry((prev) => ({
+          ...prev,
+          active: true,
+          sourceLabel: label,
+          width: handle.width,
+          height: handle.height,
+          captureStartedAt: Date.now(),
+          lastError: null,
+        }));
+        notify(`Live mirroring started (${label}).`, 'success');
+      } catch (err) {
+        const msg =
+          err instanceof Error
+            ? err.message
+            : 'Unable to read frames from your Android device over ADB. Unlock the phone and confirm USB Debugging is authorized.';
+        setTelemetry((prev) => ({ ...prev, lastError: msg }));
+        notify(msg, 'error');
+      }
+    },
+    [authFetch, quality.fps, stream, stopRecording, activeDevice?.name, notify]
+  );
+
+  const startMirror = useCallback(async () => {
+    if (webUsbConnection) {
+      try {
+        await handleStartWebUsbMirror();
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : 'USB ADB mirroring failed.';
+        setTelemetry((prev) => ({ ...prev, lastError: msg }));
+        notify(msg, 'error');
+      }
+      return;
+    }
+    if (activeAdbSerial) {
+      await startHostAdbMirror(activeAdbSerial);
+      return;
+    }
+    await startScreenCapture();
+  }, [webUsbConnection, activeAdbSerial, handleStartWebUsbMirror, startHostAdbMirror, startScreenCapture, notify]);
 
   const toggleRecord = useCallback(async () => {
     if (isRecording) {
@@ -1418,6 +1517,8 @@ export default function App() {
             onChangeQuality={(patch) => setQuality((q) => ({ ...q, ...patch }))}
             onChangeAudio={(patch) => setAudio((a) => ({ ...a, ...patch }))}
             onStartMirror={startMirror}
+            onStartScreenCapture={startScreenCapture}
+            hasConnectedPhone={Boolean(webUsbConnection || activeAdbSerial)}
             onStopMirror={stopMirror}
             onScreenshot={captureScreenshot}
             onToggleRecord={toggleRecord}
@@ -1597,7 +1698,13 @@ export default function App() {
           </div>
         );
       case 'about':
-        return <AboutView systemStatus={systemStatus} capabilities={capabilities} />;
+        return (
+          <AboutView
+            systemStatus={systemStatus}
+            capabilities={capabilities}
+            onCheckUpdates={() => setUpdateModalOpen(true)}
+          />
+        );
     }
   };
 
@@ -1646,13 +1753,31 @@ export default function App() {
         })}
       </nav>
 
-      <div className="px-5 py-4 border-t border-white/8 text-xs space-y-1">
-        <p className="text-[#94A3B8] truncate">
-          {activeDevice ? activeDevice.name : stream ? 'Live Capture Active' : 'No Device Selected'}
-        </p>
-        <p className="font-mono text-[11px] tabular-nums text-[#64748B]">
-          {stream ? `${telemetry.width}×${telemetry.height} · ${telemetry.currentFps} FPS` : `${quality.resolution} · ${quality.fps} FPS target`}
-        </p>
+      <div className="px-4 py-3.5 border-t border-white/8 text-xs space-y-2.5">
+        <button
+          type="button"
+          onClick={() => {
+            setUpdateModalOpen(true);
+            setMobileMenuOpen(false);
+          }}
+          className="w-full inline-flex items-center justify-between gap-2 rounded-lg bg-[#121722] px-3 py-2 text-xs font-medium text-[#CBD5E1] panel-border hover:bg-[#192234] hover:text-white transition-colors cursor-pointer"
+        >
+          <span className="inline-flex items-center gap-2">
+            <RefreshCw className="h-3.5 w-3.5 text-[#60A5FA]" />
+            Check for Updates
+          </span>
+          {availableUpdateVersion && (
+            <span className="h-2 w-2 rounded-full bg-[#4ADE80]" title={`v${availableUpdateVersion} available`} />
+          )}
+        </button>
+        <div className="px-1 space-y-0.5">
+          <p className="text-[#94A3B8] truncate">
+            {activeDevice ? activeDevice.name : stream ? 'Live Capture Active' : 'No Device Selected'}
+          </p>
+          <p className="font-mono text-[11px] tabular-nums text-[#64748B]">
+            {stream ? `${telemetry.width}×${telemetry.height} · ${telemetry.currentFps} FPS` : `${quality.resolution} · ${quality.fps} FPS target`}
+          </p>
+        </div>
       </div>
     </div>
   );
@@ -1747,13 +1872,27 @@ export default function App() {
             </button>
             <button
               type="button"
-              onClick={handleInstallApp}
-              title="Install Desktop App"
-              className="hidden md:inline-flex items-center gap-1.5 rounded-lg bg-[#162238] px-3 py-1.5 text-xs font-medium text-[#60A5FA] panel-border hover:bg-[#1E2E4A] cursor-pointer"
+              onClick={() => setUpdateModalOpen(true)}
+              title="Check for Updates"
+              className="hidden sm:inline-flex items-center gap-1.5 rounded-lg bg-[#0D1017] px-3 py-1.5 text-xs font-medium text-[#CBD5E1] panel-border hover:bg-[#161E2E] hover:text-white cursor-pointer relative whitespace-nowrap"
             >
-              <Download className="h-3.5 w-3.5" />
-              Install App
+              <RefreshCw className="h-3.5 w-3.5 text-[#60A5FA]" />
+              {availableUpdateVersion ? `Update v${availableUpdateVersion}` : 'Check Updates'}
+              {availableUpdateVersion && (
+                <span className="h-1.5 w-1.5 rounded-full bg-[#4ADE80]" />
+              )}
             </button>
+            {!getDesktopBridge()?.isDesktop && (
+              <button
+                type="button"
+                onClick={handleInstallApp}
+                title="Install Desktop App"
+                className="hidden md:inline-flex items-center gap-1.5 rounded-lg bg-[#162238] px-3 py-1.5 text-xs font-medium text-[#60A5FA] panel-border hover:bg-[#1E2E4A] cursor-pointer"
+              >
+                <Download className="h-3.5 w-3.5" />
+                Install App
+              </button>
+            )}
             <button
               type="button"
               onClick={handleLogout}
@@ -1856,6 +1995,13 @@ export default function App() {
           setPreselectedPlan(targetPlan);
           setSection('subscription');
         }}
+      />
+
+      <UpdateModal
+        open={updateModalOpen}
+        onClose={() => setUpdateModalOpen(false)}
+        onUpdateAvailableChange={setAvailableUpdateVersion}
+        onNotify={notify}
       />
 
       {/* Single Toast Notification */}

@@ -46,6 +46,8 @@ interface MirrorViewProps {
   onChangeQuality: (patch: Partial<VideoQualitySettings>) => void;
   onChangeAudio: (patch: Partial<AudioSettings>) => void;
   onStartMirror: () => void;
+  onStartScreenCapture?: () => void;
+  hasConnectedPhone?: boolean;
   onStopMirror: () => void;
   onScreenshot: () => void;
   onToggleRecord: () => void;
@@ -86,6 +88,8 @@ export const MirrorView: React.FC<MirrorViewProps> = ({
   onChangeQuality,
   onChangeAudio,
   onStartMirror,
+  onStartScreenCapture,
+  hasConnectedPhone = false,
   onStopMirror,
   onScreenshot,
   onToggleRecord,
@@ -151,6 +155,8 @@ export const MirrorView: React.FC<MirrorViewProps> = ({
           isPaused={isPaused}
           recordingDuration={recordingDuration}
           onStartMirror={onStartMirror}
+          onStartScreenCapture={onStartScreenCapture}
+          hasConnectedPhone={hasConnectedPhone}
           onStopMirror={onStopMirror}
           onScreenshot={onScreenshot}
           onToggleRecord={onToggleRecord}

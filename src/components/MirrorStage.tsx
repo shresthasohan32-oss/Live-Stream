@@ -33,6 +33,8 @@ interface MirrorStageProps {
   isPaused: boolean;
   recordingDuration: number;
   onStartMirror: () => void;
+  onStartScreenCapture?: () => void;
+  hasConnectedPhone?: boolean;
   onStopMirror: () => void;
   onScreenshot: () => void;
   onToggleRecord: () => void;
@@ -65,6 +67,8 @@ export const MirrorStage: React.FC<MirrorStageProps> = ({
   isPaused,
   recordingDuration,
   onStartMirror,
+  onStartScreenCapture,
+  hasConnectedPhone = false,
   onStopMirror,
   onScreenshot,
   onToggleRecord,
@@ -317,14 +321,25 @@ export const MirrorStage: React.FC<MirrorStageProps> = ({
             <button
               type="button"
               onClick={onStartMirror}
-              className="inline-flex items-center gap-2 rounded-lg bg-[#3B82F6] px-5 py-2.5 text-sm font-medium text-white transition-colors hover:bg-[#2563EB] whitespace-nowrap shrink-0"
+              className="inline-flex items-center gap-2 rounded-lg bg-[#3B82F6] px-5 py-2.5 text-sm font-medium text-white transition-colors hover:bg-[#2563EB] whitespace-nowrap shrink-0 cursor-pointer"
             >
               <MonitorPlay className="h-4 w-4" />
-              Start Live Mirror
+              {hasConnectedPhone && activeDevice
+                ? `Mirror ${activeDevice.name}`
+                : 'Start Live Mirror'}
             </button>
+            {onStartScreenCapture && hasConnectedPhone && (
+              <button
+                type="button"
+                onClick={onStartScreenCapture}
+                className="inline-flex items-center gap-2 rounded-lg bg-[#161E2E] px-4 py-2.5 text-sm font-medium text-[#E2E8F0] panel-border transition-colors hover:bg-[#1E2940] whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                Capture PC Screen
+              </button>
+            )}
           </div>
           {telemetry.lastError && (
-            <p className="mt-4 max-w-md text-xs text-[#F87171]">{telemetry.lastError}</p>
+            <p className="mt-4 max-w-md text-xs text-[#F87171] leading-relaxed">{telemetry.lastError}</p>
           )}
           <div className="mt-6 flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-xs text-[#64748B]">
             <span>Target {quality.resolution === 'auto' ? 'Auto' : quality.resolution}</span>

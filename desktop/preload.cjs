@@ -20,6 +20,8 @@ contextBridge.exposeInMainWorld('exclusiveMirrorDesktop', {
   installUpdate: () => ipcRenderer.invoke('em:install-update'),
   retryBackend: () => ipcRenderer.invoke('em:retry-backend'),
   openExternal: (url) => ipcRenderer.invoke('em:open-external', url),
+  getCaptureSources: () => ipcRenderer.invoke('em:get-capture-sources'),
+  setCaptureSource: (sourceId) => ipcRenderer.invoke('em:set-capture-source', sourceId),
   onUpdateStatus: (callback) => {
     if (typeof callback !== 'function') return () => {};
     const listener = (_event, statusPayload) => callback(statusPayload);

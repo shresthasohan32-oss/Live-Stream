@@ -1098,6 +1098,43 @@ async function startServer() {
     }
   });
 
+  // Live Android frame endpoint for in-app Host ADB mirroring (USB & Wireless ADB)
+  app.get('/api/adb/live-frame', requireAuth, async (req, res) => {
+    const serial = typeof req.query.serial === 'string' ? req.query.serial.trim() : '';
+    if (!serial || !SERIAL_REGEX.test(serial)) {
+      res.status(400).json({ error: 'Valid device serial required.' });
+      return;
+    }
+    const adb = await checkAdb();
+    if (!adb.available) {
+      res.status(503).json({ error: 'ADB is not available on this host.' });
+      return;
+    }
+    try {
+      const { stdout } = await execFileAsync(
+        resolveToolBinary('adb'),
+        ['-s', serial, 'exec-out', 'screencap', '-p'],
+        {
+          encoding: 'buffer',
+          maxBuffer: 25 * 1024 * 1024,
+          timeout: 6000,
+          windowsHide: true,
+        }
+      );
+      if (!stdout || stdout.length < 16) {
+        res.status(502).json({ error: 'Empty frame received from Android device.' });
+        return;
+      }
+      res.setHeader('Content-Type', 'image/png');
+      res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+      res.send(stdout);
+    } catch (err) {
+      res.status(500).json({
+        error: err instanceof Error ? err.message : 'Failed to read frame from Android device.',
+      });
+    }
+  });
+
   // Generate secure 6-digit pairing token for local Wi-Fi handoff
   app.post('/api/pairing/generate', requireAuth, (_req, res) => {
     const num = crypto.randomInt(100000, 999999);

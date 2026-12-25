@@ -119,6 +119,12 @@ export interface DesktopBridge {
   installUpdate: () => Promise<{ ok: boolean; error?: string }>;
   retryBackend?: () => Promise<{ ok: boolean; error?: string }>;
   openExternal?: (url: string) => Promise<{ ok: boolean; error?: string }>;
+  getCaptureSources?: () => Promise<{
+    ok: boolean;
+    sources: Array<{ id: string; name: string; kind: 'screen' | 'window'; thumbnail: string }>;
+    error?: string;
+  }>;
+  setCaptureSource?: (sourceId: string | null) => Promise<{ ok: boolean; sourceId?: string | null; error?: string }>;
   onUpdateStatus: (callback: (payload: UpdateStatusPayload) => void) => () => void;
   onDevicesChanged: (callback: (lines: string[]) => void) => () => void;
 }
