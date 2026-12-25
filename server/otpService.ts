@@ -216,10 +216,10 @@ export async function issueAndSendOtp(input: {
       subject: copy.subject,
       text: `${copy.headline}\n\n${copy.note}\n\nYour 6-digit code: ${code}\n\nThis code expires in 5 minutes. If you did not request it, ignore this email.`,
       html: `
-        <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background:#07090D; color:#E6EBF5; padding:28px; border-radius:12px;">
+        <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background:#050B16; color:#EAF2FB; padding:28px; border-radius:14px; border:1px solid rgba(125,211,252,0.18);">
           <h2 style="margin:0 0 8px; color:#FFFFFF; font-size:20px;">${copy.headline}</h2>
-          <p style="margin:0 0 20px; color:#94A3B8; font-size:14px;">${copy.note}</p>
-          <div style="display:inline-block; background:#0D1017; border:1px solid rgba(59,130,246,0.45); border-radius:10px; padding:14px 24px; font-family:monospace; font-size:28px; letter-spacing:6px; color:#FFFFFF; font-weight:700;">
+          <p style="margin:0 0 20px; color:#93B4D3; font-size:14px;">${copy.note}</p>
+          <div style="display:inline-block; background:#081322; border:1px solid rgba(56,189,248,0.45); border-radius:10px; padding:14px 24px; font-family:monospace; font-size:28px; letter-spacing:6px; color:#38BDF8; font-weight:700;">
             ${code}
           </div>
           <p style="margin:20px 0 0; color:#64748B; font-size:12px;">

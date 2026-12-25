@@ -18,6 +18,7 @@
 @layer base {
   html,
   body {
+    color-scheme: dark;
     background-color: #050B16;
     background-image:
       radial-gradient(ellipse 80% 55% at 18% -10%, rgba(14, 165, 233, 0.14), transparent 60%),
@@ -51,6 +52,32 @@
     background-color: #081322;
     color: #EAF2FB;
   }
+
+}
+
+/* Keep browser-autofilled inputs dark with crisp white text (unlayered so it beats Tailwind & UA styles) */
+input:-webkit-autofill,
+input:-webkit-autofill:hover,
+input:-webkit-autofill:focus,
+input:-webkit-autofill:active,
+textarea:-webkit-autofill,
+textarea:-webkit-autofill:hover,
+textarea:-webkit-autofill:focus,
+select:-webkit-autofill,
+select:-webkit-autofill:hover,
+select:-webkit-autofill:focus,
+input:autofill,
+input:autofill:hover,
+input:autofill:focus {
+  color-scheme: dark;
+  -webkit-text-fill-color: #F8FAFC !important;
+  color: #F8FAFC !important;
+  caret-color: #38BDF8 !important;
+  background-color: #071322 !important;
+  -webkit-box-shadow: 0 0 0 1000px #071322 inset !important;
+  box-shadow: 0 0 0 1000px #071322 inset !important;
+  background-clip: content-box !important;
+  transition: background-color 600000s 0s, color 600000s 0s !important;
 }
 
 .tabular-nums {

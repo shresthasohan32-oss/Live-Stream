@@ -153,6 +153,8 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             isPaused={isPaused}
             recordingDuration={recordingDuration}
             onStartMirror={onStartMirror}
+            onOpenConnect={() => onNavigate('connect')}
+            hasConnectedPhone={Boolean(adbDevicesCount > 0)}
             onStopMirror={onStopMirror}
             onScreenshot={onScreenshot}
             onToggleRecord={onToggleRecord}

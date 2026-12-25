@@ -10,7 +10,9 @@ import {
   Pause,
   Play,
   Info,
+  Smartphone,
 } from 'lucide-react';
+import mirrorStageBackdrop from '../assets/images/mirror_stage_backdrop_1797998585298.jpg';
 import { toFriendlyMessage } from '../lib/friendlyMessage';
 import type {
   KeyMapBinding,
@@ -20,7 +22,7 @@ import type {
   VideoQualitySettings,
 } from '../types';
 
-const BACKDROP_URL = '/src/assets/images/mirror_stage_backdrop_1797998585298.jpg';
+const BACKDROP_URL = mirrorStageBackdrop;
 
 interface MirrorStageProps {
   stream: MediaStream | null;
@@ -36,6 +38,7 @@ interface MirrorStageProps {
   recordingDuration: number;
   onStartMirror: () => void;
   onStartScreenCapture?: () => void;
+  onOpenConnect?: () => void;
   hasConnectedPhone?: boolean;
   onStopMirror: () => void;
   onScreenshot: () => void;
@@ -70,6 +73,7 @@ export const MirrorStage: React.FC<MirrorStageProps> = ({
   recordingDuration,
   onStartMirror,
   onStartScreenCapture,
+  onOpenConnect,
   hasConnectedPhone = false,
   onStopMirror,
   onScreenshot,
@@ -92,6 +96,7 @@ export const MirrorStage: React.FC<MirrorStageProps> = ({
   const containerRef = useRef<HTMLDivElement>(null);
   const pointerDownRef = useRef<{ x: number; y: number; time: number } | null>(null);
   const draggingKeyRef = useRef<string | null>(null);
+  const rippleTimersRef = useRef<number[]>([]);
 
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [dragFileOver, setDragFileOver] = useState(false);
@@ -141,13 +146,23 @@ export const MirrorStage: React.FC<MirrorStageProps> = ({
     }
   };
 
+  useEffect(() => {
+    const timers = rippleTimersRef.current;
+    return () => {
+      timers.forEach((id) => window.clearTimeout(id));
+      timers.length = 0;
+    };
+  }, []);
+
   const spawnRipple = (xPct: number, yPct: number) => {
     const id = Date.now() + Math.random();
     setRipples((prev) => [...prev.slice(-4), { id, x: xPct, y: yPct }]);
     setLastCoord({ x: Math.round(xPct), y: Math.round(yPct) });
-    window.setTimeout(() => {
+    const timer = window.setTimeout(() => {
+      rippleTimersRef.current = rippleTimersRef.current.filter((t) => t !== timer);
       setRipples((prev) => prev.filter((r) => r.id !== id));
     }, 360);
+    rippleTimersRef.current.push(timer);
   };
 
   const getNormalizedCoords = (clientX: number, clientY: number) => {
@@ -330,6 +345,16 @@ export const MirrorStage: React.FC<MirrorStageProps> = ({
                 ? `Mirror ${activeDevice.name}`
                 : 'Start Live Mirror'}
             </button>
+            {onOpenConnect && !hasConnectedPhone && (
+              <button
+                type="button"
+                onClick={onOpenConnect}
+                className="inline-flex items-center gap-2 rounded-lg bg-[#112540] px-4 py-2.5 text-sm font-medium text-[#E2E8F0] panel-border transition-colors hover:bg-[#1E2940] whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                <Smartphone className="h-4 w-4 text-[#38BDF8]" />
+                Connect Phone (USB / Wi-Fi QR)
+              </button>
+            )}
             {onStartScreenCapture && hasConnectedPhone && (
               <button
                 type="button"

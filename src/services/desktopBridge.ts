@@ -52,6 +52,8 @@ export interface UpdateReleaseInfo {
   version?: string;
   releaseDate?: string;
   releaseNotes?: string;
+  fileName?: string;
+  sizeBytes?: number;
 }
 
 export type UpdateStatusPayload =
@@ -69,6 +71,7 @@ export type UpdateStatusPayload =
         bytesPerSecond?: number;
       };
     }
+  | { status: 'verifying' }
   | { status: 'downloaded'; info?: UpdateReleaseInfo };
 
 export interface DesktopBridge {

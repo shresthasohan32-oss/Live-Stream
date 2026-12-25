@@ -34,6 +34,9 @@ export const MobileCompanionView: React.FC<MobileCompanionViewProps> = ({ code }
   const localStreamRef = useRef<MediaStream | null>(null);
   const previewVideoRef = useRef<HTMLVideoElement | null>(null);
   const pendingCandidatesRef = useRef<RTCIceCandidateInit[]>([]);
+  const reconnectTimerRef = useRef<number | null>(null);
+  const reconnectAttemptsRef = useRef(0);
+  const isInsecureOrigin = typeof window !== 'undefined' && !window.isSecureContext;
 
   const stopStream = useCallback((notifyHost = true) => {
     if (pcRef.current) {
@@ -68,6 +71,97 @@ export const MobileCompanionView: React.FC<MobileCompanionViewProps> = ({ code }
 
   useEffect(() => {
     let active = true;
+
+    const openSocket = () => {
+      if (!active) return;
+      const ws = new WebSocket(buildCompanionWsUrl(code, 'phone'));
+      wsRef.current = ws;
+
+      ws.onopen = async () => {
+        if (!active) return;
+        reconnectAttemptsRef.current = 0;
+        setWsConnected(true);
+        let batteryLevel: number | null = null;
+        try {
+          const nav = navigator as Navigator & {
+            getBattery?: () => Promise<{ level: number }>;
+          };
+          const bat = nav.getBattery ? await nav.getBattery() : null;
+          if (bat) batteryLevel = Math.round(bat.level * 100);
+        } catch {
+          // ignore
+        }
+        const ua = navigator.userAgent;
+        const androidMatch = ua.match(/Android\s+([\d.]+)/i);
+        const modelMatch = ua.match(/Android[^;]*;\s*([^)]+)\)/i);
+        const cleanName = modelMatch?.[1]?.split('Build/')[0]?.trim() || 'Android Phone';
+        ws.send(
+          JSON.stringify({
+            type: 'device-info',
+            name: cleanName,
+            platform: androidMatch ? `Android ${androidMatch[1]}` : 'Mobile Browser',
+            resolution: `${window.screen.width}x${window.screen.height}`,
+            batteryLevel,
+          })
+        );
+      };
+
+      ws.onmessage = async (ev) => {
+        if (!active) return;
+        let msg: Record<string, unknown>;
+        try {
+          msg = JSON.parse(String(ev.data)) as Record<string, unknown>;
+        } catch {
+          return;
+        }
+        const type = String(msg.type || '');
+        if (type === 'room-ready') {
+          setHostConnected(Boolean(msg.hostConnected));
+          setStatusMessage(
+            msg.hostConnected
+              ? 'Desktop paired! Tap Mirror Phone Screen below to begin.'
+              : 'Paired room ready. Waiting for desktop app…'
+          );
+        } else if (type === 'host-joined') {
+          setHostConnected(true);
+          setStatusMessage('Desktop connected! Ready to mirror.');
+        } else if (type === 'host-left') {
+          setHostConnected(false);
+          stopStream(false);
+          setStatusMessage('Desktop disconnected.');
+        } else if (type === 'answer' && msg.sdp && pcRef.current) {
+          await pcRef.current.setRemoteDescription(
+            new RTCSessionDescription(msg.sdp as RTCSessionDescriptionInit)
+          );
+          for (const c of pendingCandidatesRef.current) {
+            await pcRef.current.addIceCandidate(new RTCIceCandidate(c)).catch(() => {});
+          }
+          pendingCandidatesRef.current = [];
+          setStatusMessage('Live mirroring active on desktop');
+        } else if (type === 'ice-candidate' && msg.candidate) {
+          const cand = msg.candidate as RTCIceCandidateInit;
+          if (pcRef.current && pcRef.current.remoteDescription) {
+            await pcRef.current.addIceCandidate(new RTCIceCandidate(cand)).catch(() => {});
+          } else {
+            pendingCandidatesRef.current.push(cand);
+          }
+        } else if (type === 'error' && typeof msg.message === 'string') {
+          setRoomError(msg.message);
+        }
+      };
+
+      ws.onclose = () => {
+        if (!active) return;
+        setWsConnected(false);
+        if (reconnectAttemptsRef.current < 3) {
+          const attempt = reconnectAttemptsRef.current;
+          reconnectAttemptsRef.current += 1;
+          setStatusMessage('Connection interrupted. Reconnecting…');
+          reconnectTimerRef.current = window.setTimeout(openSocket, 1000 * (attempt + 1));
+        }
+      };
+    };
+
     const boot = async () => {
       try {
         const res = await fetch(`/api/companion/session/${encodeURIComponent(code)}`);
@@ -79,86 +173,7 @@ export const MobileCompanionView: React.FC<MobileCompanionViewProps> = ({ code }
           return;
         }
         setValidating(false);
-
-        const ws = new WebSocket(buildCompanionWsUrl(code, 'phone'));
-        wsRef.current = ws;
-
-        ws.onopen = async () => {
-          if (!active) return;
-          setWsConnected(true);
-          let batteryLevel: number | null = null;
-          try {
-            const nav = navigator as Navigator & {
-              getBattery?: () => Promise<{ level: number }>;
-            };
-            const bat = nav.getBattery ? await nav.getBattery() : null;
-            if (bat) batteryLevel = Math.round(bat.level * 100);
-          } catch {
-            // ignore
-          }
-          const ua = navigator.userAgent;
-          const androidMatch = ua.match(/Android\s+([\d.]+)/i);
-          const modelMatch = ua.match(/Android[^;]*;\s*([^)]+)\)/i);
-          const cleanName = modelMatch?.[1]?.split('Build/')[0]?.trim() || 'Android Phone';
-          ws.send(
-            JSON.stringify({
-              type: 'device-info',
-              name: cleanName,
-              platform: androidMatch ? `Android ${androidMatch[1]}` : 'Mobile Browser',
-              resolution: `${window.screen.width}x${window.screen.height}`,
-              batteryLevel,
-            })
-          );
-        };
-
-        ws.onmessage = async (ev) => {
-          if (!active) return;
-          let msg: Record<string, unknown>;
-          try {
-            msg = JSON.parse(String(ev.data)) as Record<string, unknown>;
-          } catch {
-            return;
-          }
-          const type = String(msg.type || '');
-          if (type === 'room-ready') {
-            setHostConnected(Boolean(msg.hostConnected));
-            setStatusMessage(
-              msg.hostConnected
-                ? 'Desktop paired! Tap Mirror Screen below to begin.'
-                : 'Paired room ready. Waiting for desktop app…'
-            );
-          } else if (type === 'host-joined') {
-            setHostConnected(true);
-            setStatusMessage('Desktop connected! Ready to mirror.');
-          } else if (type === 'host-left') {
-            setHostConnected(false);
-            stopStream(false);
-            setStatusMessage('Desktop disconnected.');
-          } else if (type === 'answer' && msg.sdp && pcRef.current) {
-            await pcRef.current.setRemoteDescription(
-              new RTCSessionDescription(msg.sdp as RTCSessionDescriptionInit)
-            );
-            for (const c of pendingCandidatesRef.current) {
-              await pcRef.current.addIceCandidate(new RTCIceCandidate(c)).catch(() => {});
-            }
-            pendingCandidatesRef.current = [];
-            setStatusMessage('Live mirroring active on desktop');
-          } else if (type === 'ice-candidate' && msg.candidate) {
-            const cand = msg.candidate as RTCIceCandidateInit;
-            if (pcRef.current && pcRef.current.remoteDescription) {
-              await pcRef.current.addIceCandidate(new RTCIceCandidate(cand)).catch(() => {});
-            } else {
-              pendingCandidatesRef.current.push(cand);
-            }
-          } else if (type === 'error' && typeof msg.message === 'string') {
-            setRoomError(msg.message);
-          }
-        };
-
-        ws.onclose = () => {
-          if (!active) return;
-          setWsConnected(false);
-        };
+        openSocket();
       } catch {
         if (!active) return;
         setRoomError('Unable to reach Exclusive Mirror server.');
@@ -169,6 +184,10 @@ export const MobileCompanionView: React.FC<MobileCompanionViewProps> = ({ code }
     void boot();
     return () => {
       active = false;
+      if (reconnectTimerRef.current !== null) {
+        window.clearTimeout(reconnectTimerRef.current);
+        reconnectTimerRef.current = null;
+      }
       stopStream(false);
       if (wsRef.current) {
         try {
@@ -189,7 +208,9 @@ export const MobileCompanionView: React.FC<MobileCompanionViewProps> = ({ code }
       if (mode === 'screen') {
         if (!navigator.mediaDevices?.getDisplayMedia) {
           throw new Error(
-            'Screen sharing from this mobile browser is unavailable. Update Chrome on Android or try Phone Camera mode.'
+            isInsecureOrigin
+              ? 'Mobile browsers require HTTPS for screen sharing. Use USB/Wireless ADB on your PC, or open this link over HTTPS.'
+              : 'Screen sharing from this mobile browser is unavailable. Update Chrome on Android or try Phone Camera mode.'
           );
         }
         try {
@@ -197,8 +218,14 @@ export const MobileCompanionView: React.FC<MobileCompanionViewProps> = ({ code }
             video: { frameRate: { ideal: 60 } },
             audio: true,
           });
-        } catch {
-          // Retry video-only if system audio capture is blocked on Android Chrome
+        } catch (err) {
+          if (
+            err instanceof DOMException &&
+            (err.name === 'NotAllowedError' || err.name === 'AbortError')
+          ) {
+            throw err;
+          }
+          // Retry video-only only if system audio capture itself is unsupported
           media = await navigator.mediaDevices.getDisplayMedia({
             video: { frameRate: { ideal: 60 } },
             audio: false,
@@ -206,14 +233,24 @@ export const MobileCompanionView: React.FC<MobileCompanionViewProps> = ({ code }
         }
       } else {
         if (!navigator.mediaDevices?.getUserMedia) {
-          throw new Error('Camera capture is unavailable in this browser.');
+          throw new Error(
+            isInsecureOrigin
+              ? 'Mobile browsers require HTTPS for camera capture. Open via HTTPS or use USB/Wireless ADB.'
+              : 'Camera capture is unavailable in this browser.'
+          );
         }
         try {
           media = await navigator.mediaDevices.getUserMedia({
             video: { facingMode: 'environment', width: { ideal: 1920 }, height: { ideal: 1080 } },
             audio: true,
           });
-        } catch {
+        } catch (err) {
+          if (
+            err instanceof DOMException &&
+            (err.name === 'NotAllowedError' || err.name === 'AbortError')
+          ) {
+            throw err;
+          }
           media = await navigator.mediaDevices.getUserMedia({
             video: { facingMode: 'environment' },
             audio: false,
@@ -227,15 +264,36 @@ export const MobileCompanionView: React.FC<MobileCompanionViewProps> = ({ code }
       }
 
       const videoTrack = media.getVideoTracks()[0];
-      videoTrack?.addEventListener('ended', () => {
-        stopStream(true);
-      });
+      if (videoTrack) {
+        videoTrack.contentHint = mode === 'screen' ? 'motion' : 'detail';
+        videoTrack.addEventListener('ended', () => {
+          stopStream(true);
+        });
+      }
 
-      const peer = new RTCPeerConnection({ iceServers: ICE_SERVERS });
+      const peer = new RTCPeerConnection({
+        iceServers: ICE_SERVERS,
+        bundlePolicy: 'max-bundle',
+        iceCandidatePoolSize: 2,
+      });
       pcRef.current = peer;
       pendingCandidatesRef.current = [];
 
-      media.getTracks().forEach((track) => peer.addTrack(track, media));
+      media.getTracks().forEach((track) => {
+        const sender = peer.addTrack(track, media);
+        if (track.kind === 'video') {
+          try {
+            const params = sender.getParameters();
+            params.degradationPreference = 'maintain-framerate';
+            if (params.encodings && params.encodings.length > 0) {
+              params.encodings[0].maxBitrate = 6_000_000;
+            }
+            sender.setParameters(params).catch(() => {});
+          } catch {
+            // ignore unsupported sender parameter tuning
+          }
+        }
+      });
 
       peer.onicecandidate = (ev) => {
         if (ev.candidate && wsRef.current?.readyState === WebSocket.OPEN) {
@@ -245,6 +303,12 @@ export const MobileCompanionView: React.FC<MobileCompanionViewProps> = ({ code }
               candidate: ev.candidate.toJSON(),
             })
           );
+        }
+      };
+
+      peer.onconnectionstatechange = () => {
+        if (peer.connectionState === 'failed' && typeof peer.restartIce === 'function') {
+          peer.restartIce();
         }
       };
 
@@ -259,7 +323,10 @@ export const MobileCompanionView: React.FC<MobileCompanionViewProps> = ({ code }
           : 'Streaming phone camera wirelessly…'
       );
     } catch (err) {
-      if (err instanceof DOMException && err.name === 'NotAllowedError') {
+      if (
+        err instanceof DOMException &&
+        (err.name === 'NotAllowedError' || err.name === 'AbortError')
+      ) {
         setStatusMessage('Permission cancelled. Tap below to try again.');
         return;
       }
@@ -327,6 +394,12 @@ export const MobileCompanionView: React.FC<MobileCompanionViewProps> = ({ code }
                   muted
                   className="h-full w-full object-contain"
                 />
+              </div>
+            )}
+
+            {isInsecureOrigin && streamingMode === 'idle' && (
+              <div className="rounded-xl bg-[#2A1D0D] px-3.5 py-2.5 text-[11px] leading-relaxed text-[#FDE68A] panel-border">
+                This connection is using plain HTTP. Mobile browsers block screen capture on HTTP—use USB/Wireless ADB on your PC, or open this pairing page over HTTPS.
               </div>
             )}
 

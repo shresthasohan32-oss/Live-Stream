@@ -14,6 +14,7 @@ import type {
 import { AccountAccessPanel } from './AccountAccessPanel';
 import { getDesktopBridge } from '../services/desktopBridge';
 import { isNoUpdateMessage, toFriendlyMessage } from '../lib/friendlyMessage';
+import { parseReleaseNotes } from '../lib/releaseNotesParser';
 
 interface SettingsViewProps {
   preferences: AppPreferences;
@@ -25,6 +26,8 @@ interface SettingsViewProps {
   onChangePreferences: (patch: Partial<AppPreferences>) => void;
   onChangeQuality: (patch: Partial<VideoQualitySettings>) => void;
   onOpenWizard: () => void;
+  onOpenUpdatesModal?: (tab?: 'overview' | 'history') => void;
+  onOpenWhatsNew?: () => void;
   onResetDefaults: () => void;
   onNotify: (msg: string, tone?: 'info' | 'success' | 'error') => void;
 }
@@ -39,6 +42,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   onChangePreferences,
   onChangeQuality,
   onOpenWizard,
+  onOpenUpdatesModal,
+  onOpenWhatsNew,
   onResetDefaults,
   onNotify,
 }) => {
@@ -254,7 +259,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         return;
       }
     }
-    onNotify(`Automatic updates ${enabled ? 'enabled' : 'disabled'}.`, 'success');
+    onNotify(
+      `Notify-first auto-checks ${enabled ? 'enabled' : 'disabled'}.`,
+      'success'
+    );
   };
 
   const handleChannelChange = async (ch: 'stable' | 'beta') => {
@@ -580,7 +588,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 </label>
                 <div className="flex flex-col justify-end">
                   <label className="flex items-center justify-between text-[#CBD5E1] cursor-pointer py-1.5">
-                    <span className="text-[11px]">Auto Updates</span>
+                    <span className="text-[11px]">Auto-check (notify first)</span>
                     <input
                       type="checkbox"
                       checked={autoUpdatesEnabled}
@@ -606,16 +614,26 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   </div>
                 </div>
               )}
-              {releaseNotes && (
-                <div className="pt-2 border-t border-white/8 space-y-1">
-                  <p className="text-[11px] font-medium text-[#CBD5E1]">
-                    Release Notes{availableVersion ? ` (v${availableVersion})` : ''}
-                  </p>
-                  <pre className="text-[11px] text-[#94A3B8] whitespace-pre-wrap font-sans leading-relaxed max-h-28 overflow-y-auto">
-                    {releaseNotes}
-                  </pre>
-                </div>
-              )}
+              {releaseNotes && (() => {
+                const parsed = parseReleaseNotes(releaseNotes);
+                if (!parsed.categories.length) return null;
+                return (
+                  <div className="pt-2 border-t border-white/8 space-y-1.5">
+                    <p className="text-[11px] font-medium text-[#CBD5E1]">
+                      Release Highlights{availableVersion ? ` · v${availableVersion}` : ''}
+                    </p>
+                    <ul className="space-y-1 text-[11px] text-[#93B4D3]">
+                      {parsed.categories.slice(0, 3).map((cat) => (
+                        <li key={cat.key} className="truncate">
+                          <span className="text-[#E2EEF9] font-medium">{cat.label}:</span>{' '}
+                          {cat.items[0]}
+                          {cat.items.length > 1 ? ` (+${cat.items.length - 1} more)` : ''}
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                );
+              })()}
             </div>
 
             <div className="flex flex-col gap-2.5">
@@ -652,10 +670,41 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   Install Update &amp; Restart Now
                 </button>
               )}
+              {(onOpenUpdatesModal || onOpenWhatsNew) && (
+                <div className="flex flex-wrap items-center gap-2 pt-1">
+                  {onOpenUpdatesModal && (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => onOpenUpdatesModal('overview')}
+                        className="flex-1 rounded-lg bg-[#0B1C33] px-3 py-2 text-[11px] font-medium text-[#CBE4FA] panel-border hover:bg-[#132B4B] whitespace-nowrap cursor-pointer"
+                      >
+                        Release Details
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => onOpenUpdatesModal('history')}
+                        className="flex-1 rounded-lg bg-[#0B1C33] px-3 py-2 text-[11px] font-medium text-[#CBE4FA] panel-border hover:bg-[#132B4B] whitespace-nowrap cursor-pointer"
+                      >
+                        Version History
+                      </button>
+                    </>
+                  )}
+                  {onOpenWhatsNew && (
+                    <button
+                      type="button"
+                      onClick={onOpenWhatsNew}
+                      className="flex-1 rounded-lg bg-[#0B1C33] px-3 py-2 text-[11px] font-medium text-[#6EE7B7] panel-border hover:bg-[#132B4B] whitespace-nowrap cursor-pointer"
+                    >
+                      What&apos;s New
+                    </button>
+                  )}
+                </div>
+              )}
             </div>
             {!desktopBridge ? (
               <p className="text-[11px] text-[#64748B] leading-relaxed">
-                In-app auto-updates run on Windows NSIS (.exe), Linux AppImage, and code-signed macOS builds. Windows .msi and Linux .deb packages update manually via GitHub Releases.
+                Auto-checks notify you before downloading. In-app updates run on Windows NSIS (.exe), Linux AppImage, and code-signed macOS builds; .msi and .deb packages update via GitHub Releases.
               </p>
             ) : !updaterConfigured ? (
               <p className="text-[11px] text-[#64748B] leading-relaxed">

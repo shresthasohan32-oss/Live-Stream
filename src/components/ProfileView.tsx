@@ -10,13 +10,9 @@ import {
   Loader2,
   Lock,
   LogOut,
-  Mail,
-  ShieldCheck,
   Trash2,
-  AlertCircle,
   Send,
 } from 'lucide-react';
-import { toFriendlyMessage } from '../lib/friendlyMessage';
 import type {
   AuthUser,
   PlanDefinition,
@@ -25,7 +21,6 @@ import type {
   UpgradePromptPayload,
   UserSubscription,
 } from '../types';
-import { OtpCodeInput } from './OtpCodeInput';
 
 interface ProfileViewProps {
   authUser: AuthUser;
@@ -64,18 +59,9 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   const [bio, setBio] = useState(authUser.bio || '');
   const [emoji, setEmoji] = useState(authUser.emoji || '🎮');
   const [themeAccent, setThemeAccent] = useState<ProfileThemeAccent>(authUser.themeAccent || 'blue');
-  const [loginOtpEnabled, setLoginOtpEnabled] = useState(Boolean(authUser.loginOtpEnabled));
   const [savingProfile, setSavingProfile] = useState(false);
   const [uploadingAvatar, setUploadingAvatar] = useState(false);
   const [copiedId, setCopiedId] = useState(false);
-
-  // Email OTP verification
-  const [smtpConfigured, setSmtpConfigured] = useState<boolean | null>(null);
-  const [otpChallengeId, setOtpChallengeId] = useState<string | null>(null);
-  const [otpCode, setOtpCode] = useState('');
-  const [otpCooldown, setOtpCooldown] = useState(0);
-  const [otpBusy, setOtpBusy] = useState(false);
-  const [otpError, setOtpError] = useState<string | null>(null);
 
   // Password change
   const [currentPassword, setCurrentPassword] = useState('');
@@ -96,7 +82,6 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
     setBio(authUser.bio || '');
     setEmoji(authUser.emoji || '🎮');
     setThemeAccent(authUser.themeAccent || 'blue');
-    setLoginOtpEnabled(Boolean(authUser.loginOtpEnabled));
   }, [authUser]);
 
   const loadMeta = useCallback(async () => {
@@ -107,7 +92,6 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
       ]);
       if (profRes.ok) {
         const data = await profRes.json();
-        setSmtpConfigured(Boolean(data.smtpConfigured));
         if (data.user) onUserUpdated(data.user as AuthUser);
       }
       if (tickRes.ok) {
@@ -204,7 +188,6 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
           bio: bio.trim(),
           emoji,
           themeAccent,
-          loginOtpEnabled,
         }),
       });
       const data = await res.json();
@@ -229,78 +212,6 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
     } finally {
       setSavingProfile(false);
     }
-  };
-
-  const handleSendEmailOtp = async () => {
-    setOtpBusy(true);
-    setOtpError(null);
-    try {
-      const res = await authFetch('/api/profile/verify-email/send', { method: 'POST' });
-      const data = await res.json();
-      if (!res.ok) {
-        setOtpError(data.error || 'Could not send verification code.');
-        return;
-      }
-      if (data.alreadyVerified) {
-        onUserUpdated({ ...authUser, emailVerified: true });
-        onNotify('Your email address is already verified.', 'success');
-        return;
-      }
-      setOtpChallengeId(data.challengeId);
-      setOtpCooldown(data.cooldownSec || 60);
-      setOtpCode('');
-      onNotify('6-digit verification code sent to your Gmail.', 'success');
-    } catch {
-      setOtpError('Network error sending verification code.');
-    } finally {
-      setOtpBusy(false);
-    }
-  };
-
-  const handleConfirmEmailOtp = async () => {
-    if (!otpChallengeId || otpCode.length !== 6) return;
-    setOtpBusy(true);
-    setOtpError(null);
-    try {
-      const res = await authFetch('/api/profile/verify-email/confirm', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ challengeId: otpChallengeId, code: otpCode }),
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        setOtpError(data.error || 'Invalid verification code.');
-        return;
-      }
-      onUserUpdated(data.user as AuthUser);
-      setOtpChallengeId(null);
-      setOtpCode('');
-      onNotify('Email address verified successfully.', 'success');
-    } catch {
-      setOtpError('Network error confirming verification code.');
-    } finally {
-      setOtpBusy(false);
-    }
-  };
-
-  const handleResendOtp = async () => {
-    if (!otpChallengeId) return;
-    const res = await authFetch('/api/auth/otp/resend', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        challengeId: otpChallengeId,
-        email: authUser.email,
-        purpose: 'verify',
-      }),
-    });
-    const data = await res.json();
-    if (!res.ok) {
-      setOtpError(data.error || 'Could not resend code.');
-      return;
-    }
-    setOtpCooldown(data.cooldownSec || 60);
-    onNotify('A new 6-digit code has been emailed.', 'info');
   };
 
   const handleChangePassword = async (e: React.FormEvent) => {
@@ -433,15 +344,10 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
               </div>
               <div className="flex flex-wrap items-center gap-3 text-xs">
                 <span className="text-[#CBD5E1]">{authUser.email}</span>
-                {authUser.emailVerified ? (
+                {authUser.emailVerified && (
                   <span className="inline-flex items-center gap-1 text-emerald-400 font-medium">
                     <CheckCircle2 className="h-3.5 w-3.5" />
-                    Verified Email
-                  </span>
-                ) : (
-                  <span className="inline-flex items-center gap-1 text-amber-400 font-medium">
-                    <AlertCircle className="h-3.5 w-3.5" />
-                    Unverified
+                    Verified
                   </span>
                 )}
               </div>
@@ -470,74 +376,6 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
               </div>
             </div>
           </div>
-
-          {/* Email OTP verification banner if unverified */}
-          {!authUser.emailVerified && (
-            <div className="rounded-xl border border-amber-500/25 bg-amber-500/[0.06] p-4 space-y-3">
-              <div className="flex flex-wrap items-start justify-between gap-3">
-                <div className="flex items-start gap-2.5 text-xs">
-                  <Mail className="h-4 w-4 text-amber-400 shrink-0 mt-0.5" />
-                  <div>
-                    <p className="font-semibold text-amber-200">Verify your Gmail address</p>
-                    <p className="text-amber-200/75 mt-0.5">
-                      {smtpConfigured === false
-                        ? 'Verification codes are currently unavailable.'
-                        : 'Confirm your email with a 6-digit code.'}
-                    </p>
-                  </div>
-                </div>
-                {!otpChallengeId && (
-                  <button
-                    type="button"
-                    disabled={otpBusy || smtpConfigured === false}
-                    onClick={handleSendEmailOtp}
-                    className="rounded-lg bg-amber-500/20 hover:bg-amber-500/30 border border-amber-500/35 px-3 py-1.5 text-xs font-medium text-amber-100 disabled:opacity-50 whitespace-nowrap cursor-pointer"
-                  >
-                    {otpBusy ? 'Sending…' : 'Send 6-Digit Code'}
-                  </button>
-                )}
-              </div>
-              {otpError && (
-                <p className="text-xs text-[#FBBF24] flex items-center gap-1.5">
-                  <AlertCircle className="h-3.5 w-3.5 shrink-0" />
-                  {toFriendlyMessage(otpError, 'Please check the code and try again.')}
-                </p>
-              )}
-              {otpChallengeId && (
-                <div className="space-y-3 pt-2 border-t border-amber-500/20">
-                  <OtpCodeInput
-                    value={otpCode}
-                    onChange={setOtpCode}
-                    disabled={otpBusy}
-                    resendCooldownSec={otpCooldown}
-                    onResend={handleResendOtp}
-                    onSubmit={handleConfirmEmailOtp}
-                  />
-                  <div className="flex justify-end gap-2">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setOtpChallengeId(null);
-                        setOtpCode('');
-                      }}
-                      className="rounded-lg px-3 py-1.5 text-xs text-slate-300 hover:text-white cursor-pointer"
-                    >
-                      Cancel
-                    </button>
-                    <button
-                      type="button"
-                      disabled={otpBusy || otpCode.length !== 6}
-                      onClick={handleConfirmEmailOtp}
-                      className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 disabled:opacity-50 px-4 py-1.5 text-xs font-medium text-white cursor-pointer"
-                    >
-                      {otpBusy && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
-                      Verify Email
-                    </button>
-                  </div>
-                </div>
-              )}
-            </div>
-          )}
 
           {/* Profile Form */}
           <form onSubmit={handleSaveProfile} className="space-y-4 text-xs">
@@ -630,27 +468,6 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                 })}
               </div>
             </div>
-
-            <label className="flex items-center justify-between gap-4 rounded-xl bg-[#050B16] p-3.5 panel-border cursor-pointer">
-              <div className="space-y-0.5">
-                <span className="font-medium text-white flex items-center gap-2">
-                  <ShieldCheck className="h-4 w-4 text-blue-400" />
-                  Require 6-digit Gmail OTP on login
-                </span>
-                <p className="text-[11px] text-[#64748B]">
-                  {smtpConfigured === false
-                    ? 'Currently unavailable.'
-                    : 'Adds two-factor verification on sign-in.'}
-                </p>
-              </div>
-              <input
-                type="checkbox"
-                checked={loginOtpEnabled}
-                disabled={smtpConfigured === false && !loginOtpEnabled}
-                onChange={(e) => setLoginOtpEnabled(e.target.checked)}
-                className="h-4 w-4 rounded accent-[#0EA5E9] shrink-0 disabled:opacity-40"
-              />
-            </label>
 
             <div className="flex justify-end pt-1">
               <button

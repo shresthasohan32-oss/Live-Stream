@@ -10,7 +10,6 @@ import {
   Loader2,
   AlertCircle,
   CheckCircle2,
-  Mail,
   Send,
   X,
 } from 'lucide-react';
@@ -403,6 +402,21 @@ export const AuthGate: React.FC<AuthGateProps> = ({
     }
 
     if (mode === 'bootstrap' || mode === 'register') {
+      const cleanUser = username.trim();
+      const cleanName = displayName.trim().replace(/\s+/g, ' ');
+      const cleanEmail = email.trim().toLowerCase();
+      if (!/^[A-Za-z0-9]{3,32}$/.test(cleanUser)) {
+        setError('Username must be 3–32 characters using letters and numbers only.');
+        return;
+      }
+      if (cleanName && (!/^[A-Za-z]+(?: [A-Za-z]+)*$/.test(cleanName) || cleanName.length < 2)) {
+        setError('Name must contain letters only (no numbers or symbols).');
+        return;
+      }
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+        setError('Enter a valid email address (@gmail.com recommended).');
+        return;
+      }
       if (password !== confirmPassword) {
         setError('Passwords do not match.');
         return;
@@ -472,33 +486,61 @@ export const AuthGate: React.FC<AuthGateProps> = ({
       }
 
       if (mode === 'register') {
-        const otpRes = await fetch('/api/auth/otp/register/send', {
+        const cleanUser = username.trim();
+        const cleanName = displayName.trim().replace(/\s+/g, ' ');
+        const cleanEmail = email.trim().toLowerCase();
+
+        // When email delivery is configured, send the 6-digit verification code on sign-up.
+        if (smtpConfigured) {
+          const otpRes = await fetch('/api/auth/otp/register/send', {
+            method: 'POST',
+            credentials: 'include',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              username: cleanUser,
+              email: cleanEmail,
+              displayName: cleanName || undefined,
+              password,
+              rememberMe,
+            }),
+          });
+          const otpData = await otpRes.json();
+          if (otpRes.ok && otpData.challengeId) {
+            setOtpChallengeId(otpData.challengeId);
+            setOtpEmailHint(cleanEmail);
+            setOtpCooldown(otpData.cooldownSec || 60);
+            setOtpCode('');
+            setNotice(`We sent a 6-digit verification code to ${cleanEmail}.`);
+            setMode('otp-register');
+            return;
+          }
+          // Only fall back to direct registration if SMTP became unavailable; surface real validation/conflict errors.
+          if (otpData.code !== 'SMTP_NOT_CONFIGURED') {
+            setError(otpData.error || 'Could not start verification. Please check your details.');
+            return;
+          }
+        }
+
+        // Smooth direct BASIC account creation when SMTP secrets are not yet configured.
+        const regRes = await fetch('/api/auth/register', {
           method: 'POST',
           credentials: 'include',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
-            username: username.trim(),
-            email: email.trim(),
-            displayName: displayName.trim() || username.trim(),
+            username: cleanUser,
+            email: cleanEmail,
+            displayName: cleanName || undefined,
             password,
             rememberMe,
           }),
         });
-        const otpData = await otpRes.json();
-        if (otpRes.ok && otpData.challengeId) {
-          setOtpChallengeId(otpData.challengeId);
-          setOtpEmailHint(email.trim());
-          setOtpCooldown(otpData.cooldownSec || 60);
-          setOtpCode('');
-          setNotice(`We sent a 6-digit verification code to ${email.trim()}.`);
-          setMode('otp-register');
+        const regData = await regRes.json();
+        if (!regRes.ok) {
+          setError(regData.error || 'Could not create your account. Please check your details.');
           return;
         }
-
-        setError(
-          otpData.error ||
-            'Email verification is temporarily unavailable. Please try again later.'
-        );
+        await onMetaRefresh();
+        onAuthenticated(regData.user, regData.token, rememberMe);
       }
     } catch {
       setError('Unable to reach the server right now. Please try again.');
@@ -593,11 +635,6 @@ export const AuthGate: React.FC<AuthGateProps> = ({
                 <CheckCircle2 className="h-4 w-4 text-emerald-300 shrink-0 mt-0.5" />
                 <p>{notice}</p>
               </div>
-            ) : mode === 'register' && smtpConfigured === false ? (
-              <div className="mb-4 rounded-xl border border-amber-300/30 bg-[#071526]/80 px-3.5 py-2.5 text-xs text-amber-100 flex items-start gap-2">
-                <Mail className="h-4 w-4 text-amber-300 shrink-0 mt-0.5" />
-                <span>Email verification is unavailable right now.</span>
-              </div>
             ) : null}
 
             <form onSubmit={handleSubmit} className="space-y-4">
@@ -636,35 +673,71 @@ export const AuthGate: React.FC<AuthGateProps> = ({
                       <input
                         type="text"
                         required
+                        minLength={3}
+                        maxLength={32}
                         autoComplete="username"
                         value={username}
-                        onChange={(e) => setUsername(e.target.value)}
-                        placeholder="yourname"
+                        onChange={(e) => {
+                          setUsername(e.target.value.replace(/[^A-Za-z0-9]/g, ''));
+                          if (error) setError(null);
+                        }}
+                        placeholder="Sohan1"
                         className={inputClass}
                       />
+                      <p className="mt-1 text-[10px] text-sky-200/65">Letters &amp; numbers only</p>
                     </div>
                     <div>
-                      <label className={labelClass}>Display Name</label>
+                      <label className={labelClass}>Name</label>
                       <input
                         type="text"
+                        minLength={2}
+                        maxLength={48}
+                        autoComplete="name"
                         value={displayName}
-                        onChange={(e) => setDisplayName(e.target.value)}
+                        onChange={(e) => {
+                          setDisplayName(e.target.value.replace(/[^A-Za-z ]/g, '').replace(/\s{2,}/g, ' '));
+                          if (error) setError(null);
+                        }}
                         placeholder="Full Name"
                         className={inputClass}
                       />
+                      <p className="mt-1 text-[10px] text-sky-200/65">Letters only</p>
                     </div>
                   </div>
                   <div>
-                    <label className={labelClass}>Gmail / Email Address</label>
+                    <div className="flex items-center justify-between gap-2 mb-1.5">
+                      <label className="text-[11px] font-semibold uppercase tracking-[0.08em] text-slate-200/85">
+                        Email Address
+                      </label>
+                      <span className="text-[10px] font-medium text-[#34D399]">
+                        @gmail.com recommended
+                      </span>
+                    </div>
                     <input
                       type="email"
                       required
                       autoComplete="email"
                       value={email}
-                      onChange={(e) => setEmail(e.target.value)}
+                      onChange={(e) => {
+                        setEmail(e.target.value);
+                        if (error) setError(null);
+                      }}
                       placeholder="you@gmail.com"
                       className={inputClass}
                     />
+                    {/@gamil\.com$/i.test(email.trim()) ? (
+                      <button
+                        type="button"
+                        onClick={() => setEmail((prev) => prev.trim().replace(/@gamil\.com$/i, '@gmail.com'))}
+                        className="mt-1 text-[11px] text-[#38BDF8] hover:text-[#7DD3FC] underline underline-offset-2 cursor-pointer"
+                      >
+                        Did you mean @gmail.com? Click to fix
+                      </button>
+                    ) : email.trim().includes('@') && !/@gmail\.com$/i.test(email.trim()) ? (
+                      <p className="mt-1 text-[10px] text-amber-200/80">
+                        @gmail.com is recommended for instant verification delivery.
+                      </p>
+                    ) : null}
                   </div>
                 </>
               )}

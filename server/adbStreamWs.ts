@@ -150,7 +150,17 @@ export function attachAdbMirrorWebSocket(server: http.Server, deps: AdbStreamWsD
           proc.stdout?.removeAllListeners();
           proc.stderr?.removeAllListeners();
           proc.removeAllListeners();
-          if (!proc.killed) proc.kill('SIGTERM');
+          if (!proc.killed) {
+            proc.kill('SIGTERM');
+            const killTimer = setTimeout(() => {
+              try {
+                if (proc.exitCode === null) proc.kill('SIGKILL');
+              } catch {
+                // ignore
+              }
+            }, 400);
+            if (typeof killTimer.unref === 'function') killTimer.unref();
+          }
         } catch {
           // ignore
         }
@@ -254,8 +264,8 @@ export function attachAdbMirrorWebSocket(server: http.Server, deps: AdbStreamWsD
           sentAnyBytes = true;
           sendReadyMeta();
         }
-        // Apply light backpressure so slow consumers don't build multi-second lag
-        if (ws.bufferedAmount > 1_500_000) return;
+        // Apply backpressure so slow consumers don't build multi-second lag
+        if (ws.bufferedAmount > 1_000_000) return;
         ws.send(chunk, { binary: true });
       });
 

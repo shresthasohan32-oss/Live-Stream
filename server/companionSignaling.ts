@@ -1,4 +1,5 @@
 import crypto from 'node:crypto';
+import os from 'node:os';
 import type http from 'node:http';
 import type express from 'express';
 import QRCode from 'qrcode';
@@ -22,6 +23,53 @@ interface CompanionRoom {
 
 const ROOM_TTL_MS = 30 * 60 * 1000;
 const rooms = new Map<string, CompanionRoom>();
+let pruneTimerStarted = false;
+
+function getPreferredLanIpv4(): string | null {
+  try {
+    const nets = os.networkInterfaces();
+    const candidates: string[] = [];
+    for (const entries of Object.values(nets)) {
+      if (!entries) continue;
+      for (const net of entries) {
+        if (net.family !== 'IPv4' || net.internal) continue;
+        if (!net.address || net.address.startsWith('127.') || net.address.startsWith('169.254.')) {
+          continue;
+        }
+        candidates.push(net.address);
+      }
+    }
+    if (candidates.length === 0) return null;
+    const preferred = candidates.find(
+      (ip) => ip.startsWith('192.168.') || ip.startsWith('10.') || /^172\.(1[6-9]|2\d|3[01])\./.test(ip)
+    );
+    return preferred || candidates[0];
+  } catch {
+    return null;
+  }
+}
+
+function isLoopbackHost(hostname: string): boolean {
+  const lower = hostname.toLowerCase();
+  return lower === 'localhost' || lower === '127.0.0.1' || lower === '::1' || lower === '[::1]';
+}
+
+function rewriteLoopbackUrlToLan(rawUrl: string): { url: string; lanIp: string | null; isLoopbackOnly: boolean } {
+  try {
+    const parsed = new URL(rawUrl);
+    if (!isLoopbackHost(parsed.hostname)) {
+      return { url: parsed.toString().replace(/\/+$/, ''), lanIp: null, isLoopbackOnly: false };
+    }
+    const lanIp = getPreferredLanIpv4();
+    if (!lanIp) {
+      return { url: parsed.toString().replace(/\/+$/, ''), lanIp: null, isLoopbackOnly: true };
+    }
+    parsed.hostname = lanIp;
+    return { url: parsed.toString().replace(/\/+$/, ''), lanIp, isLoopbackOnly: false };
+  } catch {
+    return { url: rawUrl, lanIp: null, isLoopbackOnly: false };
+  }
+}
 
 function pruneExpiredRooms() {
   const now = Date.now();
@@ -38,6 +86,13 @@ function pruneExpiredRooms() {
   }
 }
 
+function ensurePruneTimer() {
+  if (pruneTimerStarted) return;
+  pruneTimerStarted = true;
+  const timer = setInterval(pruneExpiredRooms, 60_000);
+  if (typeof timer.unref === 'function') timer.unref();
+}
+
 function sendJson(ws: WebSocket | null | undefined, payload: Record<string, unknown>) {
   if (!ws || ws.readyState !== WebSocket.OPEN) return;
   try {
@@ -52,6 +107,8 @@ export function registerCompanionRoutesAndWs(
   server: http.Server,
   requireAuth: express.RequestHandler
 ) {
+  ensurePruneTimer();
+
   // Generate 6-digit QR & WebRTC Wireless Mirror pairing room
   app.post('/api/companion/session', requireAuth, async (req, res) => {
     pruneExpiredRooms();
@@ -89,10 +146,11 @@ export function registerCompanionRoutesAndWs(
         : '';
     const hostHeader = typeof req.headers.host === 'string' ? req.headers.host : '';
     const fallbackBase = getRedirectUri('/').replace(/\/+$/, '');
-    const baseUrl =
+    const rawBaseUrl =
       originHeader ||
       (hostHeader ? `${req.protocol || 'https'}://${hostHeader}` : fallbackBase);
-    const joinUrl = `${baseUrl}/?companion=${encodeURIComponent(code)}`;
+    const resolved = rewriteLoopbackUrlToLan(rawBaseUrl);
+    const joinUrl = `${resolved.url}/?companion=${encodeURIComponent(code)}`;
 
     try {
       const qrDataUrl = await QRCode.toDataURL(joinUrl, {
@@ -106,6 +164,8 @@ export function registerCompanionRoutesAndWs(
       res.json({
         code,
         joinUrl,
+        lanIp: resolved.lanIp,
+        isLoopbackOnly: resolved.isLoopbackOnly,
         qrDataUrl,
         expiresAt: new Date(room.expiresAt).toISOString(),
       });
@@ -113,6 +173,8 @@ export function registerCompanionRoutesAndWs(
       res.json({
         code,
         joinUrl,
+        lanIp: resolved.lanIp,
+        isLoopbackOnly: resolved.isLoopbackOnly,
         qrDataUrl: null,
         expiresAt: new Date(room.expiresAt).toISOString(),
       });

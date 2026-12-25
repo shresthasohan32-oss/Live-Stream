@@ -211,16 +211,23 @@ export function registerAdvancedRoutes(app: express.Express, deps: RouteDeps): v
     }
     const username = typeof req.body?.username === 'string' ? req.body.username.trim() : '';
     const email = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : '';
-    const displayName = typeof req.body?.displayName === 'string' ? req.body.displayName.trim() : username;
+    const displayName =
+      typeof req.body?.displayName === 'string'
+        ? req.body.displayName.trim().replace(/\s+/g, ' ')
+        : '';
     const password = typeof req.body?.password === 'string' ? req.body.password : '';
     const rememberMe = Boolean(req.body?.rememberMe);
 
-    if (!/^[a-zA-Z0-9._\-]{3,32}$/.test(username)) {
-      res.status(400).json({ error: 'Username must be 3-32 characters (letters, numbers, ., _, -).' });
+    if (!/^[A-Za-z0-9]{3,32}$/.test(username)) {
+      res.status(400).json({ error: 'Username must be 3–32 characters using letters and numbers only.' });
+      return;
+    }
+    if (displayName && (!/^[A-Za-z]+(?: [A-Za-z]+)*$/.test(displayName) || displayName.length < 2)) {
+      res.status(400).json({ error: 'Name must contain letters only (at least 2 letters, no numbers or symbols).' });
       return;
     }
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-      res.status(400).json({ error: 'Enter a valid email address.' });
+      res.status(400).json({ error: 'Enter a valid email address (@gmail.com recommended).' });
       return;
     }
     if (password.length < 8 || password.length > 128) {

@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Optional release tag (e.g. v2.0.0; leave empty to build artifacts only)'
+        description: 'Release tag to publish for auto-update (e.g. v2.0.2; leave empty to build artifacts only)'
         required: false
         type: string
 
@@ -198,6 +198,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           ref: ${{ github.ref }}
+          fetch-depth: 0
 
       - name: Setup Node.js 22
         uses: actions/setup-node@v4
@@ -305,14 +306,23 @@ jobs:
           );
           NODE
 
+      - name: Generate categorized release notes from git commits
+        shell: bash
+        env:
+          RELEASE_TAG: ${{ steps.meta.outputs.tag }}
+          RELEASE_REPO: ${{ github.repository }}
+        run: node scripts/generate-release-notes.mjs "$RELEASE_TAG" release-notes/RELEASE_NOTES.md
+
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ steps.meta.outputs.tag }}
+          target_commitish: ${{ github.sha }}
+          body_path: release-notes/RELEASE_NOTES.md
           files: |
             downloaded-artifacts/*
           draft: false
           prerelease: ${{ steps.meta.outputs.prerelease == 'true' }}
-          generate_release_notes: true
+          generate_release_notes: false
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

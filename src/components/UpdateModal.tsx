@@ -1,87 +1,120 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   AlertCircle,
   CheckCircle2,
+  Copy,
   Download,
   ExternalLink,
+  History,
   RefreshCw,
+  RotateCcw,
+  ShieldCheck,
   Sparkles,
   X,
 } from 'lucide-react';
 import { getDesktopBridge, type UpdateStatusPayload } from '../services/desktopBridge';
 import { isNoUpdateMessage, toFriendlyMessage } from '../lib/friendlyMessage';
+import {
+  formatBytes,
+  formatEta,
+  formatReleaseDate,
+  formatSpeed,
+  parseReleaseNotes,
+  type ReleaseCategoryKey,
+} from '../lib/releaseNotesParser';
+import {
+  APP_FALLBACK_VERSION,
+  compareSemver,
+  getLastStartupSnapshot,
+  type StartupSnapshot,
+} from '../lib/appDiagnostics';
+import type { StreamTelemetry } from '../types';
+import {
+  CategorizedNotesAccordion,
+  LiveDiagnosticsStrip,
+  PerformanceHighlights,
+  pickPlatformAsset,
+  safeGitHubHref,
+  VersionHistoryList,
+  type HistoryApiPayload,
+  type ReleaseAsset,
+  type ReleaseHistoryEntry,
+} from './ReleaseNotesDisplay';
+import emblemImg from '../assets/images/exclusive_mirror_emblem_1797998586654.jpg';
 
 interface UpdateModalProps {
   open: boolean;
+  initialTab?: 'overview' | 'history';
+  startupSnapshot?: StartupSnapshot | null;
+  telemetry?: StreamTelemetry | null;
   onClose: () => void;
   onUpdateAvailableChange?: (version: string | null) => void;
+  onOpenWhatsNew?: () => void;
   onNotify: (msg: string, tone?: 'info' | 'success' | 'error') => void;
 }
 
-interface RemoteReleasePayload {
-  configured: boolean;
-  repo: string | null;
-  releasesUrl?: string;
-  reason: string | null;
-  release: {
-    tagName: string;
-    name: string;
-    body: string;
-    publishedAt: string;
-    prerelease: boolean;
-    htmlUrl: string;
-  } | null;
-  assets: Array<{
-    name: string;
-    platform: 'windows' | 'macos' | 'linux';
-    arch: string;
-    format: string;
-    sizeBytes: number;
-    downloadUrl: string;
-    sha256: string | null;
-  }>;
-}
-
-function compareSemver(a: string, b: string): number {
-  const cleanA = a.trim().replace(/^v/i, '').split('-')[0].split('.').map(Number);
-  const cleanB = b.trim().replace(/^v/i, '').split('-')[0].split('.').map(Number);
-  for (let i = 0; i < 3; i++) {
-    const na = Number.isFinite(cleanA[i]) ? cleanA[i] : 0;
-    const nb = Number.isFinite(cleanB[i]) ? cleanB[i] : 0;
-    if (na > nb) return 1;
-    if (na < nb) return -1;
-  }
-  return 0;
-}
-
-function detectClientPlatform(): 'windows' | 'macos' | 'linux' {
-  const ua = navigator.userAgent.toLowerCase();
-  if (ua.includes('win')) return 'windows';
-  if (ua.includes('mac')) return 'macos';
-  return 'linux';
+interface DownloadStats {
+  percent: number;
+  transferred: number;
+  total: number;
+  bytesPerSecond: number;
 }
 
 export const UpdateModal: React.FC<UpdateModalProps> = ({
   open,
+  initialTab = 'overview',
+  startupSnapshot,
+  telemetry,
   onClose,
   onUpdateAvailableChange,
+  onOpenWhatsNew,
   onNotify,
 }) => {
   const desktopBridge = getDesktopBridge();
+  const [activeTab, setActiveTab] = useState<'overview' | 'history'>(initialTab);
   const [channel, setChannel] = useState<'stable' | 'beta'>('stable');
-  const [installedVersion, setInstalledVersion] = useState<string>('2.0.0');
+  const [installedVersion, setInstalledVersion] = useState<string>(APP_FALLBACK_VERSION);
   const [repo, setRepo] = useState<string>('shresthasohan32-oss/Live-Stream');
   const [updaterSupported, setUpdaterSupported] = useState<boolean>(false);
   const [supportReason, setSupportReason] = useState<string | null>(null);
+
+  // Update lifecycle state
   const [checking, setChecking] = useState<boolean>(false);
-  const [statusTone, setStatusTone] = useState<'idle' | 'ok' | 'update' | 'error'>('idle');
+  const [phase, setPhase] = useState<
+    'idle' | 'ok' | 'available' | 'downloading' | 'verifying' | 'downloaded' | 'error'
+  >('idle');
   const [statusMessage, setStatusMessage] = useState<string>('Ready to check for updates.');
   const [latestVersion, setLatestVersion] = useState<string | null>(null);
-  const [releaseNotes, setReleaseNotes] = useState<string>('');
+  const [releaseDate, setReleaseDate] = useState<string | null>(null);
+  const [rawReleaseNotes, setRawReleaseNotes] = useState<string>('');
   const [releaseUrl, setReleaseUrl] = useState<string | null>(null);
   const [downloadUrl, setDownloadUrl] = useState<string | null>(null);
-  const [progress, setProgress] = useState<number | null>(null);
-  const [downloaded, setDownloaded] = useState<boolean>(false);
+  const [installerSizeBytes, setInstallerSizeBytes] = useState<number>(0);
+  const [installerSha256, setInstallerSha256] = useState<string | null>(null);
+  const [copiedHash, setCopiedHash] = useState<boolean>(false);
+  const [downloadedFileName, setDownloadedFileName] = useState<string>('');
+  const [downloadStats, setDownloadStats] = useState<DownloadStats | null>(null);
+
+  // Live GitHub history & compare data
+  const [history, setHistory] = useState<ReleaseHistoryEntry[]>([]);
+  const [historyLoading, setHistoryLoading] = useState<boolean>(false);
+  const [historyError, setHistoryError] = useState<string | null>(null);
+  const [compareData, setCompareData] = useState<HistoryApiPayload['compare']>(null);
+  const [releasesUrl, setReleasesUrl] = useState<string>(
+    'https://github.com/shresthasohan32-oss/Live-Stream/releases'
+  );
+
+  // Expandable UI state
+  const [expandedCats, setExpandedCats] = useState<Set<ReleaseCategoryKey>>(
+    () => new Set(['features', 'performance', 'fixes'])
+  );
+  const [expandedHistoryTag, setExpandedHistoryTag] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (open) {
+      setActiveTab(initialTab);
+    }
+  }, [open, initialTab]);
 
   useEffect(() => {
     if (!desktopBridge?.getDesktopSettings) return;
@@ -102,49 +135,111 @@ export const UpdateModal: React.FC<UpdateModalProps> = ({
     };
   }, [desktopBridge]);
 
+  const fetchHistory = useCallback(async (targetChannel: 'stable' | 'beta', fromVer: string) => {
+    setHistoryLoading(true);
+    setHistoryError(null);
+    try {
+      const qs = new URLSearchParams({
+        channel: targetChannel,
+        from: fromVer.replace(/^v/i, ''),
+      });
+      const res = await fetch(`/api/releases/history?${qs.toString()}`);
+      const data = (await res.json()) as HistoryApiPayload;
+      if (data.repo) setRepo(data.repo);
+      if (data.releasesUrl) setReleasesUrl(data.releasesUrl);
+      if (!res.ok) {
+        setHistoryError(toFriendlyMessage(data.reason, 'Unable to load version history right now.'));
+        return;
+      }
+      const list = Array.isArray(data.releases) ? data.releases : [];
+      setHistory(list);
+      setCompareData(data.compare || null);
+      if (list[0]) {
+        const latest = list[0];
+        const matched = pickPlatformAsset(latest.assets);
+        setReleaseDate((prev) => prev || latest.publishedAt || null);
+        setReleaseUrl((prev) => prev || latest.htmlUrl || null);
+        if (matched?.sizeBytes) {
+          setInstallerSizeBytes((prev) => prev || matched.sizeBytes);
+        }
+        if (matched?.downloadUrl) {
+          setDownloadUrl((prev) => prev || matched.downloadUrl);
+        }
+        if (matched?.sha256) {
+          setInstallerSha256((prev) => prev || matched.sha256);
+        }
+        setExpandedHistoryTag((prev) => prev || latest.tagName);
+      }
+    } catch {
+      setHistoryError('Unable to reach GitHub right now.');
+    } finally {
+      setHistoryLoading(false);
+    }
+  }, []);
+
   useEffect(() => {
     if (!desktopBridge?.onUpdateStatus) return;
     return desktopBridge.onUpdateStatus((payload: UpdateStatusPayload) => {
       if (payload.status === 'checking') {
         setChecking(true);
-        setStatusTone('idle');
-        setStatusMessage('Checking for updates...');
+        setPhase('idle');
+        setStatusMessage('Checking GitHub Releases for updates...');
       } else if (payload.status === 'available') {
         const ver = payload.info?.version || null;
         setLatestVersion(ver);
-        setReleaseNotes(payload.info?.releaseNotes || '');
-        setStatusTone('update');
+        if (payload.info?.releaseDate) setReleaseDate(payload.info.releaseDate);
+        if (payload.info?.releaseNotes) setRawReleaseNotes(payload.info.releaseNotes);
+        setPhase('available');
         setStatusMessage(
-          ver ? `Update v${ver} is available!` : 'A new update is available.'
+          ver
+            ? `Version v${ver} is available. Review the changes and click Download when ready.`
+            : 'A new update is available. Click Download when ready.'
         );
         setChecking(false);
         onUpdateAvailableChange?.(ver);
       } else if (payload.status === 'not-available') {
-        setStatusTone('ok');
+        setPhase('ok');
         setStatusMessage(`Exclusive Mirror Pro is up to date (v${installedVersion}).`);
         setLatestVersion(null);
         setChecking(false);
         onUpdateAvailableChange?.(null);
       } else if (payload.status === 'progress') {
-        setProgress(Math.round(payload.progress.percent));
-        setStatusTone('update');
-        setStatusMessage(`Downloading update (${Math.round(payload.progress.percent)}%)...`);
+        const p = payload.progress;
+        setPhase('downloading');
+        setDownloadStats({
+          percent: Math.min(100, Math.max(0, Math.round(p.percent))),
+          transferred: Number(p.transferred) || 0,
+          total: Number(p.total) || 0,
+          bytesPerSecond: Number(p.bytesPerSecond) || 0,
+        });
+        if (p.total > 0) setInstallerSizeBytes(p.total);
+        setStatusMessage(`Downloading update (${Math.round(p.percent)}%)...`);
+      } else if (payload.status === 'verifying') {
+        setPhase('verifying');
+        setDownloadStats((prev) => (prev ? { ...prev, percent: 100 } : null));
+        setStatusMessage('Verifying downloaded installer integrity...');
       } else if (payload.status === 'downloaded') {
-        setProgress(100);
-        setDownloaded(true);
+        setPhase('downloaded');
+        setDownloadStats((prev) => (prev ? { ...prev, percent: 100 } : null));
+        if (payload.info?.sizeBytes) setInstallerSizeBytes(payload.info.sizeBytes);
+        if (payload.info?.fileName) setDownloadedFileName(payload.info.fileName);
         setChecking(false);
-        setStatusTone('ok');
-        setStatusMessage('Update downloaded and ready to install & restart.');
+        setStatusMessage('Update verified and ready to install.');
       } else if (payload.status === 'error') {
         setChecking(false);
         if (isNoUpdateMessage(payload.error)) {
-          setStatusTone('ok');
+          setPhase('ok');
           setStatusMessage(`Exclusive Mirror Pro is up to date (v${installedVersion}).`);
           setLatestVersion(null);
           onUpdateAvailableChange?.(null);
         } else {
-          setStatusTone('error');
-          setStatusMessage(toFriendlyMessage(payload.error, 'Unable to check for updates right now.'));
+          setPhase('error');
+          setStatusMessage(
+            toFriendlyMessage(
+              payload.error,
+              'Update could not be completed. Check your connection and try again.'
+            )
+          );
         }
       }
     });
@@ -152,72 +247,70 @@ export const UpdateModal: React.FC<UpdateModalProps> = ({
 
   const checkViaReleasesApi = useCallback(async () => {
     const res = await fetch(`/api/releases/latest?channel=${encodeURIComponent(channel)}`);
-    const data = (await res.json()) as RemoteReleasePayload;
+    const data = await res.json();
     if (data.repo) setRepo(data.repo);
+    setReleasesUrl(data.releasesUrl || `https://github.com/${data.repo || repo}/releases`);
     setReleaseUrl(data.release?.htmlUrl || data.releasesUrl || null);
 
-    if (!data.configured) {
-      setStatusTone('ok');
+    if (!data.configured || !data.release) {
+      setPhase('ok');
       setStatusMessage(`Exclusive Mirror Pro is up to date (v${installedVersion}).`);
       setLatestVersion(null);
-      onUpdateAvailableChange?.(null);
-      return;
-    }
-
-    if (!data.release) {
-      setStatusTone('ok');
-      setStatusMessage(`Exclusive Mirror Pro is up to date (v${installedVersion}).`);
-      setLatestVersion(null);
-      setReleaseNotes('');
+      setRawReleaseNotes('');
       setDownloadUrl(null);
+      setInstallerSha256(null);
       onUpdateAvailableChange?.(null);
       return;
     }
 
-    const remoteTag = data.release.tagName;
-    const platform = detectClientPlatform();
-    const matched =
-      data.assets.find((a) => a.platform === platform && a.format === 'EXE') ||
-      data.assets.find((a) => a.platform === platform) ||
-      data.assets[0] ||
-      null;
+    const remoteTag = String(data.release.tagName || '');
+    const assets: ReleaseAsset[] = Array.isArray(data.assets) ? data.assets : [];
+    const matched = pickPlatformAsset(assets);
 
-    setDownloadUrl(matched?.downloadUrl || data.release.htmlUrl);
-    setReleaseNotes(data.release.body || '');
+    setDownloadUrl(matched?.downloadUrl || data.release.htmlUrl || null);
+    setInstallerSizeBytes(matched?.sizeBytes || 0);
+    setInstallerSha256(matched?.sha256 || null);
+    setReleaseDate(data.release.publishedAt || null);
+    setRawReleaseNotes(data.release.body || '');
 
     if (compareSemver(remoteTag, installedVersion) > 0) {
       const clean = remoteTag.replace(/^v/i, '');
       setLatestVersion(clean);
-      setStatusTone('update');
-      setStatusMessage(`Version ${remoteTag} is available (installed: v${installedVersion}).`);
+      setPhase('available');
+      setStatusMessage(`Version v${clean} is available. Review the changes before downloading.`);
       onUpdateAvailableChange?.(clean);
     } else {
       setLatestVersion(null);
-      setStatusTone('ok');
+      setPhase('ok');
       setStatusMessage(`Exclusive Mirror Pro is up to date (v${installedVersion}).`);
       onUpdateAvailableChange?.(null);
     }
-  }, [channel, installedVersion, onUpdateAvailableChange]);
+  }, [channel, installedVersion, repo, onUpdateAvailableChange]);
 
   const handleCheck = useCallback(async () => {
+    if (phase === 'downloading' || phase === 'verifying') return;
     setChecking(true);
-    setProgress(null);
-    setDownloaded(false);
-    setStatusTone('idle');
-    setStatusMessage('Checking for updates...');
+    setDownloadStats(null);
+    setPhase('idle');
+    setStatusMessage('Checking GitHub Releases for updates...');
+
+    void fetchHistory(channel, installedVersion);
+
     try {
       if (desktopBridge && updaterSupported) {
         const res = await desktopBridge.checkForUpdates();
         if (res.ok) return;
         if (!res.unconfigured) {
           if (isNoUpdateMessage(res.error)) {
-            setStatusTone('ok');
+            setPhase('ok');
             setStatusMessage(`Exclusive Mirror Pro is up to date (v${installedVersion}).`);
             setLatestVersion(null);
             onUpdateAvailableChange?.(null);
           } else {
-            setStatusTone('error');
-            setStatusMessage(toFriendlyMessage(res.error, 'Unable to check for updates right now.'));
+            setPhase('error');
+            setStatusMessage(
+              toFriendlyMessage(res.error, 'Unable to check for updates right now.')
+            );
           }
           return;
         }
@@ -225,44 +318,96 @@ export const UpdateModal: React.FC<UpdateModalProps> = ({
       await checkViaReleasesApi();
     } catch (err) {
       if (isNoUpdateMessage(err)) {
-        setStatusTone('ok');
+        setPhase('ok');
         setStatusMessage(`Exclusive Mirror Pro is up to date (v${installedVersion}).`);
         setLatestVersion(null);
         onUpdateAvailableChange?.(null);
       } else {
-        setStatusTone('error');
-        setStatusMessage(toFriendlyMessage(err, 'Unable to check for updates right now.'));
+        setPhase('error');
+        setStatusMessage(
+          toFriendlyMessage(err, 'Unable to check for updates right now.')
+        );
       }
     } finally {
       setChecking(false);
     }
-  }, [desktopBridge, updaterSupported, checkViaReleasesApi, installedVersion, onUpdateAvailableChange]);
+  }, [
+    phase,
+    fetchHistory,
+    channel,
+    installedVersion,
+    desktopBridge,
+    updaterSupported,
+    checkViaReleasesApi,
+    onUpdateAvailableChange,
+  ]);
 
   useEffect(() => {
-    if (open) {
+    if (open && phase !== 'downloading' && phase !== 'verifying' && phase !== 'downloaded') {
       void handleCheck();
     }
   }, [open, channel]);
 
-  const openExternal = (url: string) => {
+  const latestReleaseEntry = history[0] || null;
+  const activeNotesSource = rawReleaseNotes || latestReleaseEntry?.body || '';
+
+  const parsedNotes = useMemo(() => {
+    if (compareData && compareData.categories.length > 0 && latestVersion) {
+      return {
+        categories: compareData.categories,
+        changelogUrl: compareData.compareUrl,
+      };
+    }
+    const parsed = parseReleaseNotes(activeNotesSource);
+    return {
+      categories: parsed.categories,
+      changelogUrl:
+        parsed.changelogUrl ||
+        latestReleaseEntry?.changelogUrl ||
+        compareData?.compareUrl ||
+        releaseUrl ||
+        releasesUrl,
+    };
+  }, [compareData, latestVersion, activeNotesSource, latestReleaseEntry, releaseUrl, releasesUrl]);
+
+  const performanceCategory = parsedNotes.categories.find((c) => c.key === 'performance') || null;
+  const otherCategories = parsedNotes.categories.filter((c) => c.key !== 'performance');
+
+  const toggleCategory = (key: ReleaseCategoryKey) => {
+    setExpandedCats((prev) => {
+      const next = new Set(prev);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
+  };
+
+  const openExternal = (url: string | null) => {
+    const safe = safeGitHubHref(url);
+    if (!safe) return;
     if (desktopBridge?.openExternal) {
-      void desktopBridge.openExternal(url);
+      void desktopBridge.openExternal(safe);
       return;
     }
     const anchor = document.createElement('a');
-    anchor.href = url;
+    anchor.href = safe;
     anchor.target = '_blank';
     anchor.rel = 'noopener noreferrer';
     anchor.click();
   };
 
   const handleDownload = async () => {
+    if (phase === 'downloading' || phase === 'verifying') return;
     if (desktopBridge && updaterSupported && desktopBridge.downloadUpdate) {
+      setPhase('downloading');
+      setDownloadStats({ percent: 0, transferred: 0, total: installerSizeBytes, bytesPerSecond: 0 });
+      setStatusMessage('Starting secure download...');
       const res = await desktopBridge.downloadUpdate();
       if (!res.ok) {
-        onNotify(res.error || 'Download failed.', 'error');
-        setStatusTone('error');
-        setStatusMessage(res.error || 'Download failed.');
+        const friendly = toFriendlyMessage(res.error, 'Download failed. Please try again.');
+        setPhase('error');
+        setStatusMessage(friendly);
+        onNotify(friendly, 'error');
       }
       return;
     }
@@ -277,25 +422,74 @@ export const UpdateModal: React.FC<UpdateModalProps> = ({
     if (!desktopBridge?.installUpdate) return;
     const res = await desktopBridge.installUpdate();
     if (!res.ok) {
-      onNotify(res.error || 'Install failed.', 'error');
+      const friendly = toFriendlyMessage(res.error, 'Could not start installer.');
+      setPhase('error');
+      setStatusMessage(friendly);
+      onNotify(friendly, 'error');
     }
+  };
+
+  const copySha = (hash: string) => {
+    navigator.clipboard?.writeText(hash).then(() => {
+      setCopiedHash(true);
+      onNotify('Copied SHA-256 checksum to clipboard.', 'success');
+      window.setTimeout(() => setCopiedHash(false), 2500);
+    });
   };
 
   if (!open) return null;
 
+  const isBusy = checking || phase === 'downloading' || phase === 'verifying';
+  const stepIndex =
+    phase === 'downloaded'
+      ? 3
+      : phase === 'verifying'
+        ? 2
+        : phase === 'downloading'
+          ? 1
+          : 0;
+  const speedText = formatSpeed(downloadStats?.bytesPerSecond);
+  const etaText =
+    downloadStats && downloadStats.total > downloadStats.transferred
+      ? formatEta(downloadStats.total - downloadStats.transferred, downloadStats.bytesPerSecond)
+      : null;
+
+  const changelogHref = safeGitHubHref(parsedNotes.changelogUrl) || safeGitHubHref(releasesUrl);
+  const effectiveReleaseDate = releaseDate || latestReleaseEntry?.publishedAt || null;
+  const effectiveSize =
+    installerSizeBytes ||
+    (latestReleaseEntry ? pickPlatformAsset(latestReleaseEntry.assets)?.sizeBytes || 0 : 0);
+  const effectiveSha =
+    installerSha256 ||
+    (latestReleaseEntry ? pickPlatformAsset(latestReleaseEntry.assets)?.sha256 || null : null);
+  const activeStartup = startupSnapshot || getLastStartupSnapshot();
+
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm">
-      <div className="w-full max-w-lg rounded-2xl bg-[#081322] p-6 panel-border space-y-5 shadow-2xl">
-        <div className="flex items-start justify-between gap-4">
-          <div className="flex items-center gap-3">
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#0EA5E9]/15 text-[#38BDF8]">
-              <Sparkles className="h-5 w-5" />
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#02060F]/80 p-3 sm:p-5 backdrop-blur-md">
+      <div className="w-full max-w-2xl max-h-[90vh] flex flex-col rounded-2xl bg-[#071220] border border-sky-200/18 shadow-[0_28px_80px_rgba(0,0,0,0.72)] overflow-hidden">
+        {/* Header */}
+        <div className="flex items-start justify-between gap-4 px-5 py-4 sm:px-6 border-b border-sky-200/12 bg-[linear-gradient(120deg,rgba(12,45,82,0.55)_0%,rgba(7,18,32,0.95)_60%,rgba(6,52,58,0.40)_100%)]">
+          <div className="flex items-center gap-3.5 min-w-0">
+            <div className="h-11 w-11 rounded-xl overflow-hidden border border-sky-300/30 bg-[#040914] shrink-0">
+              <img
+                src={emblemImg}
+                alt="Exclusive Mirror Pro"
+                className="h-full w-full object-cover"
+              />
             </div>
-            <div>
-              <h2 className="text-base font-semibold text-white">Software Updates</h2>
-              <p className="text-xs text-[#94A3B8]">
-                Installed: <span className="font-mono text-white">v{installedVersion}</span> · Repo:{' '}
-                <span className="font-mono text-[#CBD5E1]">{repo}</span>
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                <h2 className="font-display text-base sm:text-lg font-semibold text-white">
+                  Software Updates
+                </h2>
+                {latestVersion && phase !== 'ok' && (
+                  <span className="text-xs font-mono tabular-nums font-semibold text-[#34D399]">
+                    · New v{latestVersion}
+                  </span>
+                )}
+              </div>
+              <p className="text-xs text-[#93B4D3] truncate">
+                {repo} · Notify-first checks
               </p>
             </div>
           </div>
@@ -303,32 +497,51 @@ export const UpdateModal: React.FC<UpdateModalProps> = ({
             type="button"
             onClick={onClose}
             aria-label="Close update dialog"
-            className="rounded-lg p-1.5 text-[#94A3B8] hover:text-white cursor-pointer"
+            className="rounded-lg p-1.5 text-[#93B4D3] hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
           >
             <X className="h-4 w-4" />
           </button>
         </div>
 
-        <div className="rounded-xl bg-[#060F1E] p-4 panel-border space-y-3 text-xs">
-          <div className="flex items-start gap-2.5">
-            {checking ? (
-              <RefreshCw className="h-4 w-4 animate-spin text-[#38BDF8] shrink-0 mt-0.5" />
-            ) : statusTone === 'update' ? (
-              <Download className="h-4 w-4 text-[#38BDF8] shrink-0 mt-0.5" />
-            ) : statusTone === 'ok' ? (
-              <CheckCircle2 className="h-4 w-4 text-[#4ADE80] shrink-0 mt-0.5" />
-            ) : statusTone === 'error' ? (
-              <AlertCircle className="h-4 w-4 text-[#FBBF24] shrink-0 mt-0.5" />
-            ) : (
-              <Sparkles className="h-4 w-4 text-[#94A3B8] shrink-0 mt-0.5" />
-            )}
-            <p className="text-[#E2E8F0] leading-relaxed">{statusMessage}</p>
+        {/* Navigation Tabs + Channel Selector */}
+        <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-2.5 sm:px-6 border-b border-sky-200/10 bg-[#050D1A]">
+          <div className="flex items-center gap-1 rounded-xl bg-[#0A182B] p-1 border border-sky-200/10">
+            <button
+              type="button"
+              onClick={() => setActiveTab('overview')}
+              className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                activeTab === 'overview'
+                  ? 'bg-[#0284C7] text-white'
+                  : 'text-[#93B4D3] hover:text-white'
+              }`}
+            >
+              <Sparkles className="h-3.5 w-3.5" />
+              What&apos;s New
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab('history')}
+              className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                activeTab === 'history'
+                  ? 'bg-[#0284C7] text-white'
+                  : 'text-[#93B4D3] hover:text-white'
+              }`}
+            >
+              <History className="h-3.5 w-3.5" />
+              Version History
+              {history.length > 0 && (
+                <span className="font-mono tabular-nums text-[11px] opacity-80">
+                  ({history.length})
+                </span>
+              )}
+            </button>
           </div>
 
-          <div className="flex items-center justify-between pt-2 border-t border-white/8">
-            <span className="text-[#94A3B8]">Release Channel</span>
+          <label className="inline-flex items-center gap-2 text-xs text-[#93B4D3]">
+            <span>Channel</span>
             <select
               value={channel}
+              disabled={phase === 'downloading' || phase === 'verifying'}
               onChange={(e) => {
                 const next = e.target.value as 'stable' | 'beta';
                 setChannel(next);
@@ -336,84 +549,335 @@ export const UpdateModal: React.FC<UpdateModalProps> = ({
                   void desktopBridge.setUpdateChannel(next);
                 }
               }}
-              className="rounded-lg bg-[#112540] px-2.5 py-1 text-xs text-white panel-border"
+              className="rounded-lg bg-[#0B1C33] px-2.5 py-1 text-xs text-white border border-sky-200/15 disabled:opacity-50"
             >
               <option value="stable">Stable</option>
               <option value="beta">Beta / Pre-release</option>
             </select>
-          </div>
+          </label>
+        </div>
 
-          {progress !== null && (
-            <div className="space-y-1 pt-1">
-              <div className="flex justify-between text-[11px] text-[#94A3B8]">
-                <span>Downloading installer...</span>
-                <span>{progress}%</span>
+        {/* Scrollable Body */}
+        <div className="flex-1 overflow-y-auto px-5 py-4 sm:px-6 space-y-4">
+          {activeTab === 'overview' ? (
+            <>
+              {/* Flat Version & Metadata Strip */}
+              <div className="grid grid-cols-2 sm:grid-cols-4 divide-x divide-white/8 rounded-xl bg-[#050D1A] border border-sky-200/12">
+                <div className="px-3.5 py-2.5">
+                  <p className="text-[11px] text-[#7DA0C2]">Installed</p>
+                  <p className="mt-0.5 font-mono tabular-nums text-sm font-semibold text-white">
+                    v{installedVersion}
+                  </p>
+                </div>
+                <div className="px-3.5 py-2.5">
+                  <p className="text-[11px] text-[#7DA0C2]">Latest</p>
+                  <p
+                    className={`mt-0.5 font-mono tabular-nums text-sm font-semibold ${
+                      latestVersion ? 'text-[#34D399]' : 'text-[#7DD3FC]'
+                    }`}
+                  >
+                    {latestVersion
+                      ? `v${latestVersion}`
+                      : latestReleaseEntry
+                        ? `v${latestReleaseEntry.version}`
+                        : `v${installedVersion}`}
+                  </p>
+                </div>
+                <div className="px-3.5 py-2.5 border-t sm:border-t-0 border-white/8">
+                  <p className="text-[11px] text-[#7DA0C2]">Released</p>
+                  <p className="mt-0.5 tabular-nums text-xs font-medium text-[#E2EEF9] truncate">
+                    {formatReleaseDate(effectiveReleaseDate)}
+                  </p>
+                </div>
+                <div className="px-3.5 py-2.5 border-t sm:border-t-0 border-white/8">
+                  <p className="text-[11px] text-[#7DA0C2]">Update Size</p>
+                  <p className="mt-0.5 font-mono tabular-nums text-xs font-medium text-[#E2EEF9]">
+                    {effectiveSize > 0 ? formatBytes(effectiveSize) : '—'}
+                  </p>
+                </div>
               </div>
-              <div className="h-1.5 w-full rounded-full bg-[#112540] overflow-hidden">
-                <div
-                  className="h-full bg-[#4ADE80] transition-all duration-150"
-                  style={{ width: `${progress}%` }}
+
+              {/* Dedicated Completion Screen */}
+              {phase === 'downloaded' ? (
+                <div className="rounded-xl border border-emerald-400/35 bg-[linear-gradient(135deg,rgba(16,185,129,0.12)_0%,rgba(6,24,36,0.92)_100%)] p-5 text-center space-y-3">
+                  <CheckCircle2 className="h-9 w-9 text-[#34D399] mx-auto" />
+                  <div>
+                    <h3 className="font-display text-base font-semibold text-white">
+                      Update v{latestVersion || installedVersion} Ready to Install
+                    </h3>
+                    <p className="mt-1 text-xs text-emerald-100/80 leading-relaxed">
+                      The installer was downloaded and checked for integrity. Your account,
+                      subscriptions, devices, and settings stay intact during restart.
+                    </p>
+                  </div>
+
+                  <div className="text-[11px] font-mono tabular-nums text-emerald-200/80 space-y-1">
+                    <p>
+                      {downloadedFileName
+                        ? downloadedFileName.split(/[\\/]/).pop()
+                        : 'Verified installer package'}
+                      {effectiveSize > 0 ? ` · ${formatBytes(effectiveSize)}` : ''}
+                    </p>
+                    <p className="inline-flex items-center justify-center gap-1.5 text-[#6EE7B7]">
+                      <ShieldCheck className="h-3.5 w-3.5" />
+                      {effectiveSha ? (
+                        <>
+                          <span>SHA-256 published: {effectiveSha.slice(0, 14)}…</span>
+                          <button
+                            type="button"
+                            onClick={() => copySha(effectiveSha)}
+                            className="inline-flex items-center gap-1 underline hover:text-white cursor-pointer"
+                          >
+                            {copiedHash ? (
+                              <CheckCircle2 className="h-3 w-3" />
+                            ) : (
+                              <Copy className="h-3 w-3" />
+                            )}
+                            {copiedHash ? 'Copied' : 'Copy'}
+                          </button>
+                        </>
+                      ) : (
+                        <span>Package integrity verified by the desktop updater</span>
+                      )}
+                    </p>
+                  </div>
+
+                  <div className="pt-1">
+                    <button
+                      type="button"
+                      onClick={() => void handleInstall()}
+                      className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-[#10B981] to-[#0EA5E9] px-5 py-2.5 text-xs font-semibold text-white hover:brightness-110 transition-all cursor-pointer"
+                    >
+                      <RotateCcw className="h-3.5 w-3.5" />
+                      Install &amp; Restart Now
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                /* Status + Progress Box */
+                <div className="rounded-xl bg-[#050D1A] p-4 border border-sky-200/12 space-y-3 text-xs">
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="flex items-start gap-2.5 min-w-0">
+                      {checking || phase === 'verifying' ? (
+                        <RefreshCw className="h-4 w-4 animate-spin text-[#38BDF8] shrink-0 mt-0.5" />
+                      ) : phase === 'downloading' ? (
+                        <Download className="h-4 w-4 text-[#38BDF8] shrink-0 mt-0.5" />
+                      ) : phase === 'available' ? (
+                        <Sparkles className="h-4 w-4 text-[#34D399] shrink-0 mt-0.5" />
+                      ) : phase === 'ok' ? (
+                        <CheckCircle2 className="h-4 w-4 text-[#34D399] shrink-0 mt-0.5" />
+                      ) : phase === 'error' ? (
+                        <AlertCircle className="h-4 w-4 text-[#FBBF24] shrink-0 mt-0.5" />
+                      ) : (
+                        <RefreshCw className="h-4 w-4 text-[#6E90B2] shrink-0 mt-0.5" />
+                      )}
+                      <div className="min-w-0">
+                        <p className="text-[#EAF2FB] font-medium leading-snug">{statusMessage}</p>
+                        {compareData && compareData.totalCommits > 0 && latestVersion && (
+                          <p className="mt-0.5 text-[11px] tabular-nums text-[#7DD3FC]">
+                            {compareData.totalCommits} verified change
+                            {compareData.totalCommits === 1 ? '' : 's'} between{' '}
+                            {compareData.fromTag} and {compareData.toTag}
+                          </p>
+                        )}
+                      </div>
+                    </div>
+
+                    {phase === 'downloading' && downloadStats && (
+                      <span className="font-mono tabular-nums text-xs font-semibold text-[#38BDF8] shrink-0">
+                        {downloadStats.percent}%
+                      </span>
+                    )}
+                  </div>
+
+                  {(phase === 'downloading' || phase === 'verifying') && (
+                    <div className="space-y-2.5 pt-1">
+                      <div className="h-2 w-full rounded-full bg-[#0F223A] overflow-hidden">
+                        <div
+                          className={`h-full rounded-full bg-gradient-to-r from-[#0284C7] via-[#0EA5E9] to-[#10B981] transition-all duration-200 ${
+                            phase === 'verifying' ? 'animate-pulse' : ''
+                          }`}
+                          style={{ width: `${downloadStats?.percent ?? 100}%` }}
+                        />
+                      </div>
+                      <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] tabular-nums text-[#93B4D3]">
+                        <span>
+                          {downloadStats && downloadStats.total > 0
+                            ? `${formatBytes(downloadStats.transferred)} / ${formatBytes(downloadStats.total)}`
+                            : phase === 'verifying'
+                              ? 'Checking installer integrity...'
+                              : 'Preparing download...'}
+                        </span>
+                        <span className="font-mono text-[#7DD3FC]">
+                          {[speedText, etaText].filter(Boolean).join(' · ') ||
+                            (phase === 'verifying' ? 'Verifying' : '')}
+                        </span>
+                      </div>
+                      <div className="grid grid-cols-4 gap-1.5 pt-0.5 text-[11px] font-medium">
+                        {['Checked', 'Download', 'Verify', 'Install'].map((label, idx) => (
+                          <div
+                            key={label}
+                            className={`rounded-md px-2 py-1 text-center border ${
+                              idx < stepIndex
+                                ? 'bg-emerald-500/12 border-emerald-400/30 text-[#34D399]'
+                                : idx === stepIndex
+                                  ? 'bg-sky-500/12 border-sky-400/35 text-[#7DD3FC]'
+                                  : 'bg-[#0A182B] border-white/8 text-[#5E7C99]'
+                            }`}
+                          >
+                            {label}
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {/* Standout Performance Improvements (only when actual items exist) */}
+              {performanceCategory && (
+                <PerformanceHighlights category={performanceCategory} />
+              )}
+
+              {/* Live Measured Startup / FPS / Memory Diagnostics */}
+              <LiveDiagnosticsStrip startup={activeStartup} telemetry={telemetry} compact />
+
+              {/* Expandable Categorized Release Notes (only non-empty categories) */}
+              {otherCategories.length > 0 ? (
+                <CategorizedNotesAccordion
+                  categories={otherCategories}
+                  heading={`Release Notes${
+                    latestVersion
+                      ? ` · v${latestVersion}`
+                      : latestReleaseEntry
+                        ? ` · ${latestReleaseEntry.tagName}`
+                        : ''
+                  }`}
+                  expandedKeys={expandedCats}
+                  onToggleKey={toggleCategory}
+                  onToggleAll={() => {
+                    if (expandedCats.size >= otherCategories.length) {
+                      setExpandedCats(new Set());
+                    } else {
+                      setExpandedCats(new Set(otherCategories.map((c) => c.key)));
+                    }
+                  }}
                 />
-              </div>
-            </div>
-          )}
+              ) : !checking && !historyLoading && !performanceCategory ? (
+                <div className="rounded-xl bg-[#050D1A] border border-sky-200/10 p-4 text-xs text-[#93B4D3]">
+                  Detailed release notes will appear here automatically from GitHub whenever a new
+                  version is published.
+                </div>
+              ) : null}
 
-          {releaseNotes.trim() && (
-            <div className="pt-2 border-t border-white/8 space-y-1">
-              <p className="text-[11px] font-medium text-[#CBD5E1]">Release Notes</p>
-              <pre className="text-[11px] text-[#94A3B8] whitespace-pre-wrap font-sans max-h-32 overflow-y-auto leading-relaxed">
-                {releaseNotes}
-              </pre>
-            </div>
-          )}
-
-          {supportReason && !updaterSupported && (
-            <p className="text-[11px] text-[#64748B] leading-relaxed pt-1 border-t border-white/8">
-              {supportReason}
-            </p>
+              {supportReason && !updaterSupported && (
+                <p className="text-[11px] text-[#6E90B2] leading-relaxed">{supportReason}</p>
+              )}
+            </>
+          ) : (
+            <VersionHistoryList
+              entries={history}
+              loading={historyLoading}
+              error={historyError}
+              repo={repo}
+              installedVersion={installedVersion}
+              expandedTag={expandedHistoryTag}
+              onToggleTag={(tag) => setExpandedHistoryTag(expandedHistoryTag === tag ? null : tag)}
+              onOpenExternal={openExternal}
+              onRetry={() => void fetchHistory(channel, installedVersion)}
+            />
           )}
         </div>
 
-        <div className="flex flex-wrap items-center justify-end gap-2.5">
-          {releaseUrl && (
+        {/* Footer Actions */}
+        <div className="flex flex-wrap items-center justify-between gap-2.5 px-5 py-3.5 sm:px-6 border-t border-sky-200/12 bg-[#050D1A]">
+          <div className="flex flex-wrap items-center gap-2">
+            {changelogHref && (
+              <button
+                type="button"
+                onClick={() => openExternal(changelogHref)}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-[#0B1C33] px-3.5 py-2 text-xs font-medium text-[#CBE4FA] border border-sky-200/15 hover:bg-[#122B4B] hover:text-white whitespace-nowrap cursor-pointer"
+              >
+                <ExternalLink className="h-3.5 w-3.5 text-[#38BDF8]" />
+                View Full Changelog
+              </button>
+            )}
+            {onOpenWhatsNew && (
+              <button
+                type="button"
+                onClick={() => {
+                  onClose();
+                  onOpenWhatsNew();
+                }}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-[#0B1C33] px-3.5 py-2 text-xs font-medium text-[#CBE4FA] border border-sky-200/15 hover:bg-[#122B4B] hover:text-white whitespace-nowrap cursor-pointer"
+              >
+                <Sparkles className="h-3.5 w-3.5 text-[#34D399]" />
+                What&apos;s New in v{installedVersion}
+              </button>
+            )}
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
-              onClick={() => openExternal(releaseUrl)}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-[#112540] px-3.5 py-2 text-xs font-medium text-[#CBD5E1] panel-border hover:bg-[#1E2940] cursor-pointer"
+              onClick={() => void handleCheck()}
+              disabled={isBusy}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-[#0B1C33] px-3.5 py-2 text-xs font-medium text-white border border-sky-200/15 hover:bg-[#122B4B] disabled:opacity-55 whitespace-nowrap cursor-pointer"
             >
-              <ExternalLink className="h-3.5 w-3.5" />
-              GitHub Releases
+              <RefreshCw className={`h-3.5 w-3.5 ${checking ? 'animate-spin' : ''}`} />
+              Check Again
             </button>
-          )}
-          <button
-            type="button"
-            onClick={() => void handleCheck()}
-            disabled={checking}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-[#112540] px-3.5 py-2 text-xs font-medium text-white panel-border hover:bg-[#1E2940] disabled:opacity-60 cursor-pointer"
-          >
-            <RefreshCw className={`h-3.5 w-3.5 ${checking ? 'animate-spin' : ''}`} />
-            Check Again
-          </button>
-          {latestVersion && !downloaded && (
-            <button
-              type="button"
-              onClick={() => void handleDownload()}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-[#0EA5E9] px-4 py-2 text-xs font-medium text-white hover:bg-[#0284C7] cursor-pointer"
-            >
-              <Download className="h-3.5 w-3.5" />
-              {updaterSupported ? `Download v${latestVersion}` : `Download v${latestVersion} Installer`}
-            </button>
-          )}
-          {downloaded && (
-            <button
-              type="button"
-              onClick={() => void handleInstall()}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-[#4ADE80] px-4 py-2 text-xs font-semibold text-slate-950 hover:bg-[#22C55E] cursor-pointer"
-            >
-              <Download className="h-3.5 w-3.5" />
-              Install &amp; Restart
-            </button>
-          )}
+
+            {phase === 'error' && latestVersion && (
+              <button
+                type="button"
+                onClick={() => void handleDownload()}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-amber-500/20 border border-amber-400/35 px-4 py-2 text-xs font-semibold text-[#FCD34D] hover:bg-amber-500/30 whitespace-nowrap cursor-pointer"
+              >
+                <RotateCcw className="h-3.5 w-3.5" />
+                Retry Download
+              </button>
+            )}
+
+            {latestVersion && phase !== 'downloaded' && phase !== 'error' && (
+              <button
+                type="button"
+                onClick={() => void handleDownload()}
+                disabled={phase === 'downloading' || phase === 'verifying'}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-[#0284C7] via-[#0EA5E9] to-[#10B981] px-4 py-2 text-xs font-semibold text-white hover:brightness-110 disabled:opacity-65 disabled:cursor-not-allowed whitespace-nowrap cursor-pointer"
+              >
+                {phase === 'downloading' ? (
+                  <>
+                    <RefreshCw className="h-3.5 w-3.5 animate-spin" />
+                    Downloading {downloadStats?.percent ?? 0}%
+                  </>
+                ) : phase === 'verifying' ? (
+                  <>
+                    <ShieldCheck className="h-3.5 w-3.5 animate-pulse" />
+                    Verifying...
+                  </>
+                ) : (
+                  <>
+                    <Download className="h-3.5 w-3.5" />
+                    {updaterSupported
+                      ? `Download v${latestVersion}`
+                      : `Download v${latestVersion} Installer`}
+                  </>
+                )}
+              </button>
+            )}
+
+            {phase === 'downloaded' && (
+              <button
+                type="button"
+                onClick={() => void handleInstall()}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-[#10B981] to-[#0EA5E9] px-4 py-2 text-xs font-semibold text-white hover:brightness-110 whitespace-nowrap cursor-pointer"
+              >
+                <RotateCcw className="h-3.5 w-3.5" />
+                Install &amp; Restart
+              </button>
+            )}
+          </div>
         </div>
       </div>
     </div>

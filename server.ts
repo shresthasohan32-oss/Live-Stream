@@ -13,6 +13,7 @@ import { isAllowedRequestOrigin } from './server/oauthHelpers.ts';
 import { registerLiveStudioRoutes } from './server/liveRoutes.ts';
 import { registerCompanionRoutesAndWs } from './server/companionSignaling.ts';
 import { attachAdbMirrorWebSocket } from './server/adbStreamWs.ts';
+import { registerReleaseHistoryRoutes } from './server/releaseRoutes.ts';
 import { DATA_DIR } from './server/dataPaths.ts';
 import {
   REMEMBER_COOKIE_NAME,
@@ -396,10 +397,12 @@ async function startServer() {
 
   app.post('/api/auth/bootstrap', async (req, res) => {
     const username = typeof req.body?.username === 'string' ? req.body.username : '';
+    const displayName = typeof req.body?.displayName === 'string' ? req.body.displayName : '';
     const email = typeof req.body?.email === 'string' ? req.body.email : '';
     const password = typeof req.body?.password === 'string' ? req.body.password : '';
     const result = await createUser({
       username,
+      displayName: displayName || undefined,
       email,
       password,
       role: 'admin',
@@ -409,6 +412,7 @@ async function startServer() {
       res.status(result.status || 400).json({ error: result.error || 'Could not create admin account.' });
       return;
     }
+    getUserSubscription(result.user.id);
     touchLastLogin(result.user.id);
     const session = createSession(result.user.id, true, req.headers['user-agent'] || '');
     res.cookie(REMEMBER_COOKIE_NAME, session.rawToken, {
@@ -429,13 +433,21 @@ async function startServer() {
       return;
     }
     const username = typeof req.body?.username === 'string' ? req.body.username : '';
+    const displayName = typeof req.body?.displayName === 'string' ? req.body.displayName : '';
     const email = typeof req.body?.email === 'string' ? req.body.email : '';
     const password = typeof req.body?.password === 'string' ? req.body.password : '';
-    const result = await createUser({ username, email, password, role: 'user' });
+    const result = await createUser({
+      username,
+      displayName: displayName || undefined,
+      email,
+      password,
+      role: 'user',
+    });
     if (result.error || !result.user) {
       res.status(result.status || 400).json({ error: result.error || 'Registration failed.' });
       return;
     }
+    getUserSubscription(result.user.id);
     touchLastLogin(result.user.id);
     const rememberMe = Boolean(req.body?.rememberMe);
     const session = createSession(result.user.id, rememberMe, req.headers['user-agent'] || '');
@@ -461,7 +473,7 @@ async function startServer() {
     }
     const user = findUserByIdentifier(identifier);
     if (!user || !(await verifyPassword(password, user.passwordSalt, user.passwordHash))) {
-      res.status(401).json({ error: 'Invalid credentials.' });
+      res.status(401).json({ error: 'Incorrect username/email or password. Please try again.' });
       return;
     }
     if (user.suspended) {
@@ -478,9 +490,10 @@ async function startServer() {
     const isTrustedDevice = isTrustedDeviceTokenValid(user.id, trustedCookie);
     const smtpConfigured = getSmtpConfigStatus().configured;
     const explicitlyRequired = Boolean(user.loginOtpEnabled || settings.requireLoginOtpGlobal);
-    const newDeviceNeedsOtp = smtpConfigured && !isTrustedDevice;
 
-    if (explicitlyRequired || newDeviceNeedsOtp) {
+    // Only prompt for a 6-digit login code when email delivery is configured and explicitly enabled.
+    // This keeps normal sign-in working smoothly without blocking users when SMTP is unconfigured.
+    if (smtpConfigured && explicitlyRequired) {
       const otpRes = await issueAndSendOtp({
         email: user.email,
         purpose: 'login',
@@ -491,7 +504,7 @@ async function startServer() {
           code: otpRes.code || 'OTP_REQUIRED_SEND_FAILED',
           error:
             otpRes.error ||
-            "We couldn't send the verification code right now. Please try again later.",
+            "We couldn't send the verification code right now. Please try again shortly.",
         });
         return;
       }
@@ -499,11 +512,11 @@ async function startServer() {
         'otp',
         'info',
         user.id,
-        `Issued login 6-digit verification code to ${user.email} (${newDeviceNeedsOtp ? 'new device' : '2FA'})`
+        `Issued login 6-digit verification code to ${user.email} (2FA)`
       );
       res.json({
         otpRequired: true,
-        reason: newDeviceNeedsOtp && !explicitlyRequired ? 'new_device' : '2fa',
+        reason: '2fa',
         challengeId: otpRes.challengeId,
         emailHint: user.email.replace(/(.{2}).*(@.*)/, '$1***$2'),
         expiresAt: otpRes.expiresAt,
@@ -1324,6 +1337,8 @@ Write-Host "Open the Exclusive Mirror Pro desktop app and click Start In-App Mir
     }
     return candidate;
   }
+
+  registerReleaseHistoryRoutes(app, resolveGitHubRepo);
 
   app.get('/api/releases/latest', async (req, res) => {
     const includeBeta = req.query.channel === 'beta';

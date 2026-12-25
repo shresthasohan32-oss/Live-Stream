@@ -230,14 +230,21 @@ export async function createUser(input: {
 }): Promise<{ user?: PublicUser; error?: string; status?: number }> {
   const username = input.username.trim();
   const email = input.email.trim().toLowerCase();
-  const displayName = (input.displayName || username).trim().slice(0, 60);
+  const rawDisplayName = (input.displayName || '').trim().replace(/\s+/g, ' ').slice(0, 48);
+  const displayName = rawDisplayName || username.replace(/[^A-Za-z]/g, '');
   const password = input.password;
 
-  if (!/^[a-zA-Z0-9._\-]{3,32}$/.test(username)) {
-    return { error: 'Username must be 3-32 characters (letters, numbers, ., _, -).', status: 400 };
+  if (!/^[A-Za-z0-9]{3,32}$/.test(username)) {
+    return { error: 'Username must be 3–32 characters using letters and numbers only.', status: 400 };
+  }
+  if (rawDisplayName && !/^[A-Za-z]+(?: [A-Za-z]+)*$/.test(rawDisplayName)) {
+    return { error: 'Name must contain letters only (no numbers or symbols).', status: 400 };
+  }
+  if (rawDisplayName && rawDisplayName.length < 2) {
+    return { error: 'Name must be at least 2 letters.', status: 400 };
   }
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-    return { error: 'Enter a valid email address.', status: 400 };
+    return { error: 'Enter a valid email address (@gmail.com recommended).', status: 400 };
   }
   if (password.length < 8 || password.length > 128) {
     return { error: 'Password must be between 8 and 128 characters.', status: 400 };
@@ -293,8 +300,11 @@ export function updateUserProfile(
   const target = db.users.find((u) => u.id === userId);
   if (!target) return { error: 'User not found.' };
   if (typeof patch.displayName === 'string') {
-    const clean = patch.displayName.trim().slice(0, 60);
-    if (clean.length < 2) return { error: 'Display name must be at least 2 characters.' };
+    const clean = patch.displayName.trim().replace(/\s+/g, ' ').slice(0, 48);
+    if (clean.length < 2) return { error: 'Name must be at least 2 letters.' };
+    if (clean !== (target.displayName || '').trim() && !/^[A-Za-z]+(?: [A-Za-z]+)*$/.test(clean)) {
+      return { error: 'Name must contain letters only (no numbers or symbols).' };
+    }
     target.displayName = clean;
   }
   if (typeof patch.bio === 'string') {

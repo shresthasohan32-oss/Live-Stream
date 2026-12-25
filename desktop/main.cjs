@@ -485,7 +485,8 @@ function sendUpdateStatus(payload) {
 }
 
 function configureAutoUpdater() {
-  autoUpdater.autoDownload = desktopSettings.autoUpdates;
+  // Notify-first policy: background checks detect updates without silently downloading installers.
+  autoUpdater.autoDownload = false;
   autoUpdater.autoInstallOnAppQuit = true;
   autoUpdater.channel = desktopSettings.updateChannel === 'beta' ? 'beta' : 'latest';
   autoUpdater.allowPrerelease = desktopSettings.updateChannel === 'beta';
@@ -528,23 +529,30 @@ function configureAutoUpdater() {
     });
   });
   autoUpdater.on('download-progress', (progress) => {
+    const percent = Number(progress?.percent) || 0;
     sendUpdateStatus({
       status: 'progress',
       progress: {
-        percent: Number(progress?.percent) || 0,
+        percent,
         transferred: Number(progress?.transferred) || 0,
         total: Number(progress?.total) || 0,
         bytesPerSecond: Number(progress?.bytesPerSecond) || 0,
       },
     });
+    if (percent >= 99.9) {
+      sendUpdateStatus({ status: 'verifying' });
+    }
   });
   autoUpdater.on('update-downloaded', (info) => {
+    const firstFile = Array.isArray(info?.files) && info.files[0] ? info.files[0] : null;
     sendUpdateStatus({
       status: 'downloaded',
       info: {
         version: info?.version || '',
         releaseDate: info?.releaseDate || '',
         releaseNotes: sanitizeReleaseNotes(info?.releaseNotes),
+        fileName: firstFile?.url || info?.path || '',
+        sizeBytes: Number(firstFile?.size) || 0,
       },
     });
   });
@@ -654,7 +662,8 @@ handleTrusted('em:set-auto-updates', (_event, enabled) => {
     return { ok: false, error: 'Invalid autoUpdates value.' };
   }
   desktopSettings = saveDesktopSettings({ ...desktopSettings, autoUpdates: enabled });
-  autoUpdater.autoDownload = desktopSettings.autoUpdates;
+  // Keep autoDownload false: this toggle controls automatic background update checks (notify-first).
+  autoUpdater.autoDownload = false;
   return { ok: true, autoUpdates: desktopSettings.autoUpdates };
 });
 

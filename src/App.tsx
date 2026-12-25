@@ -80,12 +80,20 @@ import {
   type HostCompanionBridge,
 } from './services/webrtcCompanion';
 import { UpdateModal } from './components/UpdateModal';
+import { WhatsNewModal } from './components/WhatsNewModal';
 import {
   startHostAdbLiveStream,
   type HostAdbMirrorHandle,
 } from './services/adbLiveMirror';
 import { getDesktopBridge } from './services/desktopBridge';
 import { toFriendlyMessage } from './lib/friendlyMessage';
+import {
+  APP_FALLBACK_VERSION,
+  captureStartupSnapshot,
+  checkPostUpdateLaunch,
+  markVersionSeen,
+  type StartupSnapshot,
+} from './lib/appDiagnostics';
 
 import emblemImg from './assets/images/exclusive_mirror_emblem_1797998586654.jpg';
 
@@ -390,7 +398,15 @@ export default function App() {
   const webUsbMirrorHandleRef = useRef<WebUsbMirrorHandle | null>(null);
   const hostAdbMirrorHandleRef = useRef<HostAdbMirrorHandle | null>(null);
   const [updateModalOpen, setUpdateModalOpen] = useState(false);
+  const [updateModalTab, setUpdateModalTab] = useState<'overview' | 'history'>('overview');
   const [availableUpdateVersion, setAvailableUpdateVersion] = useState<string | null>(null);
+  const [installedVersion, setInstalledVersion] = useState<string>(APP_FALLBACK_VERSION);
+  const [versionReady, setVersionReady] = useState<boolean>(false);
+  const [startupSnapshot, setStartupSnapshot] = useState<StartupSnapshot | null>(null);
+  const [whatsNewOpen, setWhatsNewOpen] = useState(false);
+  const [whatsNewMode, setWhatsNewMode] = useState<'post-update' | 'manual'>('post-update');
+  const [whatsNewPrevVersion, setWhatsNewPrevVersion] = useState<string | null>(null);
+  const postUpdateCheckedRef = useRef(false);
   const [companionSession, setCompanionSession] = useState<{
     code: string;
     joinUrl: string;
@@ -550,6 +566,58 @@ export default function App() {
     detectHardwareCapabilities().then(setCapabilities).catch(() => {});
   }, []);
 
+  // Capture real startup timing and resolve installed app version once per session
+  useEffect(() => {
+    let active = true;
+    const desktopBridge = getDesktopBridge();
+    const applyVersion = (ver: string) => {
+      if (!active) return;
+      setInstalledVersion(ver);
+      setStartupSnapshot(captureStartupSnapshot(ver));
+      setVersionReady(true);
+    };
+    if (desktopBridge?.getAppVersion) {
+      desktopBridge
+        .getAppVersion()
+        .then((res) => applyVersion(res?.version || APP_FALLBACK_VERSION))
+        .catch(() => applyVersion(APP_FALLBACK_VERSION));
+    } else {
+      applyVersion(APP_FALLBACK_VERSION);
+    }
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  // One-time post-update "What's New" popup after sign-in when running a newer version
+  useEffect(() => {
+    if (!authUser || !versionReady || postUpdateCheckedRef.current) return;
+    postUpdateCheckedRef.current = true;
+    const result = checkPostUpdateLaunch(installedVersion);
+    if (result.shouldShow) {
+      setWhatsNewPrevVersion(result.previousVersion);
+      setWhatsNewMode('post-update');
+      setWhatsNewOpen(true);
+    }
+  }, [authUser, versionReady, installedVersion]);
+
+  // Notify-first listener for background desktop update checks
+  useEffect(() => {
+    const desktopBridge = getDesktopBridge();
+    if (!desktopBridge?.onUpdateStatus) return;
+    return desktopBridge.onUpdateStatus((payload) => {
+      if (payload.status === 'available' && payload.info?.version) {
+        const ver = payload.info.version;
+        setAvailableUpdateVersion(ver);
+        if (!updateModalOpen) {
+          notify(`Update v${ver} is available. Open Software Updates to review changes.`, 'info');
+        }
+      } else if (payload.status === 'not-available') {
+        setAvailableUpdateVersion(null);
+      }
+    });
+  }, [updateModalOpen, notify]);
+
   useEffect(() => {
     if (!authUser) return;
     refreshSystemStatus();
@@ -565,12 +633,16 @@ export default function App() {
     } catch {
       // ignore
     }
-    const poll = window.setInterval(refreshSystemStatus, 8000);
+    const poll = window.setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        void refreshSystemStatus();
+      }
+    }, 10000);
     const adbPoll = window.setInterval(() => {
       if (document.visibilityState === 'visible') {
         void refreshAdbDevices();
       }
-    }, 2500);
+    }, 3500);
     return () => {
       window.clearInterval(poll);
       window.clearInterval(adbPoll);
@@ -612,6 +684,7 @@ export default function App() {
 
     let rafId = 0;
     let lastSample = performance.now();
+    let lastAudioPush = 0;
     let lastFrameCount = 0;
     let lastPaintTime = performance.now();
     const startWall = performance.now();
@@ -664,8 +737,11 @@ export default function App() {
           audioActive: audioTracks.length > 0,
           audioLevel,
         }));
-      } else if (analyser) {
-        setTelemetry((prev) => ({ ...prev, audioLevel }));
+      } else if (analyser && now - lastAudioPush >= 65) {
+        lastAudioPush = now;
+        setTelemetry((prev) =>
+          Math.abs(prev.audioLevel - audioLevel) >= 0.02 ? { ...prev, audioLevel } : prev
+        );
       }
 
       rafId = requestAnimationFrame(tick);
@@ -876,6 +952,10 @@ export default function App() {
             webUsbMirrorHandleRef.current.stop();
             webUsbMirrorHandleRef.current = null;
           }
+          if (hostAdbMirrorHandleRef.current) {
+            hostAdbMirrorHandleRef.current.stop();
+            hostAdbMirrorHandleRef.current = null;
+          }
           setStream((prevStream) => {
             if (prevStream && prevStream !== remoteStream) {
               prevStream.getTracks().forEach((t) => t.stop());
@@ -890,6 +970,7 @@ export default function App() {
             captureStartedAt: Date.now(),
             lastError: null,
           }));
+          setSection('mirror');
           notify('Wireless Android screen stream is now live!', 'success');
         },
         onStreamStopped: () => {
@@ -1514,6 +1595,7 @@ export default function App() {
             onConnectWebUsb={handleConnectWebUsb}
             onDisconnectWebUsb={handleDisconnectWebUsb}
             onStartWebUsbMirror={handleStartWebUsbMirror}
+            onStartHostAdbMirror={startHostAdbMirror}
             onCaptureScreenshot={captureScreenshot}
             onOpenMirrorView={() => setSection('mirror')}
             companionSession={companionSession}
@@ -1541,6 +1623,7 @@ export default function App() {
             onChangeAudio={(patch) => setAudio((a) => ({ ...a, ...patch }))}
             onStartMirror={startMirror}
             onStartScreenCapture={startScreenCapture}
+            onOpenConnect={() => setSection('connect')}
             hasConnectedPhone={Boolean(webUsbConnection || activeAdbSerial)}
             onStopMirror={stopMirror}
             onScreenshot={captureScreenshot}
@@ -1663,7 +1746,13 @@ export default function App() {
           />
         );
       case 'download':
-        return <DownloadCenterView onNotify={notify} onInstallPwa={handleInstallApp} />;
+        return (
+          <DownloadCenterView
+            installedVersion={installedVersion}
+            onNotify={notify}
+            onInstallPwa={handleInstallApp}
+          />
+        );
       case 'settings':
         return (
           <SettingsView
@@ -1676,6 +1765,15 @@ export default function App() {
             onChangePreferences={(patch) => setPreferences((p) => ({ ...p, ...patch }))}
             onChangeQuality={(patch) => setQuality((q) => ({ ...q, ...patch }))}
             onOpenWizard={() => setWizardOpen(true)}
+            onOpenUpdatesModal={(tab = 'overview') => {
+              setUpdateModalTab(tab);
+              setUpdateModalOpen(true);
+            }}
+            onOpenWhatsNew={() => {
+              setWhatsNewMode('manual');
+              setWhatsNewPrevVersion(null);
+              setWhatsNewOpen(true);
+            }}
             onResetDefaults={() => {
               setPreferences(DEFAULT_PREFERENCES);
               setQuality(DEFAULT_QUALITY);
@@ -1725,7 +1823,10 @@ export default function App() {
           <AboutView
             systemStatus={systemStatus}
             capabilities={capabilities}
-            onCheckUpdates={() => setUpdateModalOpen(true)}
+            onCheckUpdates={() => {
+              setUpdateModalTab('overview');
+              setUpdateModalOpen(true);
+            }}
           />
         );
     }
@@ -1785,6 +1886,7 @@ export default function App() {
         <button
           type="button"
           onClick={() => {
+            setUpdateModalTab('overview');
             setUpdateModalOpen(true);
             setMobileMenuOpen(false);
           }}
@@ -1905,7 +2007,10 @@ export default function App() {
             </button>
             <button
               type="button"
-              onClick={() => setUpdateModalOpen(true)}
+              onClick={() => {
+                setUpdateModalTab('overview');
+                setUpdateModalOpen(true);
+              }}
               title="Check for Updates"
               className="hidden sm:inline-flex items-center gap-1.5 rounded-xl bg-[#0A182B]/90 px-3 py-1.5 text-xs font-medium text-[#CBE4FA] panel-border hover:bg-[#112642] hover:text-white cursor-pointer relative whitespace-nowrap transition-colors"
             >
@@ -2032,9 +2137,34 @@ export default function App() {
 
       <UpdateModal
         open={updateModalOpen}
+        initialTab={updateModalTab}
+        startupSnapshot={startupSnapshot}
+        telemetry={telemetry}
         onClose={() => setUpdateModalOpen(false)}
         onUpdateAvailableChange={setAvailableUpdateVersion}
+        onOpenWhatsNew={() => {
+          setWhatsNewMode('manual');
+          setWhatsNewPrevVersion(null);
+          setWhatsNewOpen(true);
+        }}
         onNotify={notify}
+      />
+
+      <WhatsNewModal
+        open={whatsNewOpen}
+        currentVersion={installedVersion}
+        previousVersion={whatsNewPrevVersion}
+        startupSnapshot={startupSnapshot}
+        telemetry={telemetry}
+        mode={whatsNewMode}
+        onDismiss={() => {
+          setWhatsNewOpen(false);
+          markVersionSeen(installedVersion);
+        }}
+        onOpenHistory={() => {
+          setUpdateModalTab('history');
+          setUpdateModalOpen(true);
+        }}
       />
 
       {/* Unified Notification Toast */}

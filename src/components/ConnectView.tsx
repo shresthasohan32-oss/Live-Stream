@@ -69,6 +69,7 @@ interface ConnectViewProps {
   onConnectWebUsb: () => Promise<WebUsbDeviceDetails | null>;
   onDisconnectWebUsb: () => Promise<void>;
   onStartWebUsbMirror: () => Promise<void>;
+  onStartHostAdbMirror: (serial: string) => Promise<void>;
   onCaptureScreenshot: () => Promise<void>;
   onOpenMirrorView: () => void;
   companionSession: {
@@ -112,6 +113,7 @@ export const ConnectView: React.FC<ConnectViewProps> = ({
   onConnectWebUsb,
   onDisconnectWebUsb,
   onStartWebUsbMirror,
+  onStartHostAdbMirror,
   onCaptureScreenshot,
   onOpenMirrorView,
   companionSession,
@@ -191,14 +193,24 @@ export const ConnectView: React.FC<ConnectViewProps> = ({
   const activeLanInterfaces = (systemStatus?.networks || []).filter((n) => isLanIpv4(n.address));
 
   const launchNativeMirrorForSerial = useCallback(
-    async (_serial?: string) => {
-      onOpenMirrorView();
-      if (webUsbConnection) {
-        await onStartWebUsbMirror();
+    async (serial?: string) => {
+      if (serial) {
+        onOpenMirrorView();
+        await onStartHostAdbMirror(serial);
+        return;
       }
-      onNotify('Native mirror session launched inside Exclusive Mirror.', 'success');
+      if (webUsbConnection) {
+        onOpenMirrorView();
+        await onStartWebUsbMirror();
+        return;
+      }
+      onOpenMirrorView();
+      onNotify(
+        'Connect an Android phone via USB ADB, Wireless ADB, or Wi-Fi QR first to start mobile mirroring.',
+        'info'
+      );
     },
-    [onOpenMirrorView, webUsbConnection, onStartWebUsbMirror, onNotify]
+    [onOpenMirrorView, onStartHostAdbMirror, webUsbConnection, onStartWebUsbMirror, onNotify]
   );
 
   const handleScanAdb = async () => {
@@ -1078,6 +1090,11 @@ export const ConnectView: React.FC<ConnectViewProps> = ({
                         {companionSession.code}
                       </p>
                       <p className="mt-1 text-xs text-[#38BDF8]">{companionStatusLabel}</p>
+                      {/\/\/(localhost|127\.0\.0\.1)(:|\/|$)/i.test(companionSession.joinUrl) && (
+                        <p className="mt-1.5 text-[11px] leading-snug text-[#FBBF24]">
+                          This link points to localhost, so a phone cannot reach it over Wi-Fi. Connect both devices to the same LAN or use USB / Wireless ADB instead.
+                        </p>
+                      )}
                     </div>
 
                     {companionPhoneInfo && (

@@ -1,7 +1,7 @@
 {
   "name": "exclusive-mirror-pro-desktop",
   "productName": "Exclusive Mirror Pro",
-  "version": "2.0.0",
+  "version": "2.0.2",
   "description": "Cross-platform Windows, macOS, and Linux desktop application for Exclusive Mirror Pro with automated ADB and in-app mirroring.",
   "author": {
     "name": "Exclusive Mirror Pro",

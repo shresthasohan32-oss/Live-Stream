@@ -179,7 +179,7 @@ async function startH264WebSocketStream(
         // wait for next keyframe
       }
     } else if (nal.type === 1) {
-      if (decoder.decodeQueueSize > 8) return; // drop stale delta frames under heavy load
+      if (decoder.decodeQueueSize > 5) return; // drop stale delta frames for low latency
       try {
         decoder.decode(
           new EncodedVideoChunk({
@@ -209,8 +209,9 @@ async function startH264WebSocketStream(
     while (first) {
       const next = findStartCode(pendingBytes, first.index + first.length);
       if (!next) {
-        // Keep from current start code until the next start code arrives
-        pendingBytes = pendingBytes.slice(first.index);
+        // Keep from current start code until the next start code arrives, capped to avoid unbounded RAM growth
+        const tail = pendingBytes.slice(first.index);
+        pendingBytes = tail.length > 4 * 1024 * 1024 ? tail.slice(tail.length - 4) : tail;
         return;
       }
       const nalSlice = pendingBytes.slice(first.index, next.index);

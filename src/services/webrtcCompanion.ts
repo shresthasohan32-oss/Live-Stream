@@ -45,6 +45,8 @@ export function createHostCompanionBridge(opts: {
   let pc: RTCPeerConnection | null = null;
   let pendingCandidates: RTCIceCandidateInit[] = [];
   let activeStream: MediaStream | null = null;
+  let iceRestartAttempted = false;
+  let keepaliveTimer: number | null = null;
 
   const setPhase = (phase: CompanionConnectionPhase) => {
     if (!closed) opts.onPhaseChange?.(phase);
@@ -76,7 +78,12 @@ export function createHostCompanionBridge(opts: {
 
   const ensurePeer = () => {
     cleanupPeer();
-    const peer = new RTCPeerConnection({ iceServers: ICE_SERVERS });
+    iceRestartAttempted = false;
+    const peer = new RTCPeerConnection({
+      iceServers: ICE_SERVERS,
+      bundlePolicy: 'max-bundle',
+      iceCandidatePoolSize: 2,
+    });
     const remoteStream = new MediaStream();
     activeStream = remoteStream;
     let streamEmitted = false;
@@ -110,9 +117,19 @@ export function createHostCompanionBridge(opts: {
     };
 
     peer.onconnectionstatechange = () => {
-      if (peer.connectionState === 'failed' || peer.connectionState === 'disconnected') {
+      if (peer.connectionState === 'failed') {
+        if (!iceRestartAttempted && typeof peer.restartIce === 'function') {
+          iceRestartAttempted = true;
+          peer.restartIce();
+          return;
+        }
         setPhase('waiting');
         opts.onStreamStopped?.();
+      } else if (peer.connectionState === 'closed') {
+        setPhase('waiting');
+        opts.onStreamStopped?.();
+      } else if (peer.connectionState === 'connected') {
+        iceRestartAttempted = false;
       }
     };
 
@@ -122,6 +139,12 @@ export function createHostCompanionBridge(opts: {
 
   setPhase('connecting');
   ws = new WebSocket(buildCompanionWsUrl(opts.code, 'host'));
+  ws.onopen = () => {
+    if (keepaliveTimer !== null) window.clearInterval(keepaliveTimer);
+    keepaliveTimer = window.setInterval(() => {
+      sendWs({ type: 'companion-ping', ts: Date.now() });
+    }, 25_000);
+  };
 
   ws.onmessage = async (event) => {
     if (closed) return;
@@ -218,6 +241,10 @@ export function createHostCompanionBridge(opts: {
   };
 
   ws.onclose = () => {
+    if (keepaliveTimer !== null) {
+      window.clearInterval(keepaliveTimer);
+      keepaliveTimer = null;
+    }
     cleanupPeer();
     if (!closed) setPhase('closed');
   };
@@ -228,6 +255,10 @@ export function createHostCompanionBridge(opts: {
     },
     close: () => {
       closed = true;
+      if (keepaliveTimer !== null) {
+        window.clearInterval(keepaliveTimer);
+        keepaliveTimer = null;
+      }
       cleanupPeer();
       if (ws) {
         try {
