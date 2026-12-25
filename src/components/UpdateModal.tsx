@@ -285,10 +285,10 @@ export const UpdateModal: React.FC<UpdateModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm">
-      <div className="w-full max-w-lg rounded-2xl bg-[#0D1017] p-6 panel-border space-y-5 shadow-2xl">
+      <div className="w-full max-w-lg rounded-2xl bg-[#081322] p-6 panel-border space-y-5 shadow-2xl">
         <div className="flex items-start justify-between gap-4">
           <div className="flex items-center gap-3">
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#3B82F6]/15 text-[#60A5FA]">
+            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#0EA5E9]/15 text-[#38BDF8]">
               <Sparkles className="h-5 w-5" />
             </div>
             <div>
@@ -309,12 +309,12 @@ export const UpdateModal: React.FC<UpdateModalProps> = ({
           </button>
         </div>
 
-        <div className="rounded-xl bg-[#090C12] p-4 panel-border space-y-3 text-xs">
+        <div className="rounded-xl bg-[#060F1E] p-4 panel-border space-y-3 text-xs">
           <div className="flex items-start gap-2.5">
             {checking ? (
-              <RefreshCw className="h-4 w-4 animate-spin text-[#60A5FA] shrink-0 mt-0.5" />
+              <RefreshCw className="h-4 w-4 animate-spin text-[#38BDF8] shrink-0 mt-0.5" />
             ) : statusTone === 'update' ? (
-              <Download className="h-4 w-4 text-[#60A5FA] shrink-0 mt-0.5" />
+              <Download className="h-4 w-4 text-[#38BDF8] shrink-0 mt-0.5" />
             ) : statusTone === 'ok' ? (
               <CheckCircle2 className="h-4 w-4 text-[#4ADE80] shrink-0 mt-0.5" />
             ) : statusTone === 'error' ? (
@@ -336,7 +336,7 @@ export const UpdateModal: React.FC<UpdateModalProps> = ({
                   void desktopBridge.setUpdateChannel(next);
                 }
               }}
-              className="rounded-lg bg-[#161E2E] px-2.5 py-1 text-xs text-white panel-border"
+              className="rounded-lg bg-[#112540] px-2.5 py-1 text-xs text-white panel-border"
             >
               <option value="stable">Stable</option>
               <option value="beta">Beta / Pre-release</option>
@@ -349,7 +349,7 @@ export const UpdateModal: React.FC<UpdateModalProps> = ({
                 <span>Downloading installer...</span>
                 <span>{progress}%</span>
               </div>
-              <div className="h-1.5 w-full rounded-full bg-[#161E2E] overflow-hidden">
+              <div className="h-1.5 w-full rounded-full bg-[#112540] overflow-hidden">
                 <div
                   className="h-full bg-[#4ADE80] transition-all duration-150"
                   style={{ width: `${progress}%` }}
@@ -379,7 +379,7 @@ export const UpdateModal: React.FC<UpdateModalProps> = ({
             <button
               type="button"
               onClick={() => openExternal(releaseUrl)}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-[#161E2E] px-3.5 py-2 text-xs font-medium text-[#CBD5E1] panel-border hover:bg-[#1E2940] cursor-pointer"
+              className="inline-flex items-center gap-1.5 rounded-lg bg-[#112540] px-3.5 py-2 text-xs font-medium text-[#CBD5E1] panel-border hover:bg-[#1E2940] cursor-pointer"
             >
               <ExternalLink className="h-3.5 w-3.5" />
               GitHub Releases
@@ -389,7 +389,7 @@ export const UpdateModal: React.FC<UpdateModalProps> = ({
             type="button"
             onClick={() => void handleCheck()}
             disabled={checking}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-[#161E2E] px-3.5 py-2 text-xs font-medium text-white panel-border hover:bg-[#1E2940] disabled:opacity-60 cursor-pointer"
+            className="inline-flex items-center gap-1.5 rounded-lg bg-[#112540] px-3.5 py-2 text-xs font-medium text-white panel-border hover:bg-[#1E2940] disabled:opacity-60 cursor-pointer"
           >
             <RefreshCw className={`h-3.5 w-3.5 ${checking ? 'animate-spin' : ''}`} />
             Check Again
@@ -398,7 +398,7 @@ export const UpdateModal: React.FC<UpdateModalProps> = ({
             <button
               type="button"
               onClick={() => void handleDownload()}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-[#3B82F6] px-4 py-2 text-xs font-medium text-white hover:bg-[#2563EB] cursor-pointer"
+              className="inline-flex items-center gap-1.5 rounded-lg bg-[#0EA5E9] px-4 py-2 text-xs font-medium text-white hover:bg-[#0284C7] cursor-pointer"
             >
               <Download className="h-3.5 w-3.5" />
               {updaterSupported ? `Download v${latestVersion}` : `Download v${latestVersion} Installer`}

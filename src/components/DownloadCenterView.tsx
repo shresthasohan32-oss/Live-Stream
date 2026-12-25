@@ -184,10 +184,10 @@ export const DownloadCenterView: React.FC<DownloadCenterViewProps> = ({ onNotify
     <div className="space-y-8 max-w-6xl mx-auto">
       {/* Header Banner */}
       <div className="rounded-2xl bg-gradient-to-r from-[#0D121F] via-[#10172A] to-[#0D121F] p-8 panel-border relative overflow-hidden">
-        <div className="absolute top-0 right-0 -mt-10 -mr-10 h-64 w-64 rounded-full bg-[#3B82F6]/10 blur-3xl pointer-events-none" />
+        <div className="absolute top-0 right-0 -mt-10 -mr-10 h-64 w-64 rounded-full bg-[#0EA5E9]/10 blur-3xl pointer-events-none" />
         <div className="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-6">
           <div className="space-y-2">
-            <div className="inline-flex items-center gap-2 rounded-full bg-[#3B82F6]/15 px-3 py-1 text-[11px] font-medium text-[#60A5FA] border border-[#3B82F6]/20">
+            <div className="inline-flex items-center gap-2 rounded-full bg-[#0EA5E9]/15 px-3 py-1 text-[11px] font-medium text-[#38BDF8] border border-[#0EA5E9]/20">
               <Sparkles className="h-3.5 w-3.5" />
               {releaseData?.release
                 ? `Published Release ${releaseData.release.tagName}${releaseData.release.prerelease ? ' (Pre-release)' : ''}`
@@ -206,7 +206,7 @@ export const DownloadCenterView: React.FC<DownloadCenterViewProps> = ({ onNotify
               <button
                 type="button"
                 onClick={onInstallPwa}
-                className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#162238] px-5 py-3 text-xs font-semibold text-[#60A5FA] panel-border hover:bg-[#1E2E4A] transition-colors cursor-pointer"
+                className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#0C2542] px-5 py-3 text-xs font-semibold text-[#38BDF8] panel-border hover:bg-[#133459] transition-colors cursor-pointer"
               >
                 <Download className="h-4 w-4" />
                 Install Web App (PWA)
@@ -216,7 +216,7 @@ export const DownloadCenterView: React.FC<DownloadCenterViewProps> = ({ onNotify
               <button
                 type="button"
                 onClick={() => openExternal(releasesPageUrl)}
-                className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#3B82F6] px-5 py-3 text-xs font-semibold text-white hover:bg-[#2563EB] shadow-lg shadow-[#3B82F6]/20 transition-all cursor-pointer"
+                className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#0EA5E9] px-5 py-3 text-xs font-semibold text-white hover:bg-[#0284C7] shadow-lg shadow-[#0EA5E9]/20 transition-all cursor-pointer"
               >
                 <ExternalLink className="h-4 w-4" />
                 GitHub Releases
@@ -229,7 +229,7 @@ export const DownloadCenterView: React.FC<DownloadCenterViewProps> = ({ onNotify
         <div className="mt-6 pt-6 border-t border-white/8 flex flex-wrap items-center justify-between gap-4 text-xs text-[#94A3B8]">
           <div className="flex flex-wrap items-center gap-6">
             <div className="flex items-center gap-2">
-              <Laptop className="h-4 w-4 text-[#60A5FA]" />
+              <Laptop className="h-4 w-4 text-[#38BDF8]" />
               <span>Detected System:</span>
               <span className="font-semibold text-white">{detectedOs} ({detectedArch})</span>
             </div>
@@ -239,7 +239,7 @@ export const DownloadCenterView: React.FC<DownloadCenterViewProps> = ({ onNotify
               <span className="text-[#E2E8F0]">Live SHA256SUMS.txt Verification</span>
             </div>
             <div className="flex items-center gap-2">
-              <Cpu className="h-4 w-4 text-[#A78BFA]" />
+              <Cpu className="h-4 w-4 text-[#5EEAD4]" />
               <span>Repository:</span>
               <span className="text-[#E2E8F0] font-mono">
                 {releaseData?.repo || 'Not configured'}
@@ -251,7 +251,7 @@ export const DownloadCenterView: React.FC<DownloadCenterViewProps> = ({ onNotify
             <select
               value={channel}
               onChange={(e) => setChannel(e.target.value as ReleaseChannel)}
-              className="rounded-lg bg-[#090C12] px-3 py-1.5 text-xs text-white panel-border"
+              className="rounded-lg bg-[#060F1E] px-3 py-1.5 text-xs text-white panel-border"
               aria-label="Release channel"
             >
               <option value="stable">Stable Channel</option>
@@ -261,7 +261,7 @@ export const DownloadCenterView: React.FC<DownloadCenterViewProps> = ({ onNotify
               type="button"
               onClick={() => void loadReleases(channel)}
               disabled={loading}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-[#161E2E] px-3 py-1.5 text-xs font-medium text-[#E2E8F0] panel-border hover:bg-[#1E2940] disabled:opacity-60 cursor-pointer"
+              className="inline-flex items-center gap-1.5 rounded-lg bg-[#112540] px-3 py-1.5 text-xs font-medium text-[#E2E8F0] panel-border hover:bg-[#1E2940] disabled:opacity-60 cursor-pointer"
             >
               <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
               Refresh
@@ -281,13 +281,13 @@ export const DownloadCenterView: React.FC<DownloadCenterViewProps> = ({ onNotify
               : 'text-[#94A3B8] hover:text-white hover:bg-white/5'
           }`}
         >
-          <Monitor className="h-4 w-4 text-[#60A5FA]" />
+          <Monitor className="h-4 w-4 text-[#38BDF8]" />
           Windows
           {releaseData?.release && (
             <span className="text-[10px] font-mono text-[#94A3B8]">({countByPlatform('windows')})</span>
           )}
           {detectedOs === 'Windows' && (
-            <span className="rounded-full bg-[#3B82F6]/20 px-2 py-0.5 text-[10px] text-[#60A5FA]">
+            <span className="rounded-full bg-[#0EA5E9]/20 px-2 py-0.5 text-[10px] text-[#38BDF8]">
               Detected
             </span>
           )}
@@ -308,7 +308,7 @@ export const DownloadCenterView: React.FC<DownloadCenterViewProps> = ({ onNotify
             <span className="text-[10px] font-mono text-[#94A3B8]">({countByPlatform('macos')})</span>
           )}
           {detectedOs === 'macOS' && (
-            <span className="rounded-full bg-[#3B82F6]/20 px-2 py-0.5 text-[10px] text-[#60A5FA]">
+            <span className="rounded-full bg-[#0EA5E9]/20 px-2 py-0.5 text-[10px] text-[#38BDF8]">
               Detected
             </span>
           )}
@@ -329,7 +329,7 @@ export const DownloadCenterView: React.FC<DownloadCenterViewProps> = ({ onNotify
             <span className="text-[10px] font-mono text-[#94A3B8]">({countByPlatform('linux')})</span>
           )}
           {detectedOs === 'Linux' && (
-            <span className="rounded-full bg-[#3B82F6]/20 px-2 py-0.5 text-[10px] text-[#60A5FA]">
+            <span className="rounded-full bg-[#0EA5E9]/20 px-2 py-0.5 text-[10px] text-[#38BDF8]">
               Detected
             </span>
           )}
@@ -338,12 +338,12 @@ export const DownloadCenterView: React.FC<DownloadCenterViewProps> = ({ onNotify
 
       {/* Live Release Status & Artifacts */}
       {loading ? (
-        <div className="rounded-xl bg-[#0D1017] p-8 panel-border flex items-center justify-center gap-3 text-xs text-[#94A3B8]">
-          <RefreshCw className="h-4 w-4 animate-spin text-[#60A5FA]" />
+        <div className="rounded-xl bg-[#081322] p-8 panel-border flex items-center justify-center gap-3 text-xs text-[#94A3B8]">
+          <RefreshCw className="h-4 w-4 animate-spin text-[#38BDF8]" />
           Checking published releases...
         </div>
       ) : fetchError ? (
-        <div className="rounded-xl bg-[#0D1017] p-5 panel-border flex items-start gap-3 text-xs">
+        <div className="rounded-xl bg-[#081322] p-5 panel-border flex items-start gap-3 text-xs">
           <AlertCircle className="h-4 w-4 shrink-0 mt-0.5 text-[#FBBF24]" />
           <div className="space-y-1">
             <p className="font-semibold text-white">Downloads unavailable right now</p>
@@ -351,9 +351,9 @@ export const DownloadCenterView: React.FC<DownloadCenterViewProps> = ({ onNotify
           </div>
         </div>
       ) : !releaseData?.configured ? (
-        <div className="rounded-xl bg-[#0D1017] p-6 panel-border space-y-3">
+        <div className="rounded-xl bg-[#081322] p-6 panel-border space-y-3">
           <div className="flex items-start gap-3">
-            <Info className="h-5 w-5 text-[#60A5FA] shrink-0 mt-0.5" />
+            <Info className="h-5 w-5 text-[#38BDF8] shrink-0 mt-0.5" />
             <div className="space-y-1.5 text-xs">
               <h3 className="text-sm font-semibold text-white">No GitHub Releases repository connected yet</h3>
               <p className="text-[#94A3B8] leading-relaxed">
@@ -361,15 +361,15 @@ export const DownloadCenterView: React.FC<DownloadCenterViewProps> = ({ onNotify
                   'Set GITHUB_REPOSITORY (owner/repo) or GH_OWNER and GH_REPO in your server environment to display real published installers and checksums.'}
               </p>
               <p className="text-[#64748B] leading-relaxed">
-                No placeholder links or synthetic checksums are shown here. Once you push a version tag (for example <code className="text-[#E2E8F0] font-mono bg-[#090C12] px-1.5 py-0.5 rounded">v2.0.0</code>) to your GitHub repository, the Release workflow will build Windows (<code className="font-mono text-[#CBD5E1]">.exe</code> / <code className="font-mono text-[#CBD5E1]">.msi</code>), macOS (<code className="font-mono text-[#CBD5E1]">.dmg</code>), and Linux (<code className="font-mono text-[#CBD5E1]">.AppImage</code> / <code className="font-mono text-[#CBD5E1]">.deb</code>) installers and publish them automatically.
+                No placeholder links or synthetic checksums are shown here. Once you push a version tag (for example <code className="text-[#E2E8F0] font-mono bg-[#060F1E] px-1.5 py-0.5 rounded">v2.0.0</code>) to your GitHub repository, the Release workflow will build Windows (<code className="font-mono text-[#CBD5E1]">.exe</code> / <code className="font-mono text-[#CBD5E1]">.msi</code>), macOS (<code className="font-mono text-[#CBD5E1]">.dmg</code>), and Linux (<code className="font-mono text-[#CBD5E1]">.AppImage</code> / <code className="font-mono text-[#CBD5E1]">.deb</code>) installers and publish them automatically.
               </p>
             </div>
           </div>
         </div>
       ) : !releaseData.release ? (
-        <div className="rounded-xl bg-[#0D1017] p-6 panel-border space-y-3">
+        <div className="rounded-xl bg-[#081322] p-6 panel-border space-y-3">
           <div className="flex items-start gap-3">
-            <Info className="h-5 w-5 text-[#60A5FA] shrink-0 mt-0.5" />
+            <Info className="h-5 w-5 text-[#38BDF8] shrink-0 mt-0.5" />
             <div className="space-y-1.5 text-xs">
               <h3 className="text-sm font-semibold text-white">No published release available yet</h3>
               <p className="text-[#94A3B8] leading-relaxed">
@@ -379,7 +379,7 @@ export const DownloadCenterView: React.FC<DownloadCenterViewProps> = ({ onNotify
                 <button
                   type="button"
                   onClick={() => openExternal(releaseData.releasesUrl!)}
-                  className="inline-flex items-center gap-1.5 text-[#60A5FA] hover:text-[#93C5FD] font-medium pt-1 cursor-pointer"
+                  className="inline-flex items-center gap-1.5 text-[#38BDF8] hover:text-[#93C5FD] font-medium pt-1 cursor-pointer"
                 >
                   Open {releaseData.repo} Releases
                   <ExternalLink className="h-3.5 w-3.5" />
@@ -392,7 +392,7 @@ export const DownloadCenterView: React.FC<DownloadCenterViewProps> = ({ onNotify
         <div className="space-y-5">
           {/* Artifact rows for selected OS */}
           {activeAssets.length === 0 ? (
-            <div className="rounded-xl bg-[#0D1017] p-6 panel-border text-xs text-[#94A3B8]">
+            <div className="rounded-xl bg-[#081322] p-6 panel-border text-xs text-[#94A3B8]">
               Release <span className="text-white font-mono">{releaseData.release.tagName}</span> does not include any published installers for <span className="text-white capitalize">{activeTab}</span> yet.
             </div>
           ) : (
@@ -405,13 +405,13 @@ export const DownloadCenterView: React.FC<DownloadCenterViewProps> = ({ onNotify
                 return (
                   <div
                     key={art.name}
-                    className={`rounded-xl bg-[#0D1017] p-5 panel-border flex flex-col md:flex-row md:items-center justify-between gap-5 transition-all ${
-                      isRecommended ? 'border-[#3B82F6]/50 bg-[#0E1526]' : ''
+                    className={`rounded-xl bg-[#081322] p-5 panel-border flex flex-col md:flex-row md:items-center justify-between gap-5 transition-all ${
+                      isRecommended ? 'border-[#0EA5E9]/50 bg-[#0E1526]' : ''
                     }`}
                   >
                     <div className="space-y-1.5 min-w-0">
                       <div className="flex items-center gap-2.5 flex-wrap">
-                        <span className="rounded bg-[#162238] px-2 py-0.5 text-[10px] font-mono font-bold text-[#60A5FA] border border-[#3B82F6]/20">
+                        <span className="rounded bg-[#0C2542] px-2 py-0.5 text-[10px] font-mono font-bold text-[#38BDF8] border border-[#0EA5E9]/20">
                           {art.format}
                         </span>
                         <h3 className="text-sm font-semibold text-white truncate">{art.name}</h3>
@@ -432,7 +432,7 @@ export const DownloadCenterView: React.FC<DownloadCenterViewProps> = ({ onNotify
                         <span className="text-[11px] text-[#64748B]">SHA-256:</span>
                         {art.sha256 ? (
                           <>
-                            <code className="text-[10px] text-[#94A3B8] font-mono bg-[#090C12] px-2 py-0.5 rounded truncate max-w-xs sm:max-w-md">
+                            <code className="text-[10px] text-[#94A3B8] font-mono bg-[#060F1E] px-2 py-0.5 rounded truncate max-w-xs sm:max-w-md">
                               {art.sha256}
                             </code>
                             <button
@@ -462,8 +462,8 @@ export const DownloadCenterView: React.FC<DownloadCenterViewProps> = ({ onNotify
                         onClick={() => openExternal(art.downloadUrl)}
                         className={`inline-flex items-center justify-center gap-2 rounded-xl px-5 py-2.5 text-xs font-semibold transition-all cursor-pointer ${
                           isRecommended
-                            ? 'bg-[#3B82F6] text-white hover:bg-[#2563EB] shadow-lg shadow-[#3B82F6]/20'
-                            : 'bg-[#161E2E] text-white panel-border hover:bg-[#1E2940]'
+                            ? 'bg-[#0EA5E9] text-white hover:bg-[#0284C7] shadow-lg shadow-[#0EA5E9]/20'
+                            : 'bg-[#112540] text-white panel-border hover:bg-[#1E2940]'
                         }`}
                       >
                         <Download className="h-4 w-4" />
@@ -478,7 +478,7 @@ export const DownloadCenterView: React.FC<DownloadCenterViewProps> = ({ onNotify
 
           {/* Published Release Notes */}
           {releaseData.release.body.trim() && (
-            <div className="rounded-xl bg-[#0D1017] p-5 panel-border space-y-2">
+            <div className="rounded-xl bg-[#081322] p-5 panel-border space-y-2">
               <div className="flex items-center justify-between gap-2">
                 <h3 className="text-xs font-semibold text-white">
                   Release Notes — {releaseData.release.name || releaseData.release.tagName}
@@ -498,9 +498,9 @@ export const DownloadCenterView: React.FC<DownloadCenterViewProps> = ({ onNotify
       {/* Requirements & Installation Instructions */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-6 pt-4">
         {/* System Requirements */}
-        <div className="rounded-xl bg-[#0D1017] p-6 panel-border space-y-4">
+        <div className="rounded-xl bg-[#081322] p-6 panel-border space-y-4">
           <div className="flex items-center gap-2.5 text-white font-semibold text-sm">
-            <Info className="h-4 w-4 text-[#60A5FA]" />
+            <Info className="h-4 w-4 text-[#38BDF8]" />
             Minimum System Requirements
           </div>
           <ul className="space-y-2.5 text-xs text-[#94A3B8]">
@@ -524,9 +524,9 @@ export const DownloadCenterView: React.FC<DownloadCenterViewProps> = ({ onNotify
         </div>
 
         {/* Installation Instructions */}
-        <div className="rounded-xl bg-[#0D1017] p-6 panel-border space-y-4">
+        <div className="rounded-xl bg-[#081322] p-6 panel-border space-y-4">
           <div className="flex items-center gap-2.5 text-white font-semibold text-sm">
-            <FileCode className="h-4 w-4 text-[#A78BFA]" />
+            <FileCode className="h-4 w-4 text-[#5EEAD4]" />
             Installation &amp; Setup Guide
           </div>
           <ol className="space-y-2.5 text-xs text-[#94A3B8]">

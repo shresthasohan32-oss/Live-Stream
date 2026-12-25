@@ -271,11 +271,11 @@ export const MobileCompanionView: React.FC<MobileCompanionViewProps> = ({ code }
   const ss = String(elapsedSec % 60).padStart(2, '0');
 
   return (
-    <div className="min-h-screen bg-[#07090D] text-[#E6EBF5] flex flex-col items-center justify-center p-4">
-      <div className="w-full max-w-md rounded-2xl bg-[#0D1017] p-6 panel-border space-y-5">
+    <div className="min-h-screen bg-[#050B16] text-[#E6EBF5] flex flex-col items-center justify-center p-4">
+      <div className="w-full max-w-md rounded-2xl bg-[#081322] p-6 panel-border space-y-5">
         <div className="flex items-center justify-between gap-3 border-b border-white/8 pb-4">
           <div className="flex items-center gap-2.5">
-            <div className="h-9 w-9 rounded-lg bg-[#121D33] flex items-center justify-center text-[#60A5FA] panel-border">
+            <div className="h-9 w-9 rounded-lg bg-[#121D33] flex items-center justify-center text-[#38BDF8] panel-border">
               <Wifi className="h-4 w-4" />
             </div>
             <div>
@@ -294,7 +294,7 @@ export const MobileCompanionView: React.FC<MobileCompanionViewProps> = ({ code }
 
         {validating ? (
           <div className="py-10 flex items-center justify-center gap-3 text-sm text-[#94A3B8]">
-            <Loader2 className="h-5 w-5 animate-spin text-[#3B82F6]" />
+            <Loader2 className="h-5 w-5 animate-spin text-[#0EA5E9]" />
             <span>Verifying pairing room…</span>
           </div>
         ) : roomError ? (
@@ -304,10 +304,10 @@ export const MobileCompanionView: React.FC<MobileCompanionViewProps> = ({ code }
           </div>
         ) : (
           <>
-            <div className="rounded-xl bg-[#090C12] p-3.5 panel-border flex items-center gap-2.5 text-xs text-[#CBD5E1]">
+            <div className="rounded-xl bg-[#060F1E] p-3.5 panel-border flex items-center gap-2.5 text-xs text-[#CBD5E1]">
               <CheckCircle2
                 className={`h-4 w-4 shrink-0 ${
-                  streamingMode !== 'idle' ? 'text-[#4ADE80]' : 'text-[#60A5FA]'
+                  streamingMode !== 'idle' ? 'text-[#4ADE80]' : 'text-[#38BDF8]'
                 }`}
               />
               <span className="flex-1">{statusMessage}</span>
@@ -336,7 +336,7 @@ export const MobileCompanionView: React.FC<MobileCompanionViewProps> = ({ code }
                   type="button"
                   onClick={() => startCapture('screen')}
                   disabled={!wsConnected}
-                  className="w-full inline-flex items-center justify-center gap-2.5 rounded-xl bg-[#3B82F6] px-4 py-3.5 text-sm font-medium text-white hover:bg-[#2563EB] disabled:opacity-50"
+                  className="w-full inline-flex items-center justify-center gap-2.5 rounded-xl bg-[#0EA5E9] px-4 py-3.5 text-sm font-medium text-white hover:bg-[#0284C7] disabled:opacity-50"
                 >
                   <MonitorSmartphone className="h-4 w-4" />
                   Mirror Phone Screen
@@ -345,7 +345,7 @@ export const MobileCompanionView: React.FC<MobileCompanionViewProps> = ({ code }
                   type="button"
                   onClick={() => startCapture('camera')}
                   disabled={!wsConnected}
-                  className="w-full inline-flex items-center justify-center gap-2.5 rounded-xl bg-[#161E2E] px-4 py-3 text-xs font-medium text-[#E2E8F0] panel-border hover:bg-[#1E2940] disabled:opacity-50"
+                  className="w-full inline-flex items-center justify-center gap-2.5 rounded-xl bg-[#112540] px-4 py-3 text-xs font-medium text-[#E2E8F0] panel-border hover:bg-[#1E2940] disabled:opacity-50"
                 >
                   <Camera className="h-4 w-4" />
                   Stream Phone Camera Instead

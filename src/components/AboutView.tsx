@@ -2,7 +2,7 @@ import React from 'react';
 import { Lock, Monitor, RefreshCw, ShieldCheck, Smartphone, Cpu } from 'lucide-react';
 import type { HardwareCapabilities, SystemStatus } from '../types';
 
-const EMBLEM_URL = '/src/assets/images/exclusive_mirror_emblem_1797998586654.jpg';
+import emblemImg from '../assets/images/exclusive_mirror_emblem_1797998586654.jpg';
 
 interface AboutViewProps {
   systemStatus: SystemStatus | null;
@@ -17,11 +17,11 @@ export const AboutView: React.FC<AboutViewProps> = ({
 }) => {
   return (
     <div className="space-y-6">
-      <div className="rounded-xl bg-[#0D1017] p-6 panel-border flex flex-col sm:flex-row items-start sm:items-center justify-between gap-5">
+      <div className="rounded-2xl bg-[#081322]/90 p-6 panel-border flex flex-col sm:flex-row items-start sm:items-center justify-between gap-5">
         <div className="flex flex-col sm:flex-row items-start sm:items-center gap-5">
-          <div className="h-16 w-16 rounded-xl overflow-hidden bg-[#05070B] panel-border shrink-0">
+          <div className="h-16 w-16 rounded-2xl overflow-hidden bg-[#040914] border border-sky-300/30 shadow-[0_10px_28px_rgba(2,132,199,0.28)] shrink-0">
             <img
-              src={EMBLEM_URL}
+              src={emblemImg}
               alt="Exclusive Mirror emblem"
               referrerPolicy="no-referrer"
               className="h-full w-full object-cover"
@@ -29,7 +29,7 @@ export const AboutView: React.FC<AboutViewProps> = ({
           </div>
           <div>
             <h2 className="text-xl font-semibold text-white">Exclusive Mirror Pro</h2>
-            <p className="mt-1 max-w-2xl text-sm text-[#94A3B8]">
+            <p className="mt-1 max-w-2xl text-sm text-[#93B4D3]">
               Precision Android-to-PC screen mirroring control studio built for crisp video
               output, low-latency interaction, audio monitoring, recording, and verified file
               transfers.
@@ -40,7 +40,7 @@ export const AboutView: React.FC<AboutViewProps> = ({
           <button
             type="button"
             onClick={onCheckUpdates}
-            className="inline-flex items-center gap-2 rounded-lg bg-[#162238] px-4 py-2.5 text-xs font-medium text-[#60A5FA] panel-border hover:bg-[#1E2E4A] whitespace-nowrap shrink-0 cursor-pointer"
+            className="inline-flex items-center gap-2 rounded-xl bg-[#0C2542] px-4 py-2.5 text-xs font-medium text-[#7DD3FC] panel-border hover:bg-[#133459] whitespace-nowrap shrink-0 cursor-pointer"
           >
             <RefreshCw className="h-3.5 w-3.5" />
             Check for Updates
@@ -49,9 +49,9 @@ export const AboutView: React.FC<AboutViewProps> = ({
       </div>
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-        <div className="rounded-xl bg-[#0D1017] p-6 panel-border space-y-4">
+        <div className="rounded-xl bg-[#081322] p-6 panel-border space-y-4">
           <div className="flex items-center gap-2.5 text-white">
-            <Monitor className="h-4 w-4 text-[#60A5FA]" />
+            <Monitor className="h-4 w-4 text-[#38BDF8]" />
             <h3 className="text-sm font-semibold">Live Runtime Capabilities</h3>
           </div>
           <div className="space-y-2.5 text-xs text-[#CBD5E1]">
@@ -83,14 +83,14 @@ export const AboutView: React.FC<AboutViewProps> = ({
           </div>
         </div>
 
-        <div className="rounded-xl bg-[#0D1017] p-6 panel-border space-y-4">
+        <div className="rounded-xl bg-[#081322] p-6 panel-border space-y-4">
           <div className="flex items-center gap-2.5 text-white">
             <ShieldCheck className="h-4 w-4 text-[#4ADE80]" />
             <h3 className="text-sm font-semibold">Security & Trust Architecture</h3>
           </div>
           <ul className="space-y-2.5 text-xs text-[#CBD5E1] leading-relaxed">
             <li className="flex items-start gap-2.5">
-              <Lock className="h-3.5 w-3.5 mt-0.5 text-[#60A5FA] shrink-0" />
+              <Lock className="h-3.5 w-3.5 mt-0.5 text-[#38BDF8] shrink-0" />
               <span>
                 All ADB commands run via strict parameterized process arguments (`execFile`),
                 blocking shell injection and validating IP addresses, ports, serial IDs, and
@@ -98,7 +98,7 @@ export const AboutView: React.FC<AboutViewProps> = ({
               </span>
             </li>
             <li className="flex items-start gap-2.5">
-              <Smartphone className="h-3.5 w-3.5 mt-0.5 text-[#A78BFA] shrink-0" />
+              <Smartphone className="h-3.5 w-3.5 mt-0.5 text-[#5EEAD4] shrink-0" />
               <span>
                 No hidden background capture. Screen capture, USB access, and Bluetooth scans
                 always require explicit user consent through standard system prompts.
@@ -115,7 +115,7 @@ export const AboutView: React.FC<AboutViewProps> = ({
         </div>
       </div>
 
-      <div className="rounded-xl bg-[#0D1017] p-6 panel-border space-y-3">
+      <div className="rounded-xl bg-[#081322] p-6 panel-border space-y-3">
         <h3 className="text-sm font-semibold text-white">Cross-Platform Desktop Architecture</h3>
         <p className="text-xs leading-relaxed text-[#94A3B8]">
           Built with an independent native in-app mirroring engine, Direct3D 11 / Metal / VA-API hardware

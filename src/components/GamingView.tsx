@@ -213,9 +213,9 @@ export const GamingView: React.FC<GamingViewProps> = ({
   return (
     <div className="space-y-6">
       {/* Gaming Profile Toolbar */}
-      <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl bg-[#0D1017] p-4 panel-border">
+      <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl bg-[#081322] p-4 panel-border">
         <div className="flex items-center gap-3">
-          <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-[#7C3AED]/15 text-[#A78BFA]">
+          <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-[#0D9488]/15 text-[#5EEAD4]">
             <Gamepad2 className="h-5 w-5" />
           </div>
           <div>
@@ -229,7 +229,7 @@ export const GamingView: React.FC<GamingViewProps> = ({
           <button
             type="button"
             onClick={applyCompetitivePreset}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-[#7C3AED] px-3.5 py-2 text-xs font-medium text-white hover:bg-[#6D28D9] whitespace-nowrap"
+            className="inline-flex items-center gap-1.5 rounded-lg bg-[#0D9488] px-3.5 py-2 text-xs font-medium text-white hover:bg-[#0F766E] whitespace-nowrap"
           >
             <Zap className="h-3.5 w-3.5" />
             Apply 120 FPS Profile
@@ -239,8 +239,8 @@ export const GamingView: React.FC<GamingViewProps> = ({
             onClick={() => setEditing((v) => !v)}
             className={`rounded-lg px-3.5 py-2 text-xs font-medium whitespace-nowrap ${
               editing
-                ? 'bg-[#3B82F6] text-white'
-                : 'bg-[#121722] text-[#E2E8F0] panel-border hover:bg-[#192234]'
+                ? 'bg-[#0EA5E9] text-white'
+                : 'bg-[#0D1D34] text-[#E2E8F0] panel-border hover:bg-[#132A48]'
             }`}
           >
             {editing ? 'Editing Keymap' : 'Edit Keymap'}
@@ -248,7 +248,7 @@ export const GamingView: React.FC<GamingViewProps> = ({
           <button
             type="button"
             onClick={() => setShowHud((v) => !v)}
-            className="rounded-lg bg-[#121722] px-3.5 py-2 text-xs font-medium text-[#E2E8F0] panel-border hover:bg-[#192234] whitespace-nowrap"
+            className="rounded-lg bg-[#0D1D34] px-3.5 py-2 text-xs font-medium text-[#E2E8F0] panel-border hover:bg-[#132A48] whitespace-nowrap"
           >
             {showHud ? 'Hide HUD' : 'Show HUD'}
           </button>
@@ -256,7 +256,7 @@ export const GamingView: React.FC<GamingViewProps> = ({
       </div>
 
       {/* Bypass Charging Mode — Honest OEM Hardware Detection */}
-      <div className="rounded-xl bg-[#0D1017] p-5 panel-border space-y-4">
+      <div className="rounded-xl bg-[#081322] p-5 panel-border space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div className="flex items-center gap-3 min-w-0">
             <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-emerald-500/15 text-emerald-400 shrink-0">
@@ -295,7 +295,7 @@ export const GamingView: React.FC<GamingViewProps> = ({
               type="button"
               disabled={bypassBusy}
               onClick={probeBypassCharging}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-[#121722] px-3 py-2 text-xs font-medium text-[#E2E8F0] panel-border hover:bg-[#192234] disabled:opacity-50 whitespace-nowrap cursor-pointer"
+              className="inline-flex items-center gap-1.5 rounded-lg bg-[#0D1D34] px-3 py-2 text-xs font-medium text-[#E2E8F0] panel-border hover:bg-[#132A48] disabled:opacity-50 whitespace-nowrap cursor-pointer"
             >
               <RefreshCw className={`h-3.5 w-3.5 ${bypassBusy ? 'animate-spin' : ''}`} />
               Check Device
@@ -318,7 +318,7 @@ export const GamingView: React.FC<GamingViewProps> = ({
 
         {(bypassStatus?.connected || bypassWarning) && (
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs pt-2 border-t border-white/8">
-            <div className="rounded-lg bg-[#07090D] p-3 panel-border">
+            <div className="rounded-lg bg-[#050B16] p-3 panel-border">
               <p className="text-[#64748B]">Device</p>
               <p className="mt-0.5 font-medium text-white truncate">
                 {bypassStatus?.manufacturer
@@ -326,7 +326,7 @@ export const GamingView: React.FC<GamingViewProps> = ({
                   : '—'}
               </p>
             </div>
-            <div className="rounded-lg bg-[#07090D] p-3 panel-border">
+            <div className="rounded-lg bg-[#050B16] p-3 panel-border">
               <p className="text-[#64748B]">Battery Level</p>
               <p className="mt-0.5 font-mono tabular-nums text-white">
                 {bypassStatus?.batteryLevel !== null && bypassStatus?.batteryLevel !== undefined
@@ -334,7 +334,7 @@ export const GamingView: React.FC<GamingViewProps> = ({
                   : '—'}
               </p>
             </div>
-            <div className="rounded-lg bg-[#07090D] p-3 panel-border">
+            <div className="rounded-lg bg-[#050B16] p-3 panel-border">
               <p className="text-[#64748B] flex items-center gap-1">
                 <Thermometer className="h-3 w-3" /> Temp
               </p>
@@ -344,7 +344,7 @@ export const GamingView: React.FC<GamingViewProps> = ({
                   : '—'}
               </p>
             </div>
-            <div className="rounded-lg bg-[#07090D] p-3 panel-border">
+            <div className="rounded-lg bg-[#050B16] p-3 panel-border">
               <p className="text-[#64748B]">USB Power</p>
               <p className="mt-0.5 font-mono text-white">
                 {bypassStatus?.usbPowered === true
@@ -365,7 +365,7 @@ export const GamingView: React.FC<GamingViewProps> = ({
         )}
 
         {bypassStatus && bypassStatus.manualInstructions.length > 0 && (
-          <div className="rounded-lg bg-[#07090D] p-4 panel-border text-xs space-y-1.5 text-[#CBD5E1]">
+          <div className="rounded-lg bg-[#050B16] p-4 panel-border text-xs space-y-1.5 text-[#CBD5E1]">
             <p className="font-semibold text-white">
               Device Instructions (Infinix GT 20 Pro / OEM Game Assistant)
             </p>
@@ -411,7 +411,7 @@ export const GamingView: React.FC<GamingViewProps> = ({
         </div>
 
         {/* Keymap Editor Column */}
-        <div className="xl:col-span-4 rounded-xl bg-[#0D1017] p-5 panel-border space-y-5">
+        <div className="xl:col-span-4 rounded-xl bg-[#081322] p-5 panel-border space-y-5">
           <div className="flex items-center justify-between gap-2">
             <h3 className="text-sm font-semibold text-white">Keyboard Bindings</h3>
             <button
@@ -430,18 +430,18 @@ export const GamingView: React.FC<GamingViewProps> = ({
               value={newKey}
               onChange={(e) => setNewKey(e.target.value)}
               placeholder="Key (e.g. F)"
-              className="rounded-lg bg-[#090C12] px-2.5 py-2 font-mono text-xs text-white placeholder-[#475569] panel-border"
+              className="rounded-lg bg-[#060F1E] px-2.5 py-2 font-mono text-xs text-white placeholder-[#475569] panel-border"
             />
             <input
               type="text"
               value={newLabel}
               onChange={(e) => setNewLabel(e.target.value)}
               placeholder="Action label"
-              className="col-span-2 rounded-lg bg-[#090C12] px-2.5 py-2 text-xs text-white placeholder-[#475569] panel-border"
+              className="col-span-2 rounded-lg bg-[#060F1E] px-2.5 py-2 text-xs text-white placeholder-[#475569] panel-border"
             />
             <button
               type="submit"
-              className="col-span-3 inline-flex items-center justify-center gap-1.5 rounded-lg bg-[#161E2E] px-3 py-2 text-xs font-medium text-white panel-border hover:bg-[#1E2940]"
+              className="col-span-3 inline-flex items-center justify-center gap-1.5 rounded-lg bg-[#112540] px-3 py-2 text-xs font-medium text-white panel-border hover:bg-[#1E2940]"
             >
               <Plus className="h-3.5 w-3.5" />
               Add Key Binding
@@ -456,11 +456,11 @@ export const GamingView: React.FC<GamingViewProps> = ({
                 className={`flex items-center justify-between gap-2 rounded-lg px-3 py-2 cursor-pointer transition-colors ${
                   selectedKeyId === item.id
                     ? 'bg-[#121D33] accent-focus-border'
-                    : 'bg-[#121722] panel-border hover:bg-[#182032]'
+                    : 'bg-[#0D1D34] panel-border hover:bg-[#182032]'
                 }`}
               >
                 <div className="flex items-center gap-2.5 min-w-0">
-                  <span className="font-mono text-xs font-medium text-[#A78BFA] min-w-[38px]">
+                  <span className="font-mono text-xs font-medium text-[#5EEAD4] min-w-[38px]">
                     {item.key}
                   </span>
                   <div className="min-w-0">
@@ -504,7 +504,7 @@ export const GamingView: React.FC<GamingViewProps> = ({
                       )
                     )
                   }
-                  className="mt-1 w-full rounded-lg bg-[#090C12] px-2.5 py-1.5 text-xs text-white panel-border"
+                  className="mt-1 w-full rounded-lg bg-[#060F1E] px-2.5 py-1.5 text-xs text-white panel-border"
                 >
                   <option value="tap">Single Tap</option>
                   <option value="hold">Press & Hold</option>
@@ -521,7 +521,7 @@ export const GamingView: React.FC<GamingViewProps> = ({
                 type="checkbox"
                 checked={reduceAnimations}
                 onChange={(e) => onToggleReduceAnimations(e.target.checked)}
-                className="h-4 w-4 rounded accent-[#7C3AED]"
+                className="h-4 w-4 rounded accent-[#0D9488]"
               />
             </label>
             <label className="flex items-center justify-between gap-2 text-[#CBD5E1] cursor-pointer">
@@ -530,7 +530,7 @@ export const GamingView: React.FC<GamingViewProps> = ({
                 type="checkbox"
                 checked={quality.adaptiveBitrate}
                 onChange={(e) => onChangeQuality({ adaptiveBitrate: e.target.checked })}
-                className="h-4 w-4 rounded accent-[#7C3AED]"
+                className="h-4 w-4 rounded accent-[#0D9488]"
               />
             </label>
           </div>

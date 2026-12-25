@@ -694,7 +694,7 @@ export const LiveStudioView: React.FC<LiveStudioViewProps> = ({
   return (
     <div className="space-y-6">
       {/* Universal Live Control & Telemetry Bar */}
-      <div className="rounded-xl bg-[#0D1017] p-4 panel-border space-y-4">
+      <div className="rounded-xl bg-[#081322] p-4 panel-border space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div className="flex items-center gap-3 min-w-0">
             <div
@@ -738,7 +738,7 @@ export const LiveStudioView: React.FC<LiveStudioViewProps> = ({
                 <button
                   type="button"
                   onClick={handlePauseBroadcast}
-                  className="inline-flex items-center gap-1.5 rounded-lg bg-[#161E2E] px-3.5 py-2 text-xs font-medium text-white panel-border hover:bg-[#1E2940] whitespace-nowrap"
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-[#112540] px-3.5 py-2 text-xs font-medium text-white panel-border hover:bg-[#1E2940] whitespace-nowrap"
                 >
                   {session.paused ? <Play className="h-3.5 w-3.5" /> : <Pause className="h-3.5 w-3.5" />}
                   {session.paused ? 'Resume' : 'Pause'}
@@ -756,9 +756,9 @@ export const LiveStudioView: React.FC<LiveStudioViewProps> = ({
             <button
               type="button"
               onClick={handleExportScript}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-[#161E2E] px-3.5 py-2 text-xs font-medium text-[#E2E8F0] panel-border hover:bg-[#1E2940] whitespace-nowrap"
+              className="inline-flex items-center gap-1.5 rounded-lg bg-[#112540] px-3.5 py-2 text-xs font-medium text-[#E2E8F0] panel-border hover:bg-[#1E2940] whitespace-nowrap"
             >
-              <Download className="h-3.5 w-3.5 text-[#60A5FA]" />
+              <Download className="h-3.5 w-3.5 text-[#38BDF8]" />
               FFmpeg Relay
             </button>
           </div>
@@ -825,7 +825,7 @@ export const LiveStudioView: React.FC<LiveStudioViewProps> = ({
       </div>
 
       {/* Horizontal Scrollable Studio Tabs */}
-      <div className="flex items-center gap-1 overflow-x-auto rounded-xl bg-[#0D1017] p-1.5 panel-border">
+      <div className="flex items-center gap-1 overflow-x-auto rounded-xl bg-[#081322] p-1.5 panel-border">
         {STUDIO_TABS.map((item) => (
           <button
             key={item.id}
@@ -833,7 +833,7 @@ export const LiveStudioView: React.FC<LiveStudioViewProps> = ({
             onClick={() => setTab(item.id)}
             className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
               tab === item.id
-                ? 'bg-[#3B82F6] text-white'
+                ? 'bg-[#0EA5E9] text-white'
                 : 'text-[#94A3B8] hover:text-white hover:bg-white/5'
             }`}
           >
@@ -869,7 +869,7 @@ export const LiveStudioView: React.FC<LiveStudioViewProps> = ({
         <div className="grid grid-cols-1 gap-6 xl:grid-cols-12">
           <div className="xl:col-span-7 space-y-6">
             {/* Automatic Stream Configuration by Platform */}
-            <div className="rounded-xl bg-[#0D1017] p-6 panel-border space-y-4">
+            <div className="rounded-xl bg-[#081322] p-6 panel-border space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
                   <h2 className="text-base font-semibold text-white">
@@ -882,7 +882,7 @@ export const LiveStudioView: React.FC<LiveStudioViewProps> = ({
                 <button
                   type="button"
                   onClick={() => setTab('accounts')}
-                  className="text-xs font-medium text-[#60A5FA] hover:text-[#93C5FD] whitespace-nowrap"
+                  className="text-xs font-medium text-[#38BDF8] hover:text-[#93C5FD] whitespace-nowrap"
                 >
                   Manage Accounts
                 </button>
@@ -894,7 +894,7 @@ export const LiveStudioView: React.FC<LiveStudioViewProps> = ({
                   <select
                     value={autoConfigPlatform}
                     onChange={(e) => handleApplyPlatformConfig(e.target.value as LivePlatformId)}
-                    className="mt-1 w-full rounded-lg bg-[#090C12] px-3 py-2 text-xs text-white panel-border"
+                    className="mt-1 w-full rounded-lg bg-[#060F1E] px-3 py-2 text-xs text-white panel-border"
                   >
                     {providers
                       .filter((p) => p.id !== 'google')
@@ -915,7 +915,7 @@ export const LiveStudioView: React.FC<LiveStudioViewProps> = ({
                         resolution: e.target.value as LiveStreamConfig['resolution'],
                       }))
                     }
-                    className="mt-1 w-full rounded-lg bg-[#090C12] px-3 py-2 text-xs text-white panel-border"
+                    className="mt-1 w-full rounded-lg bg-[#060F1E] px-3 py-2 text-xs text-white panel-border"
                   >
                     {(
                       providers.find((p) => p.id === autoConfigPlatform)?.recommendedConfig
@@ -937,7 +937,7 @@ export const LiveStudioView: React.FC<LiveStudioViewProps> = ({
                         fps: Number(e.target.value) as LiveStreamConfig['fps'],
                       }))
                     }
-                    className="mt-1 w-full rounded-lg bg-[#090C12] px-3 py-2 text-xs text-white panel-border"
+                    className="mt-1 w-full rounded-lg bg-[#060F1E] px-3 py-2 text-xs text-white panel-border"
                   >
                     {(
                       providers.find((p) => p.id === autoConfigPlatform)?.recommendedConfig
@@ -963,20 +963,20 @@ export const LiveStudioView: React.FC<LiveStudioViewProps> = ({
                         customBitrate: true,
                       }))
                     }
-                    className="mt-1 w-full rounded-lg bg-[#090C12] px-3 py-2 font-mono tabular-nums text-xs text-white panel-border"
+                    className="mt-1 w-full rounded-lg bg-[#060F1E] px-3 py-2 font-mono tabular-nums text-xs text-white panel-border"
                   />
                 </label>
               </div>
 
               {providers.find((p) => p.id === autoConfigPlatform) && (
-                <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-[#090C12] px-3.5 py-2.5 panel-border text-[11px] text-[#94A3B8]">
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-[#060F1E] px-3.5 py-2.5 panel-border text-[11px] text-[#94A3B8]">
                   <span>
                     {providers.find((p) => p.id === autoConfigPlatform)?.recommendedConfig.notes}
                   </span>
                   <button
                     type="button"
                     onClick={() => handleApplyPlatformConfig(autoConfigPlatform)}
-                    className="inline-flex items-center gap-1 text-[#60A5FA] hover:text-white whitespace-nowrap"
+                    className="inline-flex items-center gap-1 text-[#38BDF8] hover:text-white whitespace-nowrap"
                   >
                     <Sliders className="h-3 w-3" />
                     Re-apply Optimal
@@ -986,7 +986,7 @@ export const LiveStudioView: React.FC<LiveStudioViewProps> = ({
             </div>
 
             {/* Multi-Destination Selection & Connected Accounts */}
-            <div className="rounded-xl bg-[#0D1017] p-6 panel-border space-y-4">
+            <div className="rounded-xl bg-[#081322] p-6 panel-border space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
                   <h2 className="text-base font-semibold text-white">
@@ -1002,7 +1002,7 @@ export const LiveStudioView: React.FC<LiveStudioViewProps> = ({
                       type="button"
                       disabled={validatingDests}
                       onClick={handleValidateDestinations}
-                      className="inline-flex items-center gap-1.5 rounded-lg bg-[#161E2E] px-3 py-1.5 text-xs font-medium text-white panel-border hover:bg-[#1E2940] disabled:opacity-60 whitespace-nowrap"
+                      className="inline-flex items-center gap-1.5 rounded-lg bg-[#112540] px-3 py-1.5 text-xs font-medium text-white panel-border hover:bg-[#1E2940] disabled:opacity-60 whitespace-nowrap"
                     >
                       <Activity className="h-3.5 w-3.5 text-[#4ADE80]" />
                       {validatingDests ? 'Validating...' : 'Check Health'}
@@ -1011,7 +1011,7 @@ export const LiveStudioView: React.FC<LiveStudioViewProps> = ({
                   <button
                     type="button"
                     onClick={() => setTab('accounts')}
-                    className="rounded-lg bg-[#3B82F6] px-3 py-1.5 text-xs font-medium text-white hover:bg-[#2563EB] whitespace-nowrap"
+                    className="rounded-lg bg-[#0EA5E9] px-3 py-1.5 text-xs font-medium text-white hover:bg-[#0284C7] whitespace-nowrap"
                   >
                     Connect Platform
                   </button>
@@ -1025,7 +1025,7 @@ export const LiveStudioView: React.FC<LiveStudioViewProps> = ({
                     return (
                       <div
                         key={`${acc.platform}-${acc.accountId}`}
-                        className="flex items-center justify-between gap-2.5 rounded-lg bg-[#090C12] px-3 py-2.5 panel-border"
+                        className="flex items-center justify-between gap-2.5 rounded-lg bg-[#060F1E] px-3 py-2.5 panel-border"
                       >
                         <div className="flex items-center gap-2.5 min-w-0">
                           {chipAvatar ? (
@@ -1073,7 +1073,7 @@ export const LiveStudioView: React.FC<LiveStudioViewProps> = ({
                       return (
                         <div
                           key={`studio-${pid}`}
-                          className="flex items-center justify-between gap-2.5 rounded-lg bg-[#090C12] px-3 py-2.5 panel-border"
+                          className="flex items-center justify-between gap-2.5 rounded-lg bg-[#060F1E] px-3 py-2.5 panel-border"
                         >
                           <div className="flex items-center gap-2.5 min-w-0">
                             {authUser?.avatarUrl ? (
@@ -1103,7 +1103,7 @@ export const LiveStudioView: React.FC<LiveStudioViewProps> = ({
                           <button
                             type="button"
                             onClick={() => handleOpenStudioStage(pid, prefAspect)}
-                            className="inline-flex items-center gap-1 rounded-md bg-[#161E2E] px-2.5 py-1 text-[11px] font-medium text-[#60A5FA] hover:text-white panel-border whitespace-nowrap"
+                            className="inline-flex items-center gap-1 rounded-md bg-[#112540] px-2.5 py-1 text-[11px] font-medium text-[#38BDF8] hover:text-white panel-border whitespace-nowrap"
                           >
                             Open Stage
                           </button>
@@ -1114,7 +1114,7 @@ export const LiveStudioView: React.FC<LiveStudioViewProps> = ({
               )}
 
               {destinations.length === 0 ? (
-                <div className="rounded-lg bg-[#090C12] p-8 text-center panel-border space-y-3">
+                <div className="rounded-lg bg-[#060F1E] p-8 text-center panel-border space-y-3">
                   <p className="text-sm font-medium text-[#E2E8F0]">No broadcast destinations ready</p>
                   <p className="text-xs text-[#64748B]">
                     Connect YouTube or Twitch via OAuth to auto-discover keys, or add Kick,
@@ -1123,7 +1123,7 @@ export const LiveStudioView: React.FC<LiveStudioViewProps> = ({
                   <button
                     type="button"
                     onClick={() => setTab('accounts')}
-                    className="rounded-lg bg-[#3B82F6] px-4 py-2 text-xs font-medium text-white hover:bg-[#2563EB]"
+                    className="rounded-lg bg-[#0EA5E9] px-4 py-2 text-xs font-medium text-white hover:bg-[#0284C7]"
                   >
                     Open Social Accounts Hub
                   </button>
@@ -1139,7 +1139,7 @@ export const LiveStudioView: React.FC<LiveStudioViewProps> = ({
                         className={`flex flex-wrap items-center justify-between gap-3 rounded-lg p-4 ${
                           dest.enabled
                             ? 'bg-[#121D33] accent-focus-border'
-                            : 'bg-[#121722] panel-border'
+                            : 'bg-[#0D1D34] panel-border'
                         }`}
                       >
                         <label className="flex items-center gap-3 cursor-pointer min-w-0">
@@ -1147,7 +1147,7 @@ export const LiveStudioView: React.FC<LiveStudioViewProps> = ({
                             type="checkbox"
                             checked={dest.enabled}
                             onChange={(e) => handleToggleDestination(dest.id, e.target.checked)}
-                            className="h-4 w-4 rounded accent-[#3B82F6]"
+                            className="h-4 w-4 rounded accent-[#0EA5E9]"
                           />
                           <PlatformLogo platform={dest.platformType} className="h-8 w-8" />
                           <div className="min-w-0">
@@ -1174,7 +1174,7 @@ export const LiveStudioView: React.FC<LiveStudioViewProps> = ({
                               isLive
                                 ? 'text-[#4ADE80]'
                                 : dest.enabled
-                                  ? 'text-[#60A5FA]'
+                                  ? 'text-[#38BDF8]'
                                   : 'text-[#64748B]'
                             }`}
                           >
@@ -1188,14 +1188,14 @@ export const LiveStudioView: React.FC<LiveStudioViewProps> = ({
               )}
 
               {session?.note && (
-                <div className="rounded-lg bg-[#090C12] p-3.5 panel-border text-xs text-[#CBD5E1]">
+                <div className="rounded-lg bg-[#060F1E] p-3.5 panel-border text-xs text-[#CBD5E1]">
                   {session.note}
                 </div>
               )}
             </div>
           </div>
 
-          <div className="xl:col-span-5 rounded-xl bg-[#0D1017] p-6 panel-border space-y-4">
+          <div className="xl:col-span-5 rounded-xl bg-[#081322] p-6 panel-border space-y-4">
             {/* Compact Live Mirror Preview */}
             <div className="flex items-center justify-between gap-2">
               <h3 className="text-sm font-semibold text-white">Live Source Preview</h3>
@@ -1203,13 +1203,13 @@ export const LiveStudioView: React.FC<LiveStudioViewProps> = ({
                 <button
                   type="button"
                   onClick={onStartMirror}
-                  className="rounded-lg bg-[#3B82F6] px-3 py-1.5 text-xs font-medium text-white hover:bg-[#2563EB] whitespace-nowrap"
+                  className="rounded-lg bg-[#0EA5E9] px-3 py-1.5 text-xs font-medium text-white hover:bg-[#0284C7] whitespace-nowrap"
                 >
                   Connect Mirror Feed
                 </button>
               )}
             </div>
-            <div className="aspect-video w-full overflow-hidden rounded-lg bg-[#07090D] panel-border flex items-center justify-center relative">
+            <div className="aspect-video w-full overflow-hidden rounded-lg bg-[#050B16] panel-border flex items-center justify-center relative">
               {stream ? (
                 <video
                   ref={miniPreviewRef}
@@ -1229,15 +1229,15 @@ export const LiveStudioView: React.FC<LiveStudioViewProps> = ({
             </div>
 
             <h3 className="text-sm font-semibold text-white pt-2">Pipeline Architecture</h3>
-            <div className="rounded-lg bg-[#090C12] p-4 panel-border font-mono text-xs text-[#CBD5E1] space-y-1.5">
+            <div className="rounded-lg bg-[#060F1E] p-4 panel-border font-mono text-xs text-[#CBD5E1] space-y-1.5">
               <p>Android Screen (Exclusive Mirror)</p>
               <p className="text-[#64748B]">  ↓ Single-Pass Encoder ({effectiveEncoder.toUpperCase()} · {config.codec.toUpperCase()})</p>
               <p className="text-[#64748B]">  ↓ FFmpeg Tee Muxer ({config.bitrateMbps} Mbps · {config.fps} FPS)</p>
-              <p className="text-[#60A5FA]">
+              <p className="text-[#38BDF8]">
                 {'  '}→ {enabledDestIds.length > 0 ? `${enabledDestIds.length} RTMP/RTMPS endpoints` : 'Configure destinations'}
               </p>
               {config.recordSimultaneously && (
-                <p className="text-[#A78BFA]">  → Local Archive (.{config.recordingContainer.toUpperCase()})</p>
+                <p className="text-[#5EEAD4]">  → Local Archive (.{config.recordingContainer.toUpperCase()})</p>
               )}
             </div>
             <div className="text-xs text-[#94A3B8] space-y-1.5">
@@ -1250,7 +1250,7 @@ export const LiveStudioView: React.FC<LiveStudioViewProps> = ({
             <div className="pt-4 border-t border-white/8 space-y-3">
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
-                  <Share2 className="h-3.5 w-3.5 text-[#60A5FA]" />
+                  <Share2 className="h-3.5 w-3.5 text-[#38BDF8]" />
                   <h4 className="text-xs font-semibold text-white">Public Viewer Links</h4>
                 </div>
                 {effectivePlan && !effectivePlan.entitlements.publicViewerLinks && (
@@ -1269,19 +1269,19 @@ export const LiveStudioView: React.FC<LiveStudioViewProps> = ({
                   value={newLinkTitle}
                   onChange={(e) => setNewLinkTitle(e.target.value)}
                   placeholder="Session title (e.g. Evening Rank Push)"
-                  className="w-full rounded-lg bg-[#090C12] px-3 py-1.5 text-white placeholder-[#475569] panel-border"
+                  className="w-full rounded-lg bg-[#060F1E] px-3 py-1.5 text-white placeholder-[#475569] panel-border"
                 />
                 <input
                   type="text"
                   value={newLinkDesc}
                   onChange={(e) => setNewLinkDesc(e.target.value)}
                   placeholder="Optional description for viewers"
-                  className="w-full rounded-lg bg-[#090C12] px-3 py-1.5 text-white placeholder-[#475569] panel-border"
+                  className="w-full rounded-lg bg-[#060F1E] px-3 py-1.5 text-white placeholder-[#475569] panel-border"
                 />
                 <button
                   type="submit"
                   disabled={creatingLink}
-                  className="w-full rounded-lg bg-[#161E2E] hover:bg-[#1E2940] px-3 py-1.5 text-xs font-medium text-white panel-border disabled:opacity-50 cursor-pointer"
+                  className="w-full rounded-lg bg-[#112540] hover:bg-[#1E2940] px-3 py-1.5 text-xs font-medium text-white panel-border disabled:opacity-50 cursor-pointer"
                 >
                   {creatingLink ? 'Creating…' : 'Generate Viewer Link'}
                 </button>
@@ -1295,7 +1295,7 @@ export const LiveStudioView: React.FC<LiveStudioViewProps> = ({
                       return (
                         <div
                           key={link.token}
-                          className="flex items-center justify-between gap-2 rounded-lg bg-[#090C12] px-2.5 py-2 panel-border text-[11px]"
+                          className="flex items-center justify-between gap-2 rounded-lg bg-[#060F1E] px-2.5 py-2 panel-border text-[11px]"
                         >
                           <div className="min-w-0">
                             <p className="font-medium text-white truncate">{link.title}</p>
@@ -1337,13 +1337,13 @@ export const LiveStudioView: React.FC<LiveStudioViewProps> = ({
 
       {tab === 'setup' && (
         <div className="grid grid-cols-1 gap-6 xl:grid-cols-12">
-          <div className="xl:col-span-7 rounded-xl bg-[#0D1017] p-6 panel-border space-y-4 text-xs">
+          <div className="xl:col-span-7 rounded-xl bg-[#081322] p-6 panel-border space-y-4 text-xs">
             <div className="flex items-center justify-between gap-2">
               <h2 className="text-base font-semibold text-white">Stream Metadata</h2>
               <button
                 type="button"
                 onClick={loadYoutubeBroadcasts}
-                className="inline-flex items-center gap-1.5 text-xs text-[#60A5FA] hover:text-[#93C5FD]"
+                className="inline-flex items-center gap-1.5 text-xs text-[#38BDF8] hover:text-[#93C5FD]"
               >
                 <RefreshCw className="h-3.5 w-3.5" />
                 Sync YouTube Events
@@ -1355,7 +1355,7 @@ export const LiveStudioView: React.FC<LiveStudioViewProps> = ({
                 type="text"
                 value={metadata.title}
                 onChange={(e) => setMetadata((m) => ({ ...m, title: e.target.value }))}
-                className="mt-1 w-full rounded-lg bg-[#090C12] px-3 py-2 text-sm text-white panel-border"
+                className="mt-1 w-full rounded-lg bg-[#060F1E] px-3 py-2 text-sm text-white panel-border"
               />
             </label>
             <label className="block text-[#94A3B8]">
@@ -1364,7 +1364,7 @@ export const LiveStudioView: React.FC<LiveStudioViewProps> = ({
                 rows={3}
                 value={metadata.description}
                 onChange={(e) => setMetadata((m) => ({ ...m, description: e.target.value }))}
-                className="mt-1 w-full rounded-lg bg-[#090C12] px-3 py-2 text-xs text-white panel-border"
+                className="mt-1 w-full rounded-lg bg-[#060F1E] px-3 py-2 text-xs text-white panel-border"
               />
             </label>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -1373,7 +1373,7 @@ export const LiveStudioView: React.FC<LiveStudioViewProps> = ({
                 <select
                   value={metadata.category}
                   onChange={(e) => setMetadata((m) => ({ ...m, category: e.target.value }))}
-                  className="mt-1 w-full rounded-lg bg-[#090C12] px-3 py-2 text-xs text-white panel-border"
+                  className="mt-1 w-full rounded-lg bg-[#060F1E] px-3 py-2 text-xs text-white panel-border"
                 >
                   <option>Gaming</option>
                   <option>Tech & Tutorials</option>
@@ -1389,7 +1389,7 @@ export const LiveStudioView: React.FC<LiveStudioViewProps> = ({
                   value={metadata.gameName}
                   onChange={(e) => setMetadata((m) => ({ ...m, gameName: e.target.value }))}
                   placeholder="Optional game title"
-                  className="mt-1 w-full rounded-lg bg-[#090C12] px-3 py-2 text-xs text-white panel-border"
+                  className="mt-1 w-full rounded-lg bg-[#060F1E] px-3 py-2 text-xs text-white panel-border"
                 />
               </label>
               <label className="block text-[#94A3B8]">
@@ -1399,7 +1399,7 @@ export const LiveStudioView: React.FC<LiveStudioViewProps> = ({
                   onChange={(e) =>
                     setMetadata((m) => ({ ...m, privacy: e.target.value as LiveStreamMetadata['privacy'] }))
                   }
-                  className="mt-1 w-full rounded-lg bg-[#090C12] px-3 py-2 text-xs text-white panel-border"
+                  className="mt-1 w-full rounded-lg bg-[#060F1E] px-3 py-2 text-xs text-white panel-border"
                 >
                   <option value="public">Public</option>
                   <option value="unlisted">Unlisted</option>
@@ -1413,7 +1413,7 @@ export const LiveStudioView: React.FC<LiveStudioViewProps> = ({
                   onChange={(e) =>
                     setMetadata((m) => ({ ...m, audience: e.target.value as LiveStreamMetadata['audience'] }))
                   }
-                  className="mt-1 w-full rounded-lg bg-[#090C12] px-3 py-2 text-xs text-white panel-border"
+                  className="mt-1 w-full rounded-lg bg-[#060F1E] px-3 py-2 text-xs text-white panel-border"
                 >
                   <option value="not-made-for-kids">Not made for kids</option>
                   <option value="made-for-kids">Made for kids</option>
@@ -1425,7 +1425,7 @@ export const LiveStudioView: React.FC<LiveStudioViewProps> = ({
                   type="text"
                   value={metadata.tags}
                   onChange={(e) => setMetadata((m) => ({ ...m, tags: e.target.value }))}
-                  className="mt-1 w-full rounded-lg bg-[#090C12] px-3 py-2 text-xs text-white panel-border"
+                  className="mt-1 w-full rounded-lg bg-[#060F1E] px-3 py-2 text-xs text-white panel-border"
                 />
               </label>
               <label className="block text-[#94A3B8]">
@@ -1434,15 +1434,15 @@ export const LiveStudioView: React.FC<LiveStudioViewProps> = ({
                   type="datetime-local"
                   value={metadata.scheduledAt}
                   onChange={(e) => setMetadata((m) => ({ ...m, scheduledAt: e.target.value }))}
-                  className="mt-1 w-full rounded-lg bg-[#090C12] px-3 py-2 text-xs text-white panel-border"
+                  className="mt-1 w-full rounded-lg bg-[#060F1E] px-3 py-2 text-xs text-white panel-border"
                 />
               </label>
             </div>
           </div>
 
-          <div className="xl:col-span-5 rounded-xl bg-[#0D1017] p-6 panel-border space-y-4">
+          <div className="xl:col-span-5 rounded-xl bg-[#081322] p-6 panel-border space-y-4">
             <h3 className="text-sm font-semibold text-white">Thumbnail</h3>
-            <div className="aspect-video w-full overflow-hidden rounded-lg bg-[#090C12] panel-border flex items-center justify-center">
+            <div className="aspect-video w-full overflow-hidden rounded-lg bg-[#060F1E] panel-border flex items-center justify-center">
               {metadata.thumbnailDataUrl ? (
                 <img
                   src={metadata.thumbnailDataUrl}
@@ -1453,7 +1453,7 @@ export const LiveStudioView: React.FC<LiveStudioViewProps> = ({
                 <p className="text-xs text-[#64748B]">1280×720 thumbnail preview</p>
               )}
             </div>
-            <label className="inline-flex cursor-pointer items-center gap-2 rounded-lg bg-[#161E2E] px-4 py-2 text-xs font-medium text-white panel-border hover:bg-[#1E2940]">
+            <label className="inline-flex cursor-pointer items-center gap-2 rounded-lg bg-[#112540] px-4 py-2 text-xs font-medium text-white panel-border hover:bg-[#1E2940]">
               <Upload className="h-3.5 w-3.5" />
               Upload Thumbnail
               <input type="file" accept="image/*" onChange={handleThumbnailUpload} className="hidden" />
@@ -1472,12 +1472,12 @@ export const LiveStudioView: React.FC<LiveStudioViewProps> = ({
                   value={profileName}
                   onChange={(e) => setProfileName(e.target.value)}
                   placeholder="e.g. 1080p60 Gaming"
-                  className="flex-1 min-w-0 rounded-lg bg-[#090C12] px-3 py-1.5 text-xs text-white panel-border"
+                  className="flex-1 min-w-0 rounded-lg bg-[#060F1E] px-3 py-1.5 text-xs text-white panel-border"
                 />
                 <button
                   type="button"
                   onClick={handleSaveProfile}
-                  className="inline-flex items-center gap-1.5 rounded-lg bg-[#3B82F6] hover:bg-[#2563EB] px-3 py-1.5 text-xs font-medium text-white whitespace-nowrap shrink-0 cursor-pointer"
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-[#0EA5E9] hover:bg-[#0284C7] px-3 py-1.5 text-xs font-medium text-white whitespace-nowrap shrink-0 cursor-pointer"
                 >
                   <Save className="h-3.5 w-3.5" />
                   Save
@@ -1488,7 +1488,7 @@ export const LiveStudioView: React.FC<LiveStudioViewProps> = ({
                   {profiles.map((p) => (
                     <div
                       key={p.id}
-                      className="flex items-center justify-between gap-2 rounded-lg bg-[#090C12] px-3 py-2 panel-border text-xs"
+                      className="flex items-center justify-between gap-2 rounded-lg bg-[#060F1E] px-3 py-2 panel-border text-xs"
                     >
                       <div className="min-w-0">
                         <p className="font-medium text-slate-100 truncate">{p.name}</p>
@@ -1500,7 +1500,7 @@ export const LiveStudioView: React.FC<LiveStudioViewProps> = ({
                         <button
                           type="button"
                           onClick={() => handleLoadProfile(p)}
-                          className="rounded-md bg-[#161E2E] hover:bg-[#1E2940] px-2 py-1 text-[11px] text-slate-200 cursor-pointer"
+                          className="rounded-md bg-[#112540] hover:bg-[#1E2940] px-2 py-1 text-[11px] text-slate-200 cursor-pointer"
                         >
                           Load
                         </button>
@@ -1541,8 +1541,8 @@ export const LiveStudioView: React.FC<LiveStudioViewProps> = ({
                   onClick={() => handleOpenStudioStage(preset.id, preset.aspect)}
                   className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[11px] font-medium transition-colors panel-border ${
                     autoConfigPlatform === preset.id && stageAspectMode === preset.aspect
-                      ? 'bg-[#161E2E] text-white accent-focus-border'
-                      : 'bg-[#0D1017] text-[#94A3B8] hover:text-white'
+                      ? 'bg-[#112540] text-white accent-focus-border'
+                      : 'bg-[#081322] text-[#94A3B8] hover:text-white'
                   }`}
                 >
                   {preset.label}
@@ -1553,7 +1553,7 @@ export const LiveStudioView: React.FC<LiveStudioViewProps> = ({
               <button
                 type="button"
                 onClick={onStartMirror}
-                className="rounded-lg bg-[#3B82F6] px-4 py-2 text-xs font-medium text-white hover:bg-[#2563EB]"
+                className="rounded-lg bg-[#0EA5E9] px-4 py-2 text-xs font-medium text-white hover:bg-[#0284C7]"
               >
                 Start Live Mirror Source
               </button>
@@ -1574,7 +1574,7 @@ export const LiveStudioView: React.FC<LiveStudioViewProps> = ({
             creatorName={authUser?.displayName}
             onNotify={onNotify}
           />
-          <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-6 rounded-xl bg-[#0D1017] p-4 panel-border text-xs">
+          <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-6 rounded-xl bg-[#081322] p-4 panel-border text-xs">
             <div>
               <p className="text-[#64748B]">Resolution</p>
               <p className="mt-1 font-mono tabular-nums text-white">
@@ -1612,7 +1612,7 @@ export const LiveStudioView: React.FC<LiveStudioViewProps> = ({
       )}
 
       {tab === 'chat' && (
-        <div className="rounded-xl bg-[#0D1017] p-6 panel-border space-y-4">
+        <div className="rounded-xl bg-[#081322] p-6 panel-border space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
               <h2 className="text-base font-semibold text-white">Unified Live Chat Dashboard</h2>
@@ -1624,7 +1624,7 @@ export const LiveStudioView: React.FC<LiveStudioViewProps> = ({
               <button
                 type="button"
                 onClick={loadYoutubeBroadcasts}
-                className="rounded-lg bg-[#161E2E] px-3 py-1.5 text-xs font-medium text-white panel-border hover:bg-[#1E2940]"
+                className="rounded-lg bg-[#112540] px-3 py-1.5 text-xs font-medium text-white panel-border hover:bg-[#1E2940]"
               >
                 Load YouTube Events
               </button>
@@ -1632,7 +1632,7 @@ export const LiveStudioView: React.FC<LiveStudioViewProps> = ({
                 type="button"
                 disabled={chatBusy || !selectedLiveChatId}
                 onClick={fetchYoutubeChat}
-                className="rounded-lg bg-[#3B82F6] px-3 py-1.5 text-xs font-medium text-white hover:bg-[#2563EB] disabled:opacity-50"
+                className="rounded-lg bg-[#0EA5E9] px-3 py-1.5 text-xs font-medium text-white hover:bg-[#0284C7] disabled:opacity-50"
               >
                 {chatBusy ? 'Syncing...' : 'Refresh Chat'}
               </button>
@@ -1643,7 +1643,7 @@ export const LiveStudioView: React.FC<LiveStudioViewProps> = ({
             <select
               value={selectedLiveChatId}
               onChange={(e) => setSelectedLiveChatId(e.target.value)}
-              className="rounded-lg bg-[#090C12] px-3 py-2 text-xs text-white panel-border"
+              className="rounded-lg bg-[#060F1E] px-3 py-2 text-xs text-white panel-border"
             >
               {youtubeBroadcasts.map((b) => (
                 <option key={b.id} value={b.snippet?.liveChatId || ''}>
@@ -1662,7 +1662,7 @@ export const LiveStudioView: React.FC<LiveStudioViewProps> = ({
                 className={`rounded-md px-3 py-1.5 text-xs font-medium capitalize ${
                   chatFilter === p
                     ? 'bg-[#1D273B] text-white'
-                    : 'bg-[#090C12] text-[#94A3B8] panel-border'
+                    : 'bg-[#060F1E] text-[#94A3B8] panel-border'
                 }`}
               >
                 {p}
@@ -1673,11 +1673,11 @@ export const LiveStudioView: React.FC<LiveStudioViewProps> = ({
               value={chatSearch}
               onChange={(e) => setChatSearch(e.target.value)}
               placeholder="Filter messages..."
-              className="rounded-lg bg-[#090C12] px-3 py-1.5 text-xs text-white placeholder-[#475569] panel-border"
+              className="rounded-lg bg-[#060F1E] px-3 py-1.5 text-xs text-white placeholder-[#475569] panel-border"
             />
           </div>
 
-          <div className="min-h-[260px] rounded-lg bg-[#090C12] p-4 panel-border space-y-2.5">
+          <div className="min-h-[260px] rounded-lg bg-[#060F1E] p-4 panel-border space-y-2.5">
             {filteredChat.length === 0 ? (
               <div className="flex h-[220px] flex-col items-center justify-center text-center">
                 <MessageSquare className="h-6 w-6 text-[#475569] mb-2" />
@@ -1690,7 +1690,7 @@ export const LiveStudioView: React.FC<LiveStudioViewProps> = ({
               filteredChat.map((msg) => (
                 <div key={msg.id} className="flex items-start justify-between gap-3 text-xs border-b border-white/6 pb-2">
                   <div>
-                    <span className="font-semibold text-[#60A5FA] capitalize">{msg.platform}</span>
+                    <span className="font-semibold text-[#38BDF8] capitalize">{msg.platform}</span>
                     <span className="mx-1.5 text-[#475569]">·</span>
                     <span className="font-semibold text-white">{msg.author}</span>
                     <p className="mt-0.5 text-[#CBD5E1]">{msg.text}</p>
@@ -1736,7 +1736,7 @@ export const LiveStudioView: React.FC<LiveStudioViewProps> = ({
 
       {tab === 'recordings' && (
         <div className="space-y-4">
-          <div className="rounded-xl bg-[#0D1017] p-5 panel-border flex flex-wrap items-center justify-between gap-4">
+          <div className="rounded-xl bg-[#081322] p-5 panel-border flex flex-wrap items-center justify-between gap-4">
             <div className="space-y-1">
               <h2 className="text-base font-semibold text-white">Simultaneous Recording Manager</h2>
               <p className="text-xs text-[#94A3B8]">
@@ -1752,7 +1752,7 @@ export const LiveStudioView: React.FC<LiveStudioViewProps> = ({
                 type="button"
                 onClick={onToggleRecord}
                 className={`rounded-lg px-4 py-2 text-xs font-medium text-white ${
-                  isRecording ? 'bg-[#DC2626]' : 'bg-[#3B82F6] hover:bg-[#2563EB]'
+                  isRecording ? 'bg-[#DC2626]' : 'bg-[#0EA5E9] hover:bg-[#0284C7]'
                 }`}
               >
                 {isRecording ? 'Stop Recording' : 'Start Recording'}
@@ -1761,13 +1761,13 @@ export const LiveStudioView: React.FC<LiveStudioViewProps> = ({
           </div>
 
           {recordings.length === 0 ? (
-            <div className="rounded-xl bg-[#0D1017] p-10 text-center panel-border text-xs text-[#64748B]">
+            <div className="rounded-xl bg-[#081322] p-10 text-center panel-border text-xs text-[#64748B]">
               Captured live recordings and screenshots appear here for download and management.
             </div>
           ) : (
             <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
               {recordings.map((rec) => (
-                <div key={rec.id} className="rounded-xl bg-[#0D1017] p-4 panel-border space-y-2">
+                <div key={rec.id} className="rounded-xl bg-[#081322] p-4 panel-border space-y-2">
                   <p className="text-xs font-medium text-white truncate">{rec.name}</p>
                   <p className="text-[11px] font-mono tabular-nums text-[#64748B]">
                     {formatBytes(rec.sizeBytes)} · {rec.resolution} · {rec.codec}
@@ -1776,7 +1776,7 @@ export const LiveStudioView: React.FC<LiveStudioViewProps> = ({
                     <a
                       href={rec.url}
                       download={rec.name}
-                      className="rounded-md bg-[#161E2E] px-2.5 py-1 text-[11px] text-white panel-border"
+                      className="rounded-md bg-[#112540] px-2.5 py-1 text-[11px] text-white panel-border"
                     >
                       Download
                     </a>
@@ -1798,7 +1798,7 @@ export const LiveStudioView: React.FC<LiveStudioViewProps> = ({
       {tab === 'analytics' && (
         <div className="space-y-6">
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-            <div className="rounded-xl bg-[#0D1017] p-5 panel-border">
+            <div className="rounded-xl bg-[#081322] p-5 panel-border">
               <p className="text-xs text-[#94A3B8]">Live FPS</p>
               <p className="mt-2 font-mono text-2xl font-medium tabular-nums text-white">
                 {stream ? telemetry.currentFps : '—'}
@@ -1807,7 +1807,7 @@ export const LiveStudioView: React.FC<LiveStudioViewProps> = ({
                 Avg {stream ? telemetry.averageFps : '—'} FPS
               </p>
             </div>
-            <div className="rounded-xl bg-[#0D1017] p-5 panel-border">
+            <div className="rounded-xl bg-[#081322] p-5 panel-border">
               <p className="text-xs text-[#94A3B8]">Dropped Frames</p>
               <p className="mt-2 font-mono text-2xl font-medium tabular-nums text-white">
                 {stream ? telemetry.droppedFrames : '—'}
@@ -1816,7 +1816,7 @@ export const LiveStudioView: React.FC<LiveStudioViewProps> = ({
                 Reconnect count: {session?.reconnectCount ?? 0}
               </p>
             </div>
-            <div className="rounded-xl bg-[#0D1017] p-5 panel-border">
+            <div className="rounded-xl bg-[#081322] p-5 panel-border">
               <p className="text-xs text-[#94A3B8]">Host CPU</p>
               <p className="mt-2 font-mono text-2xl font-medium tabular-nums text-white">
                 {systemStatus ? `${systemStatus.cpu.usagePercent.toFixed(1)}%` : '—'}
@@ -1825,7 +1825,7 @@ export const LiveStudioView: React.FC<LiveStudioViewProps> = ({
                 Encoder: {effectiveEncoder.toUpperCase()}
               </p>
             </div>
-            <div className="rounded-xl bg-[#0D1017] p-5 panel-border">
+            <div className="rounded-xl bg-[#081322] p-5 panel-border">
               <p className="text-xs text-[#94A3B8]">Configured Output</p>
               <p className="mt-2 font-mono text-2xl font-medium tabular-nums text-white">
                 {config.bitrateMbps} Mbps
@@ -1836,7 +1836,7 @@ export const LiveStudioView: React.FC<LiveStudioViewProps> = ({
             </div>
           </div>
 
-          <div className="rounded-xl bg-[#0D1017] p-6 panel-border">
+          <div className="rounded-xl bg-[#081322] p-6 panel-border">
             <h3 className="text-sm font-semibold text-white">Recent Frame Rate Samples (Live)</h3>
             {fpsHistory.length === 0 ? (
               <p className="mt-4 text-xs text-[#64748B]">
@@ -1851,7 +1851,7 @@ export const LiveStudioView: React.FC<LiveStudioViewProps> = ({
                       key={idx}
                       style={{ height: `${pct}%` }}
                       title={`${val} FPS`}
-                      className="flex-1 rounded-t bg-[#3B82F6]/80"
+                      className="flex-1 rounded-t bg-[#0EA5E9]/80"
                     />
                   );
                 })}
@@ -1862,7 +1862,7 @@ export const LiveStudioView: React.FC<LiveStudioViewProps> = ({
       )}
 
       {tab === 'settings' && (
-        <div className="rounded-xl bg-[#0D1017] p-6 panel-border space-y-5">
+        <div className="rounded-xl bg-[#081322] p-6 panel-border space-y-5">
           <div>
             <h2 className="text-base font-semibold text-white">Encoding & Broadcast Settings</h2>
             <p className="text-xs text-[#94A3B8]">
@@ -1877,7 +1877,7 @@ export const LiveStudioView: React.FC<LiveStudioViewProps> = ({
                 onChange={(e) =>
                   setConfig((c) => ({ ...c, resolution: e.target.value as LiveStreamConfig['resolution'] }))
                 }
-                className="mt-1 w-full rounded-lg bg-[#090C12] px-3 py-2 text-xs text-white panel-border"
+                className="mt-1 w-full rounded-lg bg-[#060F1E] px-3 py-2 text-xs text-white panel-border"
               >
                 <option value="720p">720p</option>
                 <option value="1080p">1080p</option>
@@ -1892,7 +1892,7 @@ export const LiveStudioView: React.FC<LiveStudioViewProps> = ({
                 onChange={(e) =>
                   setConfig((c) => ({ ...c, fps: Number(e.target.value) as LiveStreamConfig['fps'] }))
                 }
-                className="mt-1 w-full rounded-lg bg-[#090C12] px-3 py-2 text-xs text-white panel-border"
+                className="mt-1 w-full rounded-lg bg-[#060F1E] px-3 py-2 text-xs text-white panel-border"
               >
                 <option value={30}>30 FPS</option>
                 <option value={60}>60 FPS</option>
@@ -1909,7 +1909,7 @@ export const LiveStudioView: React.FC<LiveStudioViewProps> = ({
                     if (e.target.value === 'custom') setConfig((c) => ({ ...c, customBitrate: true }));
                     else setConfig((c) => ({ ...c, bitrateMbps: Number(e.target.value), customBitrate: false }));
                   }}
-                  className="w-1/2 rounded-lg bg-[#090C12] px-2 py-2 text-xs text-white panel-border"
+                  className="w-1/2 rounded-lg bg-[#060F1E] px-2 py-2 text-xs text-white panel-border"
                 >
                   {[2, 4, 6, 8, 12, 20].map((v) => (
                     <option key={v} value={v}>
@@ -1930,7 +1930,7 @@ export const LiveStudioView: React.FC<LiveStudioViewProps> = ({
                       customBitrate: true,
                     }))
                   }
-                  className="w-1/2 rounded-lg bg-[#090C12] px-2 py-2 font-mono tabular-nums text-xs text-white panel-border"
+                  className="w-1/2 rounded-lg bg-[#060F1E] px-2 py-2 font-mono tabular-nums text-xs text-white panel-border"
                 />
               </div>
             </label>
@@ -1942,7 +1942,7 @@ export const LiveStudioView: React.FC<LiveStudioViewProps> = ({
                 onChange={(e) =>
                   setConfig((c) => ({ ...c, encoder: e.target.value as LiveEncoderId }))
                 }
-                className="mt-1 w-full rounded-lg bg-[#090C12] px-3 py-2 text-xs text-white panel-border disabled:opacity-50"
+                className="mt-1 w-full rounded-lg bg-[#060F1E] px-3 py-2 text-xs text-white panel-border disabled:opacity-50"
               >
                 <option value="nvenc">NVIDIA NVENC</option>
                 <option value="qsv">Intel Quick Sync</option>
@@ -1957,7 +1957,7 @@ export const LiveStudioView: React.FC<LiveStudioViewProps> = ({
                 onChange={(e) =>
                   setConfig((c) => ({ ...c, codec: e.target.value as LiveCodecId }))
                 }
-                className="mt-1 w-full rounded-lg bg-[#090C12] px-3 py-2 text-xs text-white panel-border"
+                className="mt-1 w-full rounded-lg bg-[#060F1E] px-3 py-2 text-xs text-white panel-border"
               >
                 <option value="h264">H.264 (Widest support)</option>
                 <option value="hevc">HEVC / H.265</option>
@@ -1974,7 +1974,7 @@ export const LiveStudioView: React.FC<LiveStudioViewProps> = ({
                     recordingContainer: e.target.value as 'mp4' | 'mkv',
                   }))
                 }
-                className="mt-1 w-full rounded-lg bg-[#090C12] px-3 py-2 text-xs text-white panel-border"
+                className="mt-1 w-full rounded-lg bg-[#060F1E] px-3 py-2 text-xs text-white panel-border"
               >
                 <option value="mp4">MP4</option>
                 <option value="mkv">MKV (Crash-safe recovery)</option>
@@ -1988,7 +1988,7 @@ export const LiveStudioView: React.FC<LiveStudioViewProps> = ({
                 type="checkbox"
                 checked={config.autoEncoder}
                 onChange={(e) => setConfig((c) => ({ ...c, autoEncoder: e.target.checked }))}
-                className="h-4 w-4 rounded accent-[#3B82F6]"
+                className="h-4 w-4 rounded accent-[#0EA5E9]"
               />
               Auto-select compatible hardware encoder
             </label>
@@ -1997,7 +1997,7 @@ export const LiveStudioView: React.FC<LiveStudioViewProps> = ({
                 type="checkbox"
                 checked={config.autoReconnect}
                 onChange={(e) => setConfig((c) => ({ ...c, autoReconnect: e.target.checked }))}
-                className="h-4 w-4 rounded accent-[#3B82F6]"
+                className="h-4 w-4 rounded accent-[#0EA5E9]"
               />
               Auto-reconnect on network interruption
             </label>
@@ -2008,7 +2008,7 @@ export const LiveStudioView: React.FC<LiveStudioViewProps> = ({
                 onChange={(e) =>
                   setConfig((c) => ({ ...c, recordSimultaneously: e.target.checked }))
                 }
-                className="h-4 w-4 rounded accent-[#7C3AED]"
+                className="h-4 w-4 rounded accent-[#0D9488]"
               />
               Record locally while streaming live
             </label>
@@ -2019,7 +2019,7 @@ export const LiveStudioView: React.FC<LiveStudioViewProps> = ({
                 onChange={(e) =>
                   setConfig((c) => ({ ...c, separateAudioTracks: e.target.checked }))
                 }
-                className="h-4 w-4 rounded accent-[#7C3AED]"
+                className="h-4 w-4 rounded accent-[#0D9488]"
               />
               Save separate audio tracks (FFmpeg profile)
             </label>

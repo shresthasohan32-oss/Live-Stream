@@ -508,7 +508,7 @@ export const LiveAccountsTab: React.FC<LiveAccountsTabProps> = ({
   return (
     <div className="space-y-6">
       {/* Synced Creator Identity & Studio Overview Banner */}
-      <div className="rounded-xl bg-[#0D1017] p-5 panel-border flex flex-wrap items-center justify-between gap-4">
+      <div className="rounded-xl bg-[#081322] p-5 panel-border flex flex-wrap items-center justify-between gap-4">
         <div className="flex items-center gap-3.5 min-w-0">
           {defaultCreatorAvatar ? (
             <img
@@ -518,7 +518,7 @@ export const LiveAccountsTab: React.FC<LiveAccountsTabProps> = ({
               className="h-11 w-11 rounded-full object-cover border border-white/15 shrink-0"
             />
           ) : (
-            <div className="h-11 w-11 rounded-full bg-[#161E2E] border border-white/10 flex items-center justify-center shrink-0">
+            <div className="h-11 w-11 rounded-full bg-[#112540] border border-white/10 flex items-center justify-center shrink-0">
               <ShieldCheck className="h-5 w-5 text-[#4ADE80]" />
             </div>
           )}
@@ -545,7 +545,7 @@ export const LiveAccountsTab: React.FC<LiveAccountsTabProps> = ({
                   const yt = providers.find((p) => p.id === 'youtube');
                   if (yt) handleOAuthConnect(yt);
                 }}
-                className="inline-flex items-center gap-1.5 rounded-lg bg-[#3B82F6] px-3.5 py-2 text-xs font-medium text-white hover:bg-[#2563EB] disabled:opacity-60 whitespace-nowrap"
+                className="inline-flex items-center gap-1.5 rounded-lg bg-[#0EA5E9] px-3.5 py-2 text-xs font-medium text-white hover:bg-[#0284C7] disabled:opacity-60 whitespace-nowrap"
               >
                 <Link2 className="h-3.5 w-3.5" />
                 {connectingPlatform === 'youtube'
@@ -558,7 +558,7 @@ export const LiveAccountsTab: React.FC<LiveAccountsTabProps> = ({
               type="button"
               disabled={Boolean(checkingMap.all)}
               onClick={() => handleCheckEligibility()}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-[#161E2E] px-3 py-2 text-xs font-medium text-white panel-border hover:bg-[#1E2940] disabled:opacity-60 whitespace-nowrap"
+              className="inline-flex items-center gap-1.5 rounded-lg bg-[#112540] px-3 py-2 text-xs font-medium text-white panel-border hover:bg-[#1E2940] disabled:opacity-60 whitespace-nowrap"
             >
               <RefreshCw className={`h-3.5 w-3.5 ${checkingMap.all ? 'animate-spin' : ''}`} />
               {checkingMap.all ? 'Checking...' : 'Refresh Eligibility'}
@@ -571,7 +571,7 @@ export const LiveAccountsTab: React.FC<LiveAccountsTabProps> = ({
                 ?.writeText(effectiveCallback)
                 .then(() => onNotify('Copied OAuth callback URL for developer Secrets setup.', 'info'));
             }}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-[#090C12] px-3 py-2 text-xs text-[#94A3B8] hover:text-white panel-border whitespace-nowrap"
+            className="inline-flex items-center gap-1.5 rounded-lg bg-[#060F1E] px-3 py-2 text-xs text-[#94A3B8] hover:text-white panel-border whitespace-nowrap"
             title={`Copy OAuth Callback URL (${effectiveCallback})`}
           >
             <Copy className="h-3.5 w-3.5" />
@@ -636,7 +636,7 @@ export const LiveAccountsTab: React.FC<LiveAccountsTabProps> = ({
           return (
             <div
               key={provider.id}
-              className="rounded-xl bg-[#0D1017] p-5 panel-border flex flex-col justify-between gap-4"
+              className="rounded-xl bg-[#081322] p-5 panel-border flex flex-col justify-between gap-4"
             >
               <div className="space-y-3.5">
                 {/* Card Header: Logo + Title + Independent Connection Status */}
@@ -696,7 +696,7 @@ export const LiveAccountsTab: React.FC<LiveAccountsTabProps> = ({
                     className={`rounded-lg border px-3 py-2.5 text-xs ${
                       scopedNotice.tone === 'error'
                         ? 'bg-[#DC2626]/12 border-[#DC2626]/30 text-[#FCA5A5]'
-                        : 'bg-[#3B82F6]/10 border-[#3B82F6]/30 text-[#93C5FD]'
+                        : 'bg-[#0EA5E9]/10 border-[#0EA5E9]/30 text-[#93C5FD]'
                     }`}
                   >
                     {scopedNotice.message}
@@ -705,7 +705,7 @@ export const LiveAccountsTab: React.FC<LiveAccountsTabProps> = ({
 
                 {/* Separated Identity vs Streaming Permissions Row */}
                 {isGoogleIdentity ? (
-                  <div className="rounded-lg bg-[#090C12] px-3 py-2.5 panel-border space-y-1">
+                  <div className="rounded-lg bg-[#060F1E] px-3 py-2.5 panel-border space-y-1">
                     <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
                       <span className="text-[#94A3B8]">Identity Verification</span>
                       <span
@@ -733,7 +733,7 @@ export const LiveAccountsTab: React.FC<LiveAccountsTabProps> = ({
                   </div>
                 ) : (
                   (primaryAccount || !provider.oauthSupported || provider.configured) && (
-                    <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-[#090C12] px-3 py-2.5 panel-border">
+                    <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-[#060F1E] px-3 py-2.5 panel-border">
                       <div className="text-xs text-[#94A3B8]">Streaming Permissions &amp; LIVE Status</div>
                       <EligibilityStatusTag status={displayEligibilityStatus} />
                     </div>
@@ -750,7 +750,7 @@ export const LiveAccountsTab: React.FC<LiveAccountsTabProps> = ({
                       return (
                         <div
                           key={acc.accountId}
-                          className="rounded-lg bg-[#121722] p-3.5 panel-border space-y-2.5"
+                          className="rounded-lg bg-[#0D1D34] p-3.5 panel-border space-y-2.5"
                         >
                           <div className="flex items-center justify-between gap-3">
                             <div className="flex items-center gap-2.5 min-w-0">
@@ -787,7 +787,7 @@ export const LiveAccountsTab: React.FC<LiveAccountsTabProps> = ({
                                   )
                                 }
                                 title="Refresh status"
-                                className="rounded-md bg-[#161E2E] p-1.5 text-[#94A3B8] hover:text-white panel-border disabled:opacity-50"
+                                className="rounded-md bg-[#112540] p-1.5 text-[#94A3B8] hover:text-white panel-border disabled:opacity-50"
                               >
                                 <RefreshCw
                                   className={`h-3.5 w-3.5 ${isChecking ? 'animate-spin' : ''}`}
@@ -798,7 +798,7 @@ export const LiveAccountsTab: React.FC<LiveAccountsTabProps> = ({
                                 onClick={() =>
                                   handleDisconnect(provider.id as OAuthPlatformId, acc.accountId)
                                 }
-                                className="inline-flex items-center gap-1 rounded-md bg-[#161E2E] px-2.5 py-1.5 text-[11px] font-medium text-[#CBD5E1] hover:text-[#F87171] panel-border"
+                                className="inline-flex items-center gap-1 rounded-md bg-[#112540] px-2.5 py-1.5 text-[11px] font-medium text-[#CBD5E1] hover:text-[#F87171] panel-border"
                                 title="Disconnect account"
                               >
                                 <Unlink className="h-3 w-3" />
@@ -862,7 +862,7 @@ export const LiveAccountsTab: React.FC<LiveAccountsTabProps> = ({
 
                 {/* Studio Companion Profile Row (Zero Stream Key) */}
                 {isStudioLinked && connectedList.length === 0 && (
-                  <div className="rounded-lg bg-[#121722] p-3.5 panel-border flex items-center justify-between gap-3">
+                  <div className="rounded-lg bg-[#0D1D34] p-3.5 panel-border flex items-center justify-between gap-3">
                     <div className="flex items-center gap-2.5 min-w-0">
                       {defaultCreatorAvatar ? (
                         <img
@@ -887,7 +887,7 @@ export const LiveAccountsTab: React.FC<LiveAccountsTabProps> = ({
                       <button
                         type="button"
                         onClick={() => onOpenStudioStage(provider.id, preferredAspect)}
-                        className="inline-flex items-center gap-1 rounded-md bg-[#3B82F6] px-2.5 py-1.5 text-[11px] font-medium text-white hover:bg-[#2563EB]"
+                        className="inline-flex items-center gap-1 rounded-md bg-[#0EA5E9] px-2.5 py-1.5 text-[11px] font-medium text-white hover:bg-[#0284C7]"
                       >
                         <MonitorPlay className="h-3 w-3" />
                         Open Stage
@@ -895,7 +895,7 @@ export const LiveAccountsTab: React.FC<LiveAccountsTabProps> = ({
                       <button
                         type="button"
                         onClick={() => onToggleStudioCompanion(provider.id, false)}
-                        className="inline-flex items-center gap-1 rounded-md bg-[#161E2E] px-2 py-1.5 text-[11px] text-[#CBD5E1] hover:text-[#F87171] panel-border"
+                        className="inline-flex items-center gap-1 rounded-md bg-[#112540] px-2 py-1.5 text-[11px] text-[#CBD5E1] hover:text-[#F87171] panel-border"
                         title="Unlink Studio Companion"
                       >
                         <Unlink className="h-3 w-3" />
@@ -910,7 +910,7 @@ export const LiveAccountsTab: React.FC<LiveAccountsTabProps> = ({
                     {matchingDests.map((dest) => (
                       <div
                         key={dest.id}
-                        className="flex items-center justify-between gap-2 rounded-lg bg-[#090C12] px-3 py-2 panel-border text-[11px]"
+                        className="flex items-center justify-between gap-2 rounded-lg bg-[#060F1E] px-3 py-2 panel-border text-[11px]"
                       >
                         <div className="min-w-0">
                           <p className="font-medium text-white truncate">{dest.platformName}</p>
@@ -927,9 +927,9 @@ export const LiveAccountsTab: React.FC<LiveAccountsTabProps> = ({
 
                 {/* Zero-Key Studio Companion Drawer (shown instead of forcing stream keys) */}
                 {isCompanionOpen && (
-                  <div className="rounded-lg bg-[#090C12] p-4 panel-border space-y-3 text-xs">
+                  <div className="rounded-lg bg-[#060F1E] p-4 panel-border space-y-3 text-xs">
                     <div className="flex items-start gap-2.5">
-                      <Sparkles className="h-4 w-4 text-[#60A5FA] shrink-0 mt-0.5" />
+                      <Sparkles className="h-4 w-4 text-[#38BDF8] shrink-0 mt-0.5" />
                       <div className="space-y-1">
                         <p className="font-semibold text-white">
                           Stream to {provider.name} without a Stream Key
@@ -950,7 +950,7 @@ export const LiveAccountsTab: React.FC<LiveAccountsTabProps> = ({
                           setCompanionOpen((prev) => ({ ...prev, [provider.id]: false }));
                           onOpenStudioStage(provider.id, preferredAspect);
                         }}
-                        className="inline-flex items-center gap-1.5 rounded-lg bg-[#3B82F6] px-3 py-2 text-xs font-medium text-white hover:bg-[#2563EB]"
+                        className="inline-flex items-center gap-1.5 rounded-lg bg-[#0EA5E9] px-3 py-2 text-xs font-medium text-white hover:bg-[#0284C7]"
                       >
                         <MonitorPlay className="h-3.5 w-3.5" />
                         Link &amp; Open {preferredAspect} Studio Stage
@@ -963,7 +963,7 @@ export const LiveAccountsTab: React.FC<LiveAccountsTabProps> = ({
                             setCompanionOpen((prev) => ({ ...prev, [provider.id]: false }));
                             setQuickKeyOpen((prev) => ({ ...prev, [provider.id]: true }));
                           }}
-                          className="inline-flex items-center gap-1.5 rounded-lg bg-[#161E2E] px-3 py-2 text-xs font-medium text-[#CBD5E1] panel-border hover:bg-[#1E2940]"
+                          className="inline-flex items-center gap-1.5 rounded-lg bg-[#112540] px-3 py-2 text-xs font-medium text-[#CBD5E1] panel-border hover:bg-[#1E2940]"
                         >
                           <KeyRound className="h-3.5 w-3.5 text-[#94A3B8]" />
                           Use Stream Key Instead
@@ -975,7 +975,7 @@ export const LiveAccountsTab: React.FC<LiveAccountsTabProps> = ({
 
                 {/* Optional Stream Key Drawer (only when explicitly requested) */}
                 {isQuickKeyOpen && provider.manualRtmpSupported && provider.id !== 'custom' && (
-                  <div className="rounded-lg bg-[#090C12] p-3.5 panel-border space-y-2.5 text-xs">
+                  <div className="rounded-lg bg-[#060F1E] p-3.5 panel-border space-y-2.5 text-xs">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <span className="font-medium text-white">
                         Optional Stream Key ({provider.name})
@@ -985,7 +985,7 @@ export const LiveAccountsTab: React.FC<LiveAccountsTabProps> = ({
                           href={provider.creatorDashboardUrl}
                           target="_blank"
                           rel="noreferrer"
-                          className="inline-flex items-center gap-1 text-[11px] text-[#60A5FA] hover:text-white"
+                          className="inline-flex items-center gap-1 text-[11px] text-[#38BDF8] hover:text-white"
                         >
                           Get Stream Key
                           <ExternalLink className="h-3 w-3" />
@@ -1007,13 +1007,13 @@ export const LiveAccountsTab: React.FC<LiveAccountsTabProps> = ({
                           }))
                         }
                         placeholder={`Paste ${provider.name} stream key`}
-                        className="flex-1 min-w-0 rounded-lg bg-[#121722] px-3 py-2 font-mono text-xs text-white panel-border"
+                        className="flex-1 min-w-0 rounded-lg bg-[#0D1D34] px-3 py-2 font-mono text-xs text-white panel-border"
                       />
                       <button
                         type="button"
                         disabled={Boolean(quickKeySaving[provider.id])}
                         onClick={() => handleQuickSaveKey(provider)}
-                        className="rounded-lg bg-[#3B82F6] px-3 py-2 text-xs font-medium text-white hover:bg-[#2563EB] disabled:opacity-60 whitespace-nowrap shrink-0"
+                        className="rounded-lg bg-[#0EA5E9] px-3 py-2 text-xs font-medium text-white hover:bg-[#0284C7] disabled:opacity-60 whitespace-nowrap shrink-0"
                       >
                         {quickKeySaving[provider.id] ? 'Saving...' : 'Save Key'}
                       </button>
@@ -1023,7 +1023,7 @@ export const LiveAccountsTab: React.FC<LiveAccountsTabProps> = ({
 
                 {/* Expandable Setup Guide */}
                 {guideOpen && (
-                  <div className="rounded-lg bg-[#090C12] p-3.5 panel-border space-y-2 text-xs">
+                  <div className="rounded-lg bg-[#060F1E] p-3.5 panel-border space-y-2 text-xs">
                     <p className="font-medium text-white">{provider.name} Setup Guide</p>
                     <ol className="list-decimal list-inside space-y-1 text-[#94A3B8]">
                       {provider.setupSteps.map((step, i) => (
@@ -1056,7 +1056,7 @@ export const LiveAccountsTab: React.FC<LiveAccountsTabProps> = ({
                     type="button"
                     disabled={isOAuthBusy}
                     onClick={() => handleOAuthConnect(provider)}
-                    className="inline-flex items-center gap-1.5 rounded-lg bg-[#3B82F6] px-3.5 py-2 text-xs font-medium text-white hover:bg-[#2563EB] disabled:opacity-60 whitespace-nowrap"
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-[#0EA5E9] px-3.5 py-2 text-xs font-medium text-white hover:bg-[#0284C7] disabled:opacity-60 whitespace-nowrap"
                   >
                     {isOAuthBusy ? (
                       <RefreshCw className="h-3.5 w-3.5 animate-spin" />
@@ -1080,7 +1080,7 @@ export const LiveAccountsTab: React.FC<LiveAccountsTabProps> = ({
                       onToggleStudioCompanion(provider.id, true);
                       onOpenStudioStage(provider.id, preferredAspect);
                     }}
-                    className="inline-flex items-center gap-1.5 rounded-lg bg-[#3B82F6] px-3.5 py-2 text-xs font-medium text-white hover:bg-[#2563EB] whitespace-nowrap"
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-[#0EA5E9] px-3.5 py-2 text-xs font-medium text-white hover:bg-[#0284C7] whitespace-nowrap"
                   >
                     <MonitorPlay className="h-3.5 w-3.5" />
                     Link {preferredAspect} Studio
@@ -1091,9 +1091,9 @@ export const LiveAccountsTab: React.FC<LiveAccountsTabProps> = ({
                   <button
                     type="button"
                     onClick={() => handlePrefillPreset(provider)}
-                    className="inline-flex items-center gap-1.5 rounded-lg bg-[#161E2E] px-3.5 py-2 text-xs font-medium text-[#E2E8F0] panel-border hover:bg-[#1E2940] whitespace-nowrap"
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-[#112540] px-3.5 py-2 text-xs font-medium text-[#E2E8F0] panel-border hover:bg-[#1E2940] whitespace-nowrap"
                   >
-                    <Plus className="h-3.5 w-3.5 text-[#60A5FA]" />
+                    <Plus className="h-3.5 w-3.5 text-[#38BDF8]" />
                     Configure Custom RTMP
                   </button>
                 )}
@@ -1102,10 +1102,10 @@ export const LiveAccountsTab: React.FC<LiveAccountsTabProps> = ({
                   <button
                     type="button"
                     onClick={() => onApplyPlatformConfig(provider.id)}
-                    className="inline-flex items-center gap-1.5 rounded-lg bg-[#161E2E] px-3 py-2 text-xs font-medium text-[#CBD5E1] panel-border hover:bg-[#1E2940] whitespace-nowrap"
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-[#112540] px-3 py-2 text-xs font-medium text-[#CBD5E1] panel-border hover:bg-[#1E2940] whitespace-nowrap"
                     title="Load supported resolution, FPS, and bitrate settings for this platform"
                   >
-                    <Sliders className="h-3.5 w-3.5 text-[#A78BFA]" />
+                    <Sliders className="h-3.5 w-3.5 text-[#5EEAD4]" />
                     Auto-Config
                   </button>
                 )}
@@ -1155,7 +1155,7 @@ export const LiveAccountsTab: React.FC<LiveAccountsTabProps> = ({
         <form
           ref={vaultFormRef}
           onSubmit={handleAddRtmp}
-          className="xl:col-span-5 rounded-xl bg-[#0D1017] p-6 panel-border space-y-4"
+          className="xl:col-span-5 rounded-xl bg-[#081322] p-6 panel-border space-y-4"
         >
           <div>
             <h3 className="text-base font-semibold text-white">
@@ -1174,7 +1174,7 @@ export const LiveAccountsTab: React.FC<LiveAccountsTabProps> = ({
                 value={platformName}
                 onChange={(e) => setPlatformName(e.target.value)}
                 placeholder="Kick / Instagram / Custom"
-                className="mt-1 w-full rounded-lg bg-[#090C12] px-3 py-2 text-xs text-white panel-border"
+                className="mt-1 w-full rounded-lg bg-[#060F1E] px-3 py-2 text-xs text-white panel-border"
               />
             </label>
             <label className="block text-[#94A3B8]">
@@ -1194,7 +1194,7 @@ export const LiveAccountsTab: React.FC<LiveAccountsTabProps> = ({
                     setRtmpBitrate(found.recommendedConfig.recommendedBitrateMbps);
                   }
                 }}
-                className="mt-1 w-full rounded-lg bg-[#090C12] px-3 py-2 text-xs text-white panel-border"
+                className="mt-1 w-full rounded-lg bg-[#060F1E] px-3 py-2 text-xs text-white panel-border"
               >
                 <option value="custom">Custom RTMP/RTMPS</option>
                 <option value="youtube">YouTube Live</option>
@@ -1213,7 +1213,7 @@ export const LiveAccountsTab: React.FC<LiveAccountsTabProps> = ({
                 value={serverUrl}
                 onChange={(e) => setServerUrl(e.target.value)}
                 placeholder="rtmps://live.example.com/app"
-                className="mt-1 w-full rounded-lg bg-[#090C12] px-3 py-2 font-mono text-xs text-white panel-border"
+                className="mt-1 w-full rounded-lg bg-[#060F1E] px-3 py-2 font-mono text-xs text-white panel-border"
               />
             </label>
             <label className="sm:col-span-2 block text-[#94A3B8]">
@@ -1225,7 +1225,7 @@ export const LiveAccountsTab: React.FC<LiveAccountsTabProps> = ({
                 value={streamKey}
                 onChange={(e) => setStreamKey(e.target.value)}
                 placeholder="Paste platform stream key"
-                className="mt-1 w-full rounded-lg bg-[#090C12] px-3 py-2 font-mono text-xs text-white panel-border"
+                className="mt-1 w-full rounded-lg bg-[#060F1E] px-3 py-2 font-mono text-xs text-white panel-border"
               />
             </label>
             <label className="block text-[#94A3B8]">
@@ -1233,7 +1233,7 @@ export const LiveAccountsTab: React.FC<LiveAccountsTabProps> = ({
               <select
                 value={rtmpRes}
                 onChange={(e) => setRtmpRes(e.target.value as typeof rtmpRes)}
-                className="mt-1 w-full rounded-lg bg-[#090C12] px-3 py-2 text-xs text-white panel-border"
+                className="mt-1 w-full rounded-lg bg-[#060F1E] px-3 py-2 text-xs text-white panel-border"
               >
                 <option value="720p">720p</option>
                 <option value="1080p">1080p</option>
@@ -1247,7 +1247,7 @@ export const LiveAccountsTab: React.FC<LiveAccountsTabProps> = ({
                 <select
                   value={rtmpFps}
                   onChange={(e) => setRtmpFps(Number(e.target.value) as typeof rtmpFps)}
-                  className="w-1/2 rounded-lg bg-[#090C12] px-2 py-2 font-mono text-xs text-white panel-border"
+                  className="w-1/2 rounded-lg bg-[#060F1E] px-2 py-2 font-mono text-xs text-white panel-border"
                 >
                   <option value={30}>30</option>
                   <option value={60}>60</option>
@@ -1260,7 +1260,7 @@ export const LiveAccountsTab: React.FC<LiveAccountsTabProps> = ({
                   max={80}
                   value={rtmpBitrate}
                   onChange={(e) => setRtmpBitrate(Number(e.target.value) || 6)}
-                  className="w-1/2 rounded-lg bg-[#090C12] px-2 py-2 font-mono tabular-nums text-xs text-white panel-border"
+                  className="w-1/2 rounded-lg bg-[#060F1E] px-2 py-2 font-mono tabular-nums text-xs text-white panel-border"
                 />
               </div>
             </label>
@@ -1268,14 +1268,14 @@ export const LiveAccountsTab: React.FC<LiveAccountsTabProps> = ({
           <button
             type="submit"
             disabled={savingRtmp}
-            className="w-full inline-flex items-center justify-center gap-1.5 rounded-lg bg-[#3B82F6] px-4 py-2.5 text-xs font-medium text-white hover:bg-[#2563EB] disabled:opacity-60"
+            className="w-full inline-flex items-center justify-center gap-1.5 rounded-lg bg-[#0EA5E9] px-4 py-2.5 text-xs font-medium text-white hover:bg-[#0284C7] disabled:opacity-60"
           >
             <Plus className="h-3.5 w-3.5" />
             {savingRtmp ? 'Encrypting & Saving...' : 'Save Encrypted Destination'}
           </button>
         </form>
 
-        <div className="xl:col-span-7 rounded-xl bg-[#0D1017] p-6 panel-border">
+        <div className="xl:col-span-7 rounded-xl bg-[#081322] p-6 panel-border">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <h3 className="text-base font-semibold text-white">Saved Streaming Destinations</h3>
@@ -1288,7 +1288,7 @@ export const LiveAccountsTab: React.FC<LiveAccountsTabProps> = ({
                 type="button"
                 disabled={validatingVault}
                 onClick={handleValidateVaultHealth}
-                className="inline-flex items-center gap-1.5 rounded-lg bg-[#161E2E] px-3 py-1.5 text-xs font-medium text-white panel-border hover:bg-[#1E2940] disabled:opacity-60 whitespace-nowrap"
+                className="inline-flex items-center gap-1.5 rounded-lg bg-[#112540] px-3 py-1.5 text-xs font-medium text-white panel-border hover:bg-[#1E2940] disabled:opacity-60 whitespace-nowrap"
               >
                 <Activity className={`h-3.5 w-3.5 text-[#4ADE80] ${validatingVault ? 'animate-pulse' : ''}`} />
                 {validatingVault ? 'Validating...' : 'Validate All Health'}
@@ -1296,7 +1296,7 @@ export const LiveAccountsTab: React.FC<LiveAccountsTabProps> = ({
             )}
           </div>
           {destinations.length === 0 ? (
-            <div className="mt-5 rounded-lg bg-[#090C12] p-8 text-center panel-border">
+            <div className="mt-5 rounded-lg bg-[#060F1E] p-8 text-center panel-border">
               <p className="text-sm font-medium text-[#E2E8F0]">No streaming destinations saved yet</p>
               <p className="mt-1 text-xs text-[#64748B]">
                 Connect YouTube or Twitch via OAuth to auto-sync ingest keys, or choose Kick,
@@ -1308,7 +1308,7 @@ export const LiveAccountsTab: React.FC<LiveAccountsTabProps> = ({
               {destinations.map((dest) => (
                 <div
                   key={dest.id}
-                  className="flex flex-wrap items-center justify-between gap-3 rounded-lg bg-[#121722] p-3.5 panel-border"
+                  className="flex flex-wrap items-center justify-between gap-3 rounded-lg bg-[#0D1D34] p-3.5 panel-border"
                 >
                   <div className="flex items-center gap-3 min-w-0">
                     <PlatformLogo platform={dest.platformType} className="h-8 w-8" />

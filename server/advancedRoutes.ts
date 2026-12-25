@@ -57,6 +57,7 @@ import {
   findRequiredPlanForFeature,
   getEffectiveEntitlements,
   getEsewaGatewayStatus,
+  getKhaltiGatewayStatus,
   getOrCreateEsewaOrder,
   getPaymentById,
   getPaymentByRef,
@@ -1292,6 +1293,154 @@ export function registerAdvancedRoutes(app: express.Express, deps: RouteDeps): v
       note: 'Payment was cancelled or failed on eSewa checkout.',
     });
     res.json({ ok: true, payment: out.payment });
+  });
+
+  // Unified automatic payment detection endpoint polled by the client every 5s.
+  // Authoritatively verifies eSewa ePay v2 / Khalti ePayment v2 when merchant API keys are configured,
+  // or reports instant status changes when an administrator confirms a static QR order.
+  app.post('/api/payments/auto-check', requireAuth, async (req: AuthedReq, res) => {
+    const user = req.authUser!;
+    const ref =
+      typeof req.body?.orderRef === 'string'
+        ? req.body.orderRef.trim()
+        : typeof req.body?.transactionUuid === 'string'
+          ? req.body.transactionUuid.trim()
+          : '';
+    if (!ref) {
+      res.status(400).json({ error: 'Order reference is required.' });
+      return;
+    }
+
+    const payment = getPaymentByRef(ref);
+    if (!payment || (payment.userId !== user.id && user.role !== 'admin')) {
+      res.status(404).json({ error: 'Order not found.' });
+      return;
+    }
+
+    if (payment.status === 'successful') {
+      res.json({
+        verified: true,
+        status: 'successful',
+        payment,
+        subscription: getUserSubscription(payment.userId),
+        effectivePlan: getEffectiveEntitlements(payment.userId, user.role).plan,
+      });
+      return;
+    }
+
+    if (payment.status === 'expired' || new Date(payment.expiresAt).getTime() <= Date.now()) {
+      const exp = finalizeEsewaPayment(payment.id, 'expired', {
+        note: 'Order expired before payment confirmation completed.',
+      });
+      res.json({ verified: false, status: 'expired', payment: exp.payment });
+      return;
+    }
+
+    // 1. Automatic eSewa ePay v2 server-to-server verification
+    const esewa = getEsewaGatewayStatus();
+    if (payment.provider === 'esewa' && esewa.apiConfigured) {
+      const productCode = (process.env.ESEWA_PRODUCT_CODE || '').trim();
+      const statusUrl = new URL(esewa.statusUrl);
+      statusUrl.searchParams.set('product_code', productCode);
+      statusUrl.searchParams.set('total_amount', String(payment.totalNpr));
+      statusUrl.searchParams.set('transaction_uuid', payment.externalRef);
+
+      try {
+        const checkRes = await fetch(statusUrl.toString());
+        if (checkRes.ok) {
+          const checkData = (await checkRes.json()) as {
+            status?: string;
+            total_amount?: string | number;
+            transaction_code?: string;
+          };
+          const verifiedAmount = Math.round(Number(String(checkData.total_amount || 0).replace(/,/g, '')));
+          const statusUpper = String(checkData.status || '').toUpperCase();
+
+          if (statusUpper === 'COMPLETE' && verifiedAmount === payment.totalNpr) {
+            const done = finalizeEsewaPayment(payment.id, 'successful', {
+              providerTxnId: checkData.transaction_code || payment.externalRef,
+              note: 'Automatically detected and verified via eSewa Status Check API.',
+              snapshot: checkData as Record<string, unknown>,
+            });
+            if (!done.duplicate) {
+              appendAuditLog(
+                'payment',
+                'info',
+                user.id,
+                `Auto-detected eSewa payment ${payment.invoiceNumber} -> activated ${payment.planId}`
+              );
+              res.json({
+                verified: true,
+                status: 'successful',
+                autoDetected: true,
+                payment: done.payment,
+                subscription: done.subscription,
+                effectivePlan: getEffectiveEntitlements(payment.userId, user.role).plan,
+              });
+              return;
+            }
+          }
+        }
+      } catch {
+        // Silent retry on next poll tick
+      }
+      res.json({ verified: false, status: payment.status, autoDetectMode: 'api', payment });
+      return;
+    }
+
+    // 2. Automatic Khalti ePayment v2 server-to-server lookup (requires pidx in providerTxnId)
+    const khalti = getKhaltiGatewayStatus();
+    if (payment.provider === 'khalti' && khalti.apiConfigured && payment.providerTxnId) {
+      const secretKey = (process.env.KHALTI_SECRET_KEY || '').trim();
+      try {
+        const lookupRes = await fetch(khalti.lookupUrl, {
+          method: 'POST',
+          headers: {
+            Authorization: `Key ${secretKey}`,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({ pidx: payment.providerTxnId }),
+        });
+        if (lookupRes.ok) {
+          const data = (await lookupRes.json()) as {
+            status?: string;
+            total_amount?: number;
+            transaction_id?: string;
+          };
+          const expectedPaisa = payment.totalNpr * 100;
+          if (data.status === 'Completed' && Number(data.total_amount) === expectedPaisa) {
+            const done = finalizeEsewaPayment(payment.id, 'successful', {
+              providerTxnId: data.transaction_id || payment.providerTxnId,
+              note: 'Automatically detected and verified via Khalti Lookup API.',
+              snapshot: data as Record<string, unknown>,
+            });
+            if (!done.duplicate) {
+              appendAuditLog(
+                'payment',
+                'info',
+                user.id,
+                `Auto-detected Khalti payment ${payment.invoiceNumber} -> activated ${payment.planId}`
+              );
+              res.json({
+                verified: true,
+                status: 'successful',
+                autoDetected: true,
+                payment: done.payment,
+                subscription: done.subscription,
+                effectivePlan: getEffectiveEntitlements(payment.userId, user.role).plan,
+              });
+              return;
+            }
+          }
+        }
+      } catch {
+        // Silent retry on next poll tick
+      }
+      res.json({ verified: false, status: payment.status, autoDetectMode: 'api', payment });
+      return;
+    }
+
+    res.json({ verified: false, status: payment.status, autoDetectMode: 'manual', payment });
   });
 
   // Records an optional customer reference note for static QR reconciliation ONLY (never activates plan)

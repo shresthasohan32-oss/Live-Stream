@@ -160,7 +160,7 @@ export const LiveAudioMixer: React.FC<LiveAudioMixerProps> = ({
                 : 0;
 
         return (
-          <div key={ch.id} className="rounded-xl bg-[#0D1017] p-5 panel-border space-y-4">
+          <div key={ch.id} className="rounded-xl bg-[#081322] p-5 panel-border space-y-4">
             <div className="flex items-center justify-between gap-3">
               <div>
                 <h3 className="text-sm font-semibold text-white">{ch.label}</h3>
@@ -174,7 +174,7 @@ export const LiveAudioMixer: React.FC<LiveAudioMixerProps> = ({
                 className={`rounded-lg p-2 ${
                   ch.muted
                     ? 'bg-[#2A141A] text-[#FCA5A5]'
-                    : 'bg-[#121722] text-[#E2E8F0] panel-border'
+                    : 'bg-[#0D1D34] text-[#E2E8F0] panel-border'
                 }`}
                 title={ch.muted ? 'Unmute' : 'Mute'}
               >
@@ -183,11 +183,11 @@ export const LiveAudioMixer: React.FC<LiveAudioMixerProps> = ({
             </div>
 
             {/* Live level meter */}
-            <div className="h-2 w-full overflow-hidden rounded-full bg-[#090C12] panel-border">
+            <div className="h-2 w-full overflow-hidden rounded-full bg-[#060F1E] panel-border">
               <div
                 style={{ width: `${Math.min(100, Math.round(level * 100))}%` }}
                 className={`h-full transition-transform duration-75 ${
-                  level > 0.85 ? 'bg-[#DC2626]' : level > 0.65 ? 'bg-[#D97706]' : 'bg-[#3B82F6]'
+                  level > 0.85 ? 'bg-[#DC2626]' : level > 0.65 ? 'bg-[#D97706]' : 'bg-[#0EA5E9]'
                 }`}
               />
             </div>
@@ -204,7 +204,7 @@ export const LiveAudioMixer: React.FC<LiveAudioMixerProps> = ({
                 step={0.01}
                 value={ch.volume}
                 onChange={(e) => updateChannel(ch.id, { volume: Number(e.target.value), muted: false })}
-                className="w-full accent-[#3B82F6]"
+                className="w-full accent-[#0EA5E9]"
               />
             </div>
 
@@ -220,7 +220,7 @@ export const LiveAudioMixer: React.FC<LiveAudioMixerProps> = ({
                 step={10}
                 value={ch.delayMs}
                 onChange={(e) => updateChannel(ch.id, { delayMs: Number(e.target.value) })}
-                className="w-full accent-[#7C3AED]"
+                className="w-full accent-[#0D9488]"
               />
             </div>
 
@@ -229,7 +229,7 @@ export const LiveAudioMixer: React.FC<LiveAudioMixerProps> = ({
                 <select
                   value={ch.deviceId}
                   onChange={(e) => updateChannel(ch.id, { deviceId: e.target.value })}
-                  className="w-full rounded-lg bg-[#090C12] px-2.5 py-1.5 text-xs text-white panel-border"
+                  className="w-full rounded-lg bg-[#060F1E] px-2.5 py-1.5 text-xs text-white panel-border"
                 >
                   <option value="">Default Input Device</option>
                   {inputDevices.map((d) => (
@@ -243,8 +243,8 @@ export const LiveAudioMixer: React.FC<LiveAudioMixerProps> = ({
                   onClick={() => toggleMicPreview(ch)}
                   className={`w-full inline-flex items-center justify-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium ${
                     activeMicId === ch.id
-                      ? 'bg-[#7C3AED] text-white'
-                      : 'bg-[#161E2E] text-[#E2E8F0] panel-border hover:bg-[#1E2940]'
+                      ? 'bg-[#0D9488] text-white'
+                      : 'bg-[#112540] text-[#E2E8F0] panel-border hover:bg-[#1E2940]'
                   }`}
                 >
                   {activeMicId === ch.id ? <MicOff className="h-3.5 w-3.5" /> : <Mic className="h-3.5 w-3.5" />}
@@ -259,7 +259,7 @@ export const LiveAudioMixer: React.FC<LiveAudioMixerProps> = ({
                   type="checkbox"
                   checked={ch.monitoring}
                   onChange={(e) => updateChannel(ch.id, { monitoring: e.target.checked })}
-                  className="h-3.5 w-3.5 rounded accent-[#3B82F6]"
+                  className="h-3.5 w-3.5 rounded accent-[#0EA5E9]"
                 />
                 <Headphones className="h-3 w-3 text-[#64748B]" />
                 Monitor
@@ -269,7 +269,7 @@ export const LiveAudioMixer: React.FC<LiveAudioMixerProps> = ({
                   type="checkbox"
                   checked={ch.noiseSuppression}
                   onChange={(e) => updateChannel(ch.id, { noiseSuppression: e.target.checked })}
-                  className="h-3.5 w-3.5 rounded accent-[#3B82F6]"
+                  className="h-3.5 w-3.5 rounded accent-[#0EA5E9]"
                 />
                 Noise supp.
               </label>
@@ -278,7 +278,7 @@ export const LiveAudioMixer: React.FC<LiveAudioMixerProps> = ({
                   type="checkbox"
                   checked={ch.noiseGate}
                   onChange={(e) => updateChannel(ch.id, { noiseGate: e.target.checked })}
-                  className="h-3.5 w-3.5 rounded accent-[#3B82F6]"
+                  className="h-3.5 w-3.5 rounded accent-[#0EA5E9]"
                 />
                 Noise gate
               </label>
@@ -287,7 +287,7 @@ export const LiveAudioMixer: React.FC<LiveAudioMixerProps> = ({
                   type="checkbox"
                   checked={ch.echoCancellation}
                   onChange={(e) => updateChannel(ch.id, { echoCancellation: e.target.checked })}
-                  className="h-3.5 w-3.5 rounded accent-[#3B82F6]"
+                  className="h-3.5 w-3.5 rounded accent-[#0EA5E9]"
                 />
                 Echo cancel
               </label>

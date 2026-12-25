@@ -509,65 +509,78 @@ export const AuthGate: React.FC<AuthGateProps> = ({
 
   const isOtpMode = mode === 'otp-register' || mode === 'otp-login';
 
+  const inputClass =
+    'w-full rounded-xl border border-slate-200/12 bg-[#071322]/75 px-4 py-3 text-sm text-white placeholder:text-slate-400/60 shadow-inner focus:border-[#22D3EE]/75 focus:bg-[#0A1A2E]/90 focus:outline-none focus:ring-2 focus:ring-[#06B6D4]/25 transition';
+  const labelClass =
+    'block text-[11px] font-semibold uppercase tracking-[0.08em] text-slate-200/85 mb-1.5';
+
   return (
-    <div className="relative min-h-screen w-full overflow-hidden bg-[#07090D] text-slate-100 flex items-center justify-center p-4 sm:p-6">
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-0 overflow-hidden"
-      >
+    <div className="relative min-h-screen w-full overflow-hidden bg-[#040914] text-white flex items-center justify-center p-4 sm:p-6">
+      {/* Ambient obsidian / sapphire / cyan background lighting */}
+      <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden">
+        <div className="absolute inset-0 bg-[radial-gradient(ellipse_85%_70%_at_50%_15%,#0C2D57_0%,#071529_52%,#040914_100%)]" />
         <div
-          className="absolute -top-40 -left-40 h-[520px] w-[520px] rounded-full bg-blue-600/12 blur-[120px] motion-safe:animate-pulse"
-          style={{ animationDuration: '7s' }}
+          className="absolute -bottom-36 left-1/2 -translate-x-1/2 h-[380px] w-[1120px] rounded-full bg-gradient-to-r from-[#0284C7]/35 via-[#06B6D4]/40 to-[#10B981]/30 blur-[115px]"
         />
         <div
-          className="absolute -bottom-48 -right-32 h-[560px] w-[560px] rounded-full bg-violet-600/12 blur-[130px] motion-safe:animate-pulse"
-          style={{ animationDuration: '9s' }}
+          className="absolute top-10 left-[12%] h-[320px] w-[320px] rounded-full bg-[#2563EB]/20 blur-[120px]"
         />
-        <div className="absolute inset-0 bg-[radial-gradient(circle_at_50%_0%,rgba(59,130,246,0.08),transparent_55%)]" />
+        <div
+          className="absolute -bottom-24 left-1/2 -translate-x-1/2 h-[220px] w-[840px] rounded-[100%] border-t-2 border-[#38BDF8]/40 opacity-75 blur-[2px]"
+        />
       </div>
 
-      <div className="relative z-10 w-full max-w-[440px]">
-        <div className="rounded-2xl border border-white/[0.08] bg-[#0D1017]/95 shadow-2xl shadow-black/60 backdrop-blur-xl overflow-hidden">
-          <div className="h-[2px] w-full bg-gradient-to-r from-blue-500 via-indigo-500 to-violet-500" />
+      {/* Outer translucent midnight-slate frame */}
+      <div className="relative z-10 w-full max-w-[460px] rounded-[30px] border border-white/12 bg-[#07111E]/72 p-4 sm:p-6 shadow-[0_30px_90px_rgba(0,0,0,0.72)] backdrop-blur-2xl">
+        {/* Inner luminous sapphire-teal glass card */}
+        <div className="relative overflow-hidden rounded-[24px] border border-sky-200/20 bg-[linear-gradient(160deg,rgba(14,50,92,0.82)_0%,rgba(8,76,104,0.68)_52%,rgba(7,24,44,0.94)_100%)] px-6 py-8 sm:px-8 sm:py-9 shadow-[inset_0_1px_0_rgba(186,230,253,0.28),0_20px_50px_rgba(2,8,20,0.65)]">
+          {/* Top-right specular cyan glow */}
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute -top-24 -right-20 h-56 w-56 rounded-full bg-[#22D3EE]/20 blur-[65px]"
+          />
 
-          <div className="p-6 sm:p-8">
-            <div className="flex items-center gap-3.5 mb-6">
-              <div className="h-12 w-12 rounded-xl overflow-hidden border border-white/[0.12] bg-[#07090D] shrink-0 shadow-lg shadow-blue-500/10">
+          <div className="relative z-10">
+            {/* Centered brand header */}
+            <div className="flex flex-col items-center text-center mb-6">
+              <div className="mb-3 h-12 w-12 rounded-2xl overflow-hidden border border-sky-200/25 bg-[#061324]/85 shadow-lg shadow-cyan-950/60">
                 <img
                   src={emblemImg}
                   alt="Exclusive Mirror Pro"
                   className="h-full w-full object-cover"
                 />
               </div>
-              <div className="min-w-0">
-                <h1 className="font-display text-xl font-semibold tracking-tight text-white">
-                  Exclusive Mirror Pro
-                </h1>
-                <p className="text-xs text-slate-400">
-                  {mode === 'bootstrap' && 'First-Run Administrator Setup'}
-                  {mode === 'login' && 'Sign in to mirroring & Live Studio'}
-                  {mode === 'register' && 'Create an account with 6-digit email verification'}
-                  {mode === 'forgot' && 'Send an access approval button to your Gmail'}
-                  {mode === 'access-link-reset' && 'Approve access & set a new password'}
-                  {mode === 'otp-register' && 'Verify your Gmail address'}
-                  {mode === 'otp-login' && 'Verify this sign-in'}
-                </p>
-              </div>
+              <h1 className="font-display text-2xl sm:text-[26px] font-bold tracking-tight text-white drop-shadow-sm">
+                Exclusive Mirror Pro
+              </h1>
+              <p className="mt-1 text-[11px] font-semibold uppercase tracking-[0.2em] text-[#38BDF8]">
+                {mode === 'bootstrap' && 'Administrator Setup'}
+                {mode === 'login' && 'Desktop Mirror & Live Studio'}
+                {mode === 'register' && 'Create Basic Account'}
+                {mode === 'forgot' && 'Account Recovery'}
+                {mode === 'access-link-reset' && 'Reset Password'}
+                {mode === 'otp-register' && 'Email Verification'}
+                {mode === 'otp-login' && 'Verify Sign-In'}
+              </p>
+              {mode === 'register' && (
+                <div className="mt-3 inline-flex items-center gap-1.5 rounded-full border border-emerald-300/25 bg-[#071B2A]/65 px-3 py-1 text-[11px] text-slate-100">
+                  <ShieldCheck className="h-3.5 w-3.5 text-[#34D399]" />
+                  <span>Starts on locked <strong>BASIC</strong> plan · Upgrade anytime</span>
+                </div>
+              )}
             </div>
 
             {mode === 'bootstrap' && !error && !notice && (
-              <div className="mb-5 rounded-xl border border-blue-500/25 bg-blue-500/[0.08] px-3.5 py-2.5 text-xs text-blue-200 flex items-start gap-2.5">
-                <ShieldCheck className="h-4 w-4 text-blue-400 shrink-0 mt-0.5" />
-                <span>
-                  Create the first Administrator account to get started.
-                </span>
+              <div className="mb-4 rounded-xl border border-sky-300/22 bg-[#071B2A]/65 px-3.5 py-2.5 text-xs text-slate-100 flex items-start gap-2.5">
+                <ShieldCheck className="h-4 w-4 text-[#38BDF8] shrink-0 mt-0.5" />
+                <span>Create the primary Administrator account to unlock full console access.</span>
               </div>
             )}
 
             {error ? (
               <div
                 role="alert"
-                className="mb-4 rounded-xl bg-[#111726]/95 panel-border px-3.5 py-2.5 text-xs text-[#E2E8F0] flex items-start gap-2.5"
+                className="mb-4 rounded-xl border border-amber-300/30 bg-[#071526]/85 px-3.5 py-2.5 text-xs text-[#F8FAFC] flex items-start gap-2.5"
               >
                 <AlertCircle className="h-4 w-4 text-[#FBBF24] shrink-0 mt-0.5" />
                 <span>{toFriendlyMessage(error, 'Please check your details and try again.')}</span>
@@ -575,14 +588,14 @@ export const AuthGate: React.FC<AuthGateProps> = ({
             ) : notice ? (
               <div
                 role="status"
-                className="mb-4 rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-3.5 py-2.5 text-xs text-emerald-200 flex items-start gap-2"
+                className="mb-4 rounded-xl border border-emerald-300/30 bg-[#072420]/75 px-3.5 py-2.5 text-xs text-emerald-100 flex items-start gap-2"
               >
-                <CheckCircle2 className="h-4 w-4 text-emerald-400 shrink-0 mt-0.5" />
+                <CheckCircle2 className="h-4 w-4 text-emerald-300 shrink-0 mt-0.5" />
                 <p>{notice}</p>
               </div>
             ) : mode === 'register' && smtpConfigured === false ? (
-              <div className="mb-4 rounded-xl border border-amber-500/30 bg-amber-500/[0.08] px-3.5 py-2.5 text-xs text-amber-200 flex items-start gap-2">
-                <Mail className="h-4 w-4 text-amber-400 shrink-0 mt-0.5" />
+              <div className="mb-4 rounded-xl border border-amber-300/30 bg-[#071526]/80 px-3.5 py-2.5 text-xs text-amber-100 flex items-start gap-2">
+                <Mail className="h-4 w-4 text-amber-300 shrink-0 mt-0.5" />
                 <span>Email verification is unavailable right now.</span>
               </div>
             ) : null}
@@ -602,9 +615,7 @@ export const AuthGate: React.FC<AuthGateProps> = ({
 
               {mode === 'login' && (
                 <div>
-                  <label className="block text-xs font-medium text-slate-300 mb-1.5">
-                    Username or Email
-                  </label>
+                  <label className={labelClass}>Username or Email</label>
                   <input
                     type="text"
                     required
@@ -612,7 +623,7 @@ export const AuthGate: React.FC<AuthGateProps> = ({
                     value={identifier}
                     onChange={(e) => setIdentifier(e.target.value)}
                     placeholder="Enter username or email"
-                    className="w-full rounded-xl border border-white/[0.1] bg-[#07090D] px-3.5 py-2.5 text-sm text-white placeholder:text-slate-500 focus:border-blue-500/70 focus:outline-none focus:ring-2 focus:ring-blue-500/20 transition"
+                    className={inputClass}
                   />
                 </div>
               )}
@@ -621,9 +632,7 @@ export const AuthGate: React.FC<AuthGateProps> = ({
                 <>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div>
-                      <label className="block text-xs font-medium text-slate-300 mb-1.5">
-                        Username
-                      </label>
+                      <label className={labelClass}>Username</label>
                       <input
                         type="text"
                         required
@@ -631,26 +640,22 @@ export const AuthGate: React.FC<AuthGateProps> = ({
                         value={username}
                         onChange={(e) => setUsername(e.target.value)}
                         placeholder="yourname"
-                        className="w-full rounded-xl border border-white/[0.1] bg-[#07090D] px-3.5 py-2.5 text-sm text-white placeholder:text-slate-500 focus:border-blue-500/70 focus:outline-none focus:ring-2 focus:ring-blue-500/20 transition"
+                        className={inputClass}
                       />
                     </div>
                     <div>
-                      <label className="block text-xs font-medium text-slate-300 mb-1.5">
-                        Display Name
-                      </label>
+                      <label className={labelClass}>Display Name</label>
                       <input
                         type="text"
                         value={displayName}
                         onChange={(e) => setDisplayName(e.target.value)}
                         placeholder="Full Name"
-                        className="w-full rounded-xl border border-white/[0.1] bg-[#07090D] px-3.5 py-2.5 text-sm text-white placeholder:text-slate-500 focus:border-blue-500/70 focus:outline-none focus:ring-2 focus:ring-blue-500/20 transition"
+                        className={inputClass}
                       />
                     </div>
                   </div>
                   <div>
-                    <label className="block text-xs font-medium text-slate-300 mb-1.5">
-                      Gmail / Email Address
-                    </label>
+                    <label className={labelClass}>Gmail / Email Address</label>
                     <input
                       type="email"
                       required
@@ -658,7 +663,7 @@ export const AuthGate: React.FC<AuthGateProps> = ({
                       value={email}
                       onChange={(e) => setEmail(e.target.value)}
                       placeholder="you@gmail.com"
-                      className="w-full rounded-xl border border-white/[0.1] bg-[#07090D] px-3.5 py-2.5 text-sm text-white placeholder:text-slate-500 focus:border-blue-500/70 focus:outline-none focus:ring-2 focus:ring-blue-500/20 transition"
+                      className={inputClass}
                     />
                   </div>
                 </>
@@ -667,45 +672,42 @@ export const AuthGate: React.FC<AuthGateProps> = ({
               {mode === 'forgot' && (
                 <div className="space-y-3">
                   <div>
-                    <label className="block text-xs font-medium text-slate-300 mb-1.5">
-                      Account Username or Gmail
-                    </label>
+                    <label className={labelClass}>Account Username or Gmail</label>
                     <input
                       type="text"
                       required
                       value={identifier}
                       onChange={(e) => setIdentifier(e.target.value)}
                       placeholder="you@gmail.com"
-                      className="w-full rounded-xl border border-white/[0.1] bg-[#07090D] px-3.5 py-2.5 text-sm text-white placeholder:text-slate-500 focus:border-blue-500/70 focus:outline-none focus:ring-2 focus:ring-blue-500/20 transition"
+                      className={inputClass}
                     />
                   </div>
 
-                  {/* Google Gmail connection card for sending the one-click access button */}
-                  <div className="rounded-xl border border-white/[0.08] bg-[#07090D] p-3.5 space-y-2.5 text-xs">
+                  <div className="rounded-xl border border-white/15 bg-[#071322]/70 p-3.5 space-y-2.5 text-xs">
                     {googleTokenReady ? (
                       <div className="flex items-center justify-between gap-2">
                         <div className="flex items-center gap-2 min-w-0">
                           <GoogleLogo />
-                          <span className="text-slate-200 truncate">{googleEmail}</span>
+                          <span className="text-slate-100 truncate">{googleEmail}</span>
                         </div>
                         <button
                           type="button"
                           onClick={handleDisconnectGoogle}
-                          className="text-slate-400 hover:text-white shrink-0 cursor-pointer"
+                          className="text-slate-300 hover:text-white shrink-0 cursor-pointer"
                         >
                           Disconnect
                         </button>
                       </div>
                     ) : (
                       <>
-                        <p className="text-slate-400">
-                          Connect Gmail to send an email containing a one-click <strong className="text-slate-200">Give Access &amp; Reset Password</strong> button.
+                        <p className="text-slate-300">
+                          Connect Gmail to send an email containing a one-time <strong className="text-white">Give Access &amp; Reset Password</strong> button.
                         </p>
                         <button
                           type="button"
                           disabled={connectingGoogle}
                           onClick={handleConnectGoogle}
-                          className="w-full inline-flex items-center justify-center gap-2.5 rounded-lg border border-white/[0.18] bg-white hover:bg-slate-100 disabled:opacity-60 px-4 py-2 text-xs font-medium text-[#1F1F1F] transition cursor-pointer"
+                          className="w-full inline-flex items-center justify-center gap-2.5 rounded-xl border border-white/20 bg-white hover:bg-slate-100 disabled:opacity-60 px-4 py-2 text-xs font-medium text-[#1F1F1F] transition cursor-pointer"
                         >
                           {connectingGoogle ? (
                             <Loader2 className="h-4 w-4 animate-spin text-slate-600" />
@@ -714,9 +716,6 @@ export const AuthGate: React.FC<AuthGateProps> = ({
                           )}
                           <span>Sign in with Google</span>
                         </button>
-                        <p className="text-[11px] text-slate-500 leading-snug">
-                          If Google shows &ldquo;Google hasn&rsquo;t verified this app&rdquo;, click <strong className="text-slate-300">Continue</strong> on the left.
-                        </p>
                       </>
                     )}
                   </div>
@@ -724,14 +723,14 @@ export const AuthGate: React.FC<AuthGateProps> = ({
               )}
 
               {mode === 'access-link-reset' && validatingLink && (
-                <div className="flex items-center justify-center py-6 gap-2 text-xs text-slate-400">
-                  <Loader2 className="h-4 w-4 animate-spin text-blue-500" />
+                <div className="flex items-center justify-center py-6 gap-2 text-xs text-slate-200">
+                  <Loader2 className="h-4 w-4 animate-spin text-[#38BDF8]" />
                   Verifying access link…
                 </div>
               )}
 
               {mode === 'access-link-reset' && !validatingLink && accessLinkInfo && (
-                <div className="rounded-xl border border-emerald-500/25 bg-emerald-500/[0.06] px-3.5 py-2.5 text-xs text-emerald-200">
+                <div className="rounded-xl border border-emerald-300/30 bg-[#072420]/75 px-3.5 py-2.5 text-xs text-emerald-100">
                   Account: <strong className="text-white">@{accessLinkInfo.username}</strong> ({accessLinkInfo.emailHint})
                 </div>
               )}
@@ -740,34 +739,26 @@ export const AuthGate: React.FC<AuthGateProps> = ({
                 mode !== 'forgot' &&
                 !(mode === 'access-link-reset' && (validatingLink || !accessLinkInfo)) && (
                   <div>
-                    <label className="block text-xs font-medium text-slate-300 mb-1.5">
+                    <label className={labelClass}>
                       {mode === 'access-link-reset' ? 'New Password' : 'Password'}
                     </label>
                     <div className="relative">
                       <input
                         type={showPassword ? 'text' : 'password'}
                         required
-                        autoComplete={
-                          mode === 'login' ? 'current-password' : 'new-password'
-                        }
+                        autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
                         value={password}
                         onChange={(e) => setPassword(e.target.value)}
-                        placeholder={
-                          mode === 'login' ? 'Enter password' : 'Minimum 8 characters'
-                        }
-                        className="w-full rounded-xl border border-white/[0.1] bg-[#07090D] pl-3.5 pr-10 py-2.5 text-sm text-white placeholder:text-slate-500 focus:border-blue-500/70 focus:outline-none focus:ring-2 focus:ring-blue-500/20 transition"
+                        placeholder={mode === 'login' ? 'Enter password' : 'Minimum 8 characters'}
+                        className={`${inputClass} pr-10`}
                       />
                       <button
                         type="button"
                         onClick={() => setShowPassword((prev) => !prev)}
                         aria-label={showPassword ? 'Hide password' : 'Show password'}
-                        className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-lg p-1 text-slate-400 hover:text-slate-200 transition cursor-pointer"
+                        className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-lg p-1 text-slate-300/75 hover:text-white transition cursor-pointer"
                       >
-                        {showPassword ? (
-                          <EyeOff className="h-4 w-4" />
-                        ) : (
-                          <Eye className="h-4 w-4" />
-                        )}
+                        {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                       </button>
                     </div>
                   </div>
@@ -777,9 +768,7 @@ export const AuthGate: React.FC<AuthGateProps> = ({
                 mode === 'register' ||
                 (mode === 'access-link-reset' && !validatingLink && Boolean(accessLinkInfo))) && (
                 <div>
-                  <label className="block text-xs font-medium text-slate-300 mb-1.5">
-                    Confirm Password
-                  </label>
+                  <label className={labelClass}>Confirm Password</label>
                   <div className="relative">
                     <input
                       type={showConfirm ? 'text' : 'password'}
@@ -788,21 +777,15 @@ export const AuthGate: React.FC<AuthGateProps> = ({
                       value={confirmPassword}
                       onChange={(e) => setConfirmPassword(e.target.value)}
                       placeholder="Re-enter password"
-                      className="w-full rounded-xl border border-white/[0.1] bg-[#07090D] pl-3.5 pr-10 py-2.5 text-sm text-white placeholder:text-slate-500 focus:border-blue-500/70 focus:outline-none focus:ring-2 focus:ring-blue-500/20 transition"
+                      className={`${inputClass} pr-10`}
                     />
                     <button
                       type="button"
                       onClick={() => setShowConfirm((prev) => !prev)}
-                      aria-label={
-                        showConfirm ? 'Hide confirm password' : 'Show confirm password'
-                      }
-                      className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-lg p-1 text-slate-400 hover:text-slate-200 transition cursor-pointer"
+                      aria-label={showConfirm ? 'Hide confirm password' : 'Show confirm password'}
+                      className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-lg p-1 text-slate-300/75 hover:text-white transition cursor-pointer"
                     >
-                      {showConfirm ? (
-                        <EyeOff className="h-4 w-4" />
-                      ) : (
-                        <Eye className="h-4 w-4" />
-                      )}
+                      {showConfirm ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                     </button>
                   </div>
                 </div>
@@ -810,20 +793,20 @@ export const AuthGate: React.FC<AuthGateProps> = ({
 
               {(mode === 'login' || mode === 'bootstrap' || mode === 'register') && (
                 <div className="flex items-center justify-between pt-0.5">
-                  <label className="inline-flex items-center gap-2 text-xs text-slate-300 cursor-pointer select-none">
+                  <label className="inline-flex items-center gap-2 text-xs text-slate-200 cursor-pointer select-none">
                     <input
                       type="checkbox"
                       checked={rememberMe}
                       onChange={(e) => setRememberMe(e.target.checked)}
-                      className="h-3.5 w-3.5 rounded border-white/20 bg-[#07090D] accent-blue-500"
+                      className="h-3.5 w-3.5 rounded border-white/30 bg-[#071322] accent-[#06B6D4]"
                     />
-                    <span>Remember this device</span>
+                    <span>Remember Credentials</span>
                   </label>
                   {mode === 'login' && (
                     <button
                       type="button"
                       onClick={() => switchMode('forgot')}
-                      className="text-xs text-blue-400 hover:text-blue-300 transition whitespace-nowrap cursor-pointer"
+                      className="text-xs text-[#38BDF8] hover:text-[#7DD3FC] underline underline-offset-2 transition whitespace-nowrap cursor-pointer"
                     >
                       Forgot password?
                     </button>
@@ -839,7 +822,7 @@ export const AuthGate: React.FC<AuthGateProps> = ({
                     (isOtpMode && otpCode.length !== 6) ||
                     (mode === 'forgot' && !googleTokenReady && !smtpConfigured)
                   }
-                  className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-blue-600 hover:bg-blue-500 disabled:opacity-60 px-4 py-2.5 text-sm font-medium text-white shadow-lg shadow-blue-600/20 transition cursor-pointer"
+                  className="mt-1 w-full inline-flex items-center justify-center gap-2 rounded-xl border border-sky-200/25 bg-gradient-to-r from-[#0284C7] via-[#0EA5E9] to-[#10B981] hover:brightness-110 active:scale-[0.99] disabled:opacity-60 px-4 py-3 text-sm font-bold uppercase tracking-[0.08em] text-white shadow-[0_10px_28px_rgba(14,165,233,0.35)] transition cursor-pointer"
                 >
                   {submitting ? (
                     <>
@@ -851,31 +834,31 @@ export const AuthGate: React.FC<AuthGateProps> = ({
                       {mode === 'bootstrap' && (
                         <>
                           <ShieldCheck className="h-4 w-4" />
-                          Create Administrator Account
+                          Create Admin Account
                         </>
                       )}
                       {mode === 'login' && (
                         <>
                           <Lock className="h-4 w-4" />
-                          Sign In
+                          Login
                         </>
                       )}
                       {mode === 'register' && (
                         <>
                           <UserPlus className="h-4 w-4" />
-                          Send 6-Digit Verification Code
+                          Create Account
                         </>
                       )}
                       {mode === 'forgot' && (
                         <>
                           <Send className="h-4 w-4" />
-                          Send Access Button to Gmail
+                          Send Access Button
                         </>
                       )}
                       {mode === 'access-link-reset' && (
                         <>
                           <KeyRound className="h-4 w-4" />
-                          Save Password &amp; Sign In
+                          Save Password
                         </>
                       )}
                       {isOtpMode && (
@@ -890,15 +873,26 @@ export const AuthGate: React.FC<AuthGateProps> = ({
               )}
             </form>
 
-            <div className="mt-5 pt-4 border-t border-white/[0.06] flex flex-wrap items-center justify-between gap-2 text-xs text-slate-400">
+            {/* Divider & secondary actions */}
+            <div className="mt-6 pt-5 border-t border-white/15 flex flex-col items-center gap-3 text-center">
               {mode === 'login' && meta.allowPublicRegistration && (
-                <button
-                  type="button"
-                  onClick={() => switchMode('register')}
-                  className="text-blue-400 hover:text-blue-300 font-medium transition cursor-pointer"
-                >
-                  Create an account
-                </button>
+                <>
+                  <button
+                    type="button"
+                    onClick={() => switchMode('register')}
+                    className="text-xs font-medium text-[#34D399] hover:text-[#6EE7B7] underline underline-offset-2 transition cursor-pointer"
+                  >
+                    Need an account? Create one here
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => switchMode('register')}
+                    className="w-full inline-flex items-center justify-center gap-2 rounded-xl border border-sky-200/20 bg-[#071526]/65 hover:bg-[#0B223C]/80 px-4 py-2.5 text-xs font-semibold text-white transition cursor-pointer"
+                  >
+                    <UserPlus className="h-3.5 w-3.5 text-[#38BDF8]" />
+                    <span>Sign Up Free (BASIC Plan)</span>
+                  </button>
+                </>
               )}
               {(mode === 'register' ||
                 mode === 'forgot' ||
@@ -907,24 +901,24 @@ export const AuthGate: React.FC<AuthGateProps> = ({
                 <button
                   type="button"
                   onClick={() => switchMode('login')}
-                  className="inline-flex items-center gap-1.5 text-slate-300 hover:text-white transition cursor-pointer"
+                  className="w-full inline-flex items-center justify-center gap-2 rounded-xl border border-sky-200/20 bg-[#071526]/65 hover:bg-[#0B223C]/80 px-4 py-2.5 text-xs font-semibold text-white transition cursor-pointer"
                 >
-                  <ArrowLeft className="h-3.5 w-3.5" />
-                  Back to sign in
+                  <ArrowLeft className="h-3.5 w-3.5 text-[#38BDF8]" />
+                  <span>Back to Sign In</span>
                 </button>
               )}
+              <p className="text-[11px] text-slate-300/65">
+                Exclusive Mirror Pro · New accounts start on BASIC
+              </p>
             </div>
           </div>
         </div>
-        <p className="mt-4 text-center text-[11px] text-slate-500">
-          Passwords are salted and hashed. Access buttons expire in 15 minutes and work once.
-        </p>
       </div>
 
       {/* Explicit user confirmation dialog before sending Gmail email */}
       {confirmSendOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm">
-          <div className="w-full max-w-sm rounded-2xl border border-white/[0.1] bg-[#0D1017] p-6 shadow-2xl space-y-4 text-xs">
+          <div className="w-full max-w-sm rounded-2xl border border-sky-200/18 bg-[#071526] p-6 shadow-2xl space-y-4 text-xs">
             <div className="flex items-start justify-between gap-3">
               <h2 className="font-display text-base font-semibold text-white">
                 Send Access Email?
@@ -937,7 +931,7 @@ export const AuthGate: React.FC<AuthGateProps> = ({
                 <X className="h-4 w-4" />
               </button>
             </div>
-            <p className="text-slate-300 leading-relaxed">
+            <p className="text-slate-200 leading-relaxed">
               Send an email from <strong className="text-white">{googleEmail}</strong> to{' '}
               <strong className="text-white">{identifier.trim()}</strong> containing a one-time{' '}
               <strong className="text-white">Give Access &amp; Reset Password</strong> button?
@@ -946,14 +940,14 @@ export const AuthGate: React.FC<AuthGateProps> = ({
               <button
                 type="button"
                 onClick={() => setConfirmSendOpen(false)}
-                className="rounded-lg border border-white/[0.1] bg-[#161E2E] hover:bg-[#1E2940] px-4 py-2 text-slate-200 cursor-pointer"
+                className="rounded-lg border border-white/15 bg-[#0D2138] hover:bg-[#143050] px-4 py-2 text-slate-100 cursor-pointer"
               >
                 Cancel
               </button>
               <button
                 type="button"
                 onClick={handleConfirmedSendAccessEmail}
-                className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 px-4 py-2 font-medium text-white cursor-pointer"
+                className="inline-flex items-center gap-1.5 rounded-lg bg-gradient-to-r from-[#0284C7] to-[#10B981] hover:brightness-110 px-4 py-2 font-medium text-white cursor-pointer"
               >
                 <Send className="h-3.5 w-3.5" />
                 Confirm &amp; Send

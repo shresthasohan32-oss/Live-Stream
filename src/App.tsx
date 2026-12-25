@@ -87,7 +87,7 @@ import {
 import { getDesktopBridge } from './services/desktopBridge';
 import { toFriendlyMessage } from './lib/friendlyMessage';
 
-const EMBLEM_URL = '/src/assets/images/exclusive_mirror_emblem_1797998586654.jpg';
+import emblemImg from './assets/images/exclusive_mirror_emblem_1797998586654.jpg';
 
 const DEFAULT_QUALITY: VideoQualitySettings = {
   resolution: '1440p',
@@ -566,7 +566,15 @@ export default function App() {
       // ignore
     }
     const poll = window.setInterval(refreshSystemStatus, 8000);
-    return () => window.clearInterval(poll);
+    const adbPoll = window.setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        void refreshAdbDevices();
+      }
+    }, 2500);
+    return () => {
+      window.clearInterval(poll);
+      window.clearInterval(adbPoll);
+    };
   }, [authUser, refreshSystemStatus, refreshAdbDevices, refreshTransfers, refreshSubscription]);
 
   // Real-time stream telemetry & Web Audio peak meter loop
@@ -990,10 +998,20 @@ export default function App() {
       setTelemetry((prev) => ({ ...prev, lastError: null }));
       notify('Starting live Android screen mirror via ADB...', 'info');
       try {
+        const maxSizeMap: Record<string, number> = {
+          '720p': 1280,
+          '1080p': 1600,
+          '1440p': 1600,
+          '2160p': 1920,
+          auto: 1280,
+        };
+        const maxSize = maxSizeMap[quality.resolution] || 1280;
         const handle = await startHostAdbLiveStream({
           serial,
           authFetch,
-          targetFps: Math.min(30, quality.fps),
+          targetFps: Math.min(60, Math.max(30, quality.fps)),
+          maxSize,
+          bitrateMbps: Math.max(4, Math.min(16, quality.bitrateMbps)),
           onError: (msg) => {
             hostAdbMirrorHandleRef.current = null;
             setStream(null);
@@ -1003,7 +1021,8 @@ export default function App() {
         });
         hostAdbMirrorHandleRef.current = handle;
         setStream(handle.stream);
-        const label = activeDevice?.name ? `${activeDevice.name} (In-App ADB)` : `${serial} (In-App ADB)`;
+        const modeTag = handle.mode === 'h264-ws' ? 'In-App H.264' : 'In-App ADB';
+        const label = activeDevice?.name ? `${activeDevice.name} (${modeTag})` : `${serial} (${modeTag})`;
         setTelemetry((prev) => ({
           ...prev,
           active: true,
@@ -1023,7 +1042,7 @@ export default function App() {
         notify(msg, 'error');
       }
     },
-    [authFetch, quality.fps, stream, stopRecording, activeDevice?.name, notify]
+    [authFetch, quality.fps, quality.resolution, quality.bitrateMbps, stream, stopRecording, activeDevice?.name, notify]
   );
 
   const startMirror = useCallback(async () => {
@@ -1697,7 +1716,7 @@ export default function App() {
             onPolicyUpdated={refreshAuthMeta}
           />
         ) : (
-          <div className="rounded-xl bg-[#0D1017] p-8 panel-border text-sm text-[#94A3B8]">
+          <div className="rounded-xl bg-[#081322]/90 p-8 panel-border text-sm text-[#93B4D3]">
             Administrator access is required to view this console.
           </div>
         );
@@ -1713,24 +1732,29 @@ export default function App() {
   };
 
   const sidebarContent = (
-    <div className="flex h-full flex-col bg-[#090C12] border-r border-white/10">
-      <div className="flex items-center gap-3 px-5 py-5 border-b border-white/8">
-        <div className="h-9 w-9 rounded-lg overflow-hidden bg-[#05070B] panel-border shrink-0 flex items-center justify-center">
+    <div className="flex h-full flex-col bg-[#060F1E]/95 backdrop-blur-xl border-r border-sky-200/10">
+      <div className="flex items-center gap-3 px-5 py-5 border-b border-sky-200/10">
+        <div className="h-9 w-9 rounded-xl overflow-hidden bg-[#040914] border border-sky-300/25 shadow-[0_6px_18px_rgba(2,132,199,0.28)] shrink-0 flex items-center justify-center">
           {!emblemFailed ? (
             <img
-              src={EMBLEM_URL}
+              src={emblemImg}
               alt="Exclusive Mirror"
               referrerPolicy="no-referrer"
               onError={() => setEmblemFailed(true)}
               className="h-full w-full object-cover"
             />
           ) : (
-            <MonitorPlay className="h-5 w-5 text-[#60A5FA]" />
+            <MonitorPlay className="h-5 w-5 text-[#38BDF8]" />
           )}
         </div>
-        <span className="font-display text-base font-semibold tracking-tight text-white whitespace-nowrap shrink-0">
-          Exclusive Mirror
-        </span>
+        <div className="min-w-0">
+          <span className="block font-display text-base font-semibold tracking-tight text-white whitespace-nowrap">
+            Exclusive Mirror
+          </span>
+          <span className="block text-[10px] font-medium uppercase tracking-[0.14em] text-sky-300/70">
+            Pro Studio
+          </span>
+        </div>
       </div>
 
       <nav className="flex-1 overflow-y-auto px-3 py-4 space-y-1">
@@ -1744,41 +1768,41 @@ export default function App() {
                 setSection(item.id);
                 setMobileMenuOpen(false);
               }}
-              className={`w-full flex items-center gap-3 rounded-lg px-3.5 py-2.5 text-sm font-medium transition-colors whitespace-nowrap ${
+              className={`w-full flex items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm font-medium transition-all whitespace-nowrap ${
                 active
-                  ? 'bg-[#141D2F] text-white accent-focus-border'
-                  : 'text-[#94A3B8] hover:text-white hover:bg-white/[0.04]'
+                  ? 'bg-gradient-to-r from-[#0C2D52] via-[#0B334E] to-[#0A313D] text-white accent-focus-border shadow-[0_4px_16px_rgba(2,132,199,0.18)]'
+                  : 'text-[#93B0CE] hover:text-white hover:bg-sky-400/[0.07]'
               }`}
             >
-              <span className={active ? 'text-[#60A5FA]' : 'text-[#64748B]'}>{item.icon}</span>
+              <span className={active ? 'text-[#38BDF8]' : 'text-[#5C7A99]'}>{item.icon}</span>
               {item.label}
             </button>
           );
         })}
       </nav>
 
-      <div className="px-4 py-3.5 border-t border-white/8 text-xs space-y-2.5">
+      <div className="px-4 py-3.5 border-t border-sky-200/10 text-xs space-y-2.5 bg-[#050C18]/60">
         <button
           type="button"
           onClick={() => {
             setUpdateModalOpen(true);
             setMobileMenuOpen(false);
           }}
-          className="w-full inline-flex items-center justify-between gap-2 rounded-lg bg-[#121722] px-3 py-2 text-xs font-medium text-[#CBD5E1] panel-border hover:bg-[#192234] hover:text-white transition-colors cursor-pointer"
+          className="w-full inline-flex items-center justify-between gap-2 rounded-xl bg-[#0D1E35] px-3 py-2 text-xs font-medium text-[#CBE4FA] panel-border hover:bg-[#132B4A] hover:text-white transition-colors cursor-pointer"
         >
           <span className="inline-flex items-center gap-2">
-            <RefreshCw className="h-3.5 w-3.5 text-[#60A5FA]" />
+            <RefreshCw className="h-3.5 w-3.5 text-[#38BDF8]" />
             Check for Updates
           </span>
           {availableUpdateVersion && (
-            <span className="h-2 w-2 rounded-full bg-[#4ADE80]" title={`v${availableUpdateVersion} available`} />
+            <span className="h-2 w-2 rounded-full bg-[#34D399] shadow-[0_0_8px_rgba(52,211,153,0.7)]" title={`v${availableUpdateVersion} available`} />
           )}
         </button>
         <div className="px-1 space-y-0.5">
-          <p className="text-[#94A3B8] truncate">
+          <p className="text-[#93B4D3] truncate">
             {activeDevice ? activeDevice.name : stream ? 'Live Capture Active' : 'No Device Selected'}
           </p>
-          <p className="font-mono text-[11px] tabular-nums text-[#64748B]">
+          <p className="font-mono text-[11px] tabular-nums text-[#5E7C99]">
             {stream ? `${telemetry.width}×${telemetry.height} · ${telemetry.currentFps} FPS` : `${quality.resolution} · ${quality.fps} FPS target`}
           </p>
         </div>
@@ -1796,10 +1820,15 @@ export default function App() {
 
   if (authLoading) {
     return (
-      <div className="min-h-screen w-full bg-[#07090D] text-slate-300 flex items-center justify-center">
-        <div className="flex items-center gap-3 text-sm">
-          <Loader2 className="h-5 w-5 animate-spin text-blue-500" />
-          <span>Initializing Exclusive Mirror Pro…</span>
+      <div className="min-h-screen w-full bg-[#040914] text-[#CBE4FA] flex items-center justify-center">
+        <div className="flex flex-col items-center gap-4">
+          <div className="h-14 w-14 rounded-2xl overflow-hidden border border-sky-300/30 shadow-[0_12px_32px_rgba(2,132,199,0.28)]">
+            <img src={emblemImg} alt="Exclusive Mirror Pro" className="h-full w-full object-cover" />
+          </div>
+          <div className="flex items-center gap-2.5 text-sm text-[#93B4D3]">
+            <Loader2 className="h-4 w-4 animate-spin text-[#38BDF8]" />
+            <span>Initializing Exclusive Mirror Pro…</span>
+          </div>
         </div>
       </div>
     );
@@ -1816,9 +1845,9 @@ export default function App() {
   }
 
   return (
-    <div className="min-h-screen bg-[#07090D] text-[#E6EBF5] flex">
+    <div className="min-h-screen text-[#EAF2FB] flex relative">
       {/* Desktop Sidebar */}
-      <aside className="hidden lg:block w-[248px] shrink-0 sticky top-0 h-screen">
+      <aside className="hidden lg:block w-[252px] shrink-0 sticky top-0 h-screen z-20">
         {sidebarContent}
       </aside>
 
@@ -1826,10 +1855,10 @@ export default function App() {
       {mobileMenuOpen && (
         <div className="fixed inset-0 z-50 lg:hidden flex">
           <div
-            className="fixed inset-0 bg-black/70"
+            className="fixed inset-0 bg-[#02060F]/75 backdrop-blur-sm"
             onClick={() => setMobileMenuOpen(false)}
           />
-          <div className="relative z-10 w-[260px] max-w-[82vw] h-full">
+          <div className="relative z-10 w-[264px] max-w-[82vw] h-full">
             {sidebarContent}
           </div>
         </div>
@@ -1837,12 +1866,12 @@ export default function App() {
 
       {/* Main Content Area */}
       <div className="flex-1 min-w-0 flex flex-col">
-        <header className="sticky top-0 z-30 flex h-16 items-center justify-between gap-6 border-b border-white/10 bg-[#07090D]/90 px-4 sm:px-6 lg:px-8 backdrop-blur-md">
+        <header className="sticky top-0 z-30 flex h-16 items-center justify-between gap-6 border-b border-sky-200/10 bg-[#060F1E]/82 px-4 sm:px-6 lg:px-8 backdrop-blur-xl">
           <div className="flex items-center gap-3 min-w-0">
             <button
               type="button"
               onClick={() => setMobileMenuOpen(true)}
-              className="lg:hidden rounded-lg p-2 text-[#94A3B8] hover:text-white hover:bg-white/5"
+              className="lg:hidden rounded-lg p-2 text-[#93B4D3] hover:text-white hover:bg-sky-400/10"
               aria-label="Open navigation"
             >
               <Menu className="h-5 w-5" />
@@ -1852,25 +1881,25 @@ export default function App() {
             </h1>
           </div>
 
-          <div className="flex items-center gap-3 shrink-0">
+          <div className="flex items-center gap-2.5 shrink-0">
             <button
               type="button"
               onClick={() => setSection('profile')}
               title={`${authUser.displayName} (${effectivePlan?.name || 'BASIC'})`}
-              className="hidden sm:inline-flex items-center gap-2 rounded-lg bg-[#0D1017] px-3 py-1.5 text-xs text-[#CBD5E1] panel-border hover:bg-[#141A26] whitespace-nowrap cursor-pointer"
+              className="hidden sm:inline-flex items-center gap-2 rounded-xl bg-[#0A182B]/90 px-3 py-1.5 text-xs text-[#D5E7F8] panel-border hover:bg-[#112642] whitespace-nowrap cursor-pointer transition-colors"
             >
               {authUser.avatarUrl ? (
                 <img
                   src={authUser.avatarUrl}
                   alt={authUser.displayName}
                   referrerPolicy="no-referrer"
-                  className="h-5 w-5 rounded-full object-cover border border-white/15"
+                  className="h-5 w-5 rounded-full object-cover border border-sky-200/25"
                 />
               ) : (
                 <span className="text-xs leading-none">{authUser.emoji || '🎮'}</span>
               )}
               <span className="truncate max-w-[120px]">{authUser.displayName}</span>
-              <span className="font-mono text-[10px] uppercase text-[#60A5FA]">
+              <span className="font-mono text-[10px] uppercase text-[#34D399]">
                 {effectivePlan?.name || authUser.role}
               </span>
             </button>
@@ -1878,12 +1907,12 @@ export default function App() {
               type="button"
               onClick={() => setUpdateModalOpen(true)}
               title="Check for Updates"
-              className="hidden sm:inline-flex items-center gap-1.5 rounded-lg bg-[#0D1017] px-3 py-1.5 text-xs font-medium text-[#CBD5E1] panel-border hover:bg-[#161E2E] hover:text-white cursor-pointer relative whitespace-nowrap"
+              className="hidden sm:inline-flex items-center gap-1.5 rounded-xl bg-[#0A182B]/90 px-3 py-1.5 text-xs font-medium text-[#CBE4FA] panel-border hover:bg-[#112642] hover:text-white cursor-pointer relative whitespace-nowrap transition-colors"
             >
-              <RefreshCw className="h-3.5 w-3.5 text-[#60A5FA]" />
+              <RefreshCw className="h-3.5 w-3.5 text-[#38BDF8]" />
               {availableUpdateVersion ? `Update v${availableUpdateVersion}` : 'Check Updates'}
               {availableUpdateVersion && (
-                <span className="h-1.5 w-1.5 rounded-full bg-[#4ADE80]" />
+                <span className="h-1.5 w-1.5 rounded-full bg-[#34D399]" />
               )}
             </button>
             {!getDesktopBridge()?.isDesktop && (
@@ -1891,7 +1920,7 @@ export default function App() {
                 type="button"
                 onClick={handleInstallApp}
                 title="Install Desktop App"
-                className="hidden md:inline-flex items-center gap-1.5 rounded-lg bg-[#162238] px-3 py-1.5 text-xs font-medium text-[#60A5FA] panel-border hover:bg-[#1E2E4A] cursor-pointer"
+                className="hidden md:inline-flex items-center gap-1.5 rounded-xl bg-[#0C2542] px-3 py-1.5 text-xs font-medium text-[#7DD3FC] panel-border hover:bg-[#133459] cursor-pointer transition-colors"
               >
                 <Download className="h-3.5 w-3.5" />
                 Install App
@@ -1902,7 +1931,7 @@ export default function App() {
               onClick={handleLogout}
               title="Sign Out"
               aria-label="Sign Out"
-              className="inline-flex items-center justify-center rounded-lg bg-[#0D1017] p-2 text-[#94A3B8] panel-border hover:text-white hover:bg-[#161D2B] cursor-pointer"
+              className="inline-flex items-center justify-center rounded-xl bg-[#0A182B]/90 p-2 text-[#93B4D3] panel-border hover:text-white hover:bg-[#112642] cursor-pointer transition-colors"
             >
               <LogOut className="h-3.5 w-3.5" />
             </button>
@@ -1910,7 +1939,7 @@ export default function App() {
               <button
                 type="button"
                 onClick={stopMirror}
-                className="rounded-lg bg-[#2A141A] px-4 py-2 text-xs font-medium text-[#FCA5A5] panel-border hover:bg-[#3A1B23] whitespace-nowrap shrink-0"
+                className="rounded-xl bg-[#2B121B] px-4 py-2 text-xs font-semibold text-[#FDA4AF] border border-rose-400/30 hover:bg-[#3A1724] whitespace-nowrap shrink-0 transition-colors"
               >
                 Stop Mirror
               </button>
@@ -1918,7 +1947,7 @@ export default function App() {
               <button
                 type="button"
                 onClick={startMirror}
-                className="rounded-lg bg-[#3B82F6] px-4 py-2 text-xs font-medium text-white transition-colors hover:bg-[#2563EB] whitespace-nowrap shrink-0"
+                className="rounded-xl bg-gradient-to-r from-[#0284C7] via-[#0EA5E9] to-[#10B981] px-4 py-2 text-xs font-semibold text-white shadow-[0_6px_20px_rgba(14,165,233,0.30)] transition-all hover:brightness-110 active:scale-[0.98] whitespace-nowrap shrink-0"
               >
                 Start Mirror
               </button>
@@ -1933,8 +1962,8 @@ export default function App() {
 
       {/* First-Launch Setup Guide Modal (triggered explicitly from Settings) */}
       {wizardOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4">
-          <div className="w-full max-w-lg rounded-xl bg-[#0D1017] p-6 panel-border space-y-5">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#02060F]/80 backdrop-blur-sm p-4">
+          <div className="w-full max-w-lg rounded-2xl bg-[#081322] p-6 panel-border space-y-5 shadow-2xl">
             <div className="flex items-start justify-between gap-4">
               <div>
                 <h2 className="text-lg font-semibold text-white">Windows First-Launch Setup Guide</h2>
@@ -1973,7 +2002,7 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => setWizardOpen(false)}
-                className="rounded-lg bg-[#161E2E] px-4 py-2 text-xs font-medium text-[#E2E8F0] panel-border hover:bg-[#1E2940]"
+                className="rounded-lg bg-[#112540] px-4 py-2 text-xs font-medium text-[#E2E8F0] panel-border hover:bg-[#1E2940]"
               >
                 Close
               </button>
@@ -1982,7 +2011,7 @@ export default function App() {
                   quality.resolution
                 )}&fps=${quality.fps}&bitrate=${quality.bitrateMbps}&codec=${quality.codec}`}
                 download="Setup-ExclusiveMirror.ps1"
-                className="inline-flex items-center gap-1.5 rounded-lg bg-[#3B82F6] px-4 py-2 text-xs font-medium text-white hover:bg-[#2563EB]"
+                className="inline-flex items-center gap-1.5 rounded-lg bg-[#0EA5E9] px-4 py-2 text-xs font-medium text-white hover:bg-[#0284C7]"
               >
                 <Download className="h-3.5 w-3.5" />
                 Download Setup Script
@@ -2018,7 +2047,7 @@ export default function App() {
               ? 'border-[#4ADE80]/30'
               : toast.tone === 'error'
                 ? 'border-[#FBBF24]/30'
-                : 'border-[#3B82F6]/30'
+                : 'border-[#0EA5E9]/30'
           }`}
         >
           <span
@@ -2027,7 +2056,7 @@ export default function App() {
                 ? 'bg-[#4ADE80]/15 text-[#4ADE80]'
                 : toast.tone === 'error'
                   ? 'bg-[#FBBF24]/15 text-[#FBBF24]'
-                  : 'bg-[#3B82F6]/15 text-[#60A5FA]'
+                  : 'bg-[#0EA5E9]/15 text-[#38BDF8]'
             }`}
           >
             {toast.tone === 'success' ? (

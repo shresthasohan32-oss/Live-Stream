@@ -267,14 +267,14 @@ export const MirrorStage: React.FC<MirrorStageProps> = ({
       onDragLeave={handleDragLeave}
       onDrop={handleDrop}
       style={wrapperStyle}
-      className={`relative w-full overflow-hidden rounded-xl bg-[#05070B] panel-border select-none ${
+      className={`relative w-full overflow-hidden rounded-xl bg-[#040914] panel-border select-none ${
         presetSize
           ? 'max-h-[72vh]'
           : compact
             ? 'min-h-[340px] lg:min-h-[420px]'
             : 'min-h-[440px] lg:min-h-[560px]'
       } ${isFullscreen ? 'rounded-none border-0 h-screen max-w-none max-h-none' : ''} ${
-        dragFileOver ? 'ring-2 ring-[#3B82F6]' : ''
+        dragFileOver ? 'ring-2 ring-[#0EA5E9]' : ''
       }`}
     >
       {/* Standby backdrop */}
@@ -291,7 +291,7 @@ export const MirrorStage: React.FC<MirrorStageProps> = ({
           ) : (
             <div className="h-full w-full mirror-grid-bg bg-[#080B12]" />
           )}
-          <div className="absolute inset-0 bg-gradient-to-t from-[#05070B]/95 via-[#05070B]/55 to-[#05070B]/65" />
+          <div className="absolute inset-0 bg-gradient-to-t from-[#040914]/95 via-[#040914]/55 to-[#040914]/65" />
         </div>
       )}
 
@@ -309,7 +309,7 @@ export const MirrorStage: React.FC<MirrorStageProps> = ({
       {/* Standby Center CTA */}
       {!stream && (
         <div className="relative z-10 flex h-full min-h-[inherit] flex-col items-center justify-center px-6 py-12 text-center">
-          <div className="mb-5 flex h-14 w-14 items-center justify-center rounded-xl bg-[#111726]/90 panel-border text-[#60A5FA]">
+          <div className="mb-5 flex h-14 w-14 items-center justify-center rounded-xl bg-[#111726]/90 panel-border text-[#38BDF8]">
             <MonitorPlay className="h-7 w-7" strokeWidth={1.6} />
           </div>
           <h3 className="text-xl font-semibold tracking-tight text-white">
@@ -323,7 +323,7 @@ export const MirrorStage: React.FC<MirrorStageProps> = ({
             <button
               type="button"
               onClick={onStartMirror}
-              className="inline-flex items-center gap-2 rounded-lg bg-[#3B82F6] px-5 py-2.5 text-sm font-medium text-white transition-colors hover:bg-[#2563EB] whitespace-nowrap shrink-0 cursor-pointer"
+              className="inline-flex items-center gap-2 rounded-lg bg-[#0EA5E9] px-5 py-2.5 text-sm font-medium text-white transition-colors hover:bg-[#0284C7] whitespace-nowrap shrink-0 cursor-pointer"
             >
               <MonitorPlay className="h-4 w-4" />
               {hasConnectedPhone && activeDevice
@@ -334,14 +334,14 @@ export const MirrorStage: React.FC<MirrorStageProps> = ({
               <button
                 type="button"
                 onClick={onStartScreenCapture}
-                className="inline-flex items-center gap-2 rounded-lg bg-[#161E2E] px-4 py-2.5 text-sm font-medium text-[#E2E8F0] panel-border transition-colors hover:bg-[#1E2940] whitespace-nowrap shrink-0 cursor-pointer"
+                className="inline-flex items-center gap-2 rounded-lg bg-[#112540] px-4 py-2.5 text-sm font-medium text-[#E2E8F0] panel-border transition-colors hover:bg-[#1E2940] whitespace-nowrap shrink-0 cursor-pointer"
               >
                 Capture PC Screen
               </button>
             )}
           </div>
           {telemetry.lastError && (
-            <div className="mt-4 inline-flex max-w-md items-center gap-2 rounded-lg bg-[#121722]/90 px-3.5 py-2 text-xs text-[#CBD5E1] panel-border">
+            <div className="mt-4 inline-flex max-w-md items-center gap-2 rounded-lg bg-[#0D1D34]/90 px-3.5 py-2 text-xs text-[#CBD5E1] panel-border">
               <Info className="h-3.5 w-3.5 shrink-0 text-[#FBBF24]" />
               <span className="leading-snug text-left">
                 {toFriendlyMessage(
@@ -369,7 +369,7 @@ export const MirrorStage: React.FC<MirrorStageProps> = ({
           <div
             key={r.id}
             style={{ left: `${r.x}%`, top: `${r.y}%` }}
-            className="pointer-events-none absolute -translate-x-1/2 -translate-y-1/2 h-8 w-8 rounded-full border border-[#60A5FA]/80 bg-[#3B82F6]/20"
+            className="pointer-events-none absolute -translate-x-1/2 -translate-y-1/2 h-8 w-8 rounded-full border border-[#38BDF8]/80 bg-[#0EA5E9]/20"
           />
         ))}
 
@@ -397,9 +397,9 @@ export const MirrorStage: React.FC<MirrorStageProps> = ({
                 editingKeyMap ? 'cursor-grab active:cursor-grabbing' : 'pointer-events-none'
               } ${
                 isActive
-                  ? 'bg-[#7C3AED] text-white scale-95 border border-white/60'
+                  ? 'bg-[#0D9488] text-white scale-95 border border-white/60'
                   : isSelected
-                    ? 'bg-[#3B82F6]/90 text-white border border-white/70'
+                    ? 'bg-[#0EA5E9]/90 text-white border border-white/70'
                     : 'bg-[#090C14]/75 text-[#E2E8F0] border border-white/25 backdrop-blur-sm'
               }`}
               title={`${binding.label} (${binding.key})`}
@@ -416,15 +416,15 @@ export const MirrorStage: React.FC<MirrorStageProps> = ({
 
       {/* Drag-and-drop file transfer overlay */}
       {dragFileOver && (
-        <div className="pointer-events-none absolute inset-0 z-30 flex flex-col items-center justify-center bg-[#07090D]/85 backdrop-blur-sm">
-          <Upload className="h-8 w-8 text-[#60A5FA]" />
+        <div className="pointer-events-none absolute inset-0 z-30 flex flex-col items-center justify-center bg-[#050B16]/85 backdrop-blur-sm">
+          <Upload className="h-8 w-8 text-[#38BDF8]" />
           <p className="mt-3 text-sm font-medium text-white">Drop files to stage for Android transfer</p>
         </div>
       )}
 
       {/* Gaming / Stream Performance HUD Overlay */}
       {stream && showHud && (
-        <div className="pointer-events-none absolute left-4 top-4 z-20 rounded-lg bg-[#05070B]/80 px-3.5 py-2 backdrop-blur-md panel-border">
+        <div className="pointer-events-none absolute left-4 top-4 z-20 rounded-lg bg-[#040914]/80 px-3.5 py-2 backdrop-blur-md panel-border">
           <div className="flex flex-wrap items-center gap-x-4 gap-y-1 font-mono text-xs tabular-nums text-[#E2E8F0]">
             <span>{telemetry.currentFps} FPS</span>
             <span className="text-[#64748B]">Avg {telemetry.averageFps}</span>
@@ -434,7 +434,7 @@ export const MirrorStage: React.FC<MirrorStageProps> = ({
             </span>
             <span>{telemetry.frameTimeMs.toFixed(1)} ms</span>
             {lastCoord && (
-              <span className="text-[#60A5FA]">
+              <span className="text-[#38BDF8]">
                 Touch {lastCoord.x},{lastCoord.y}
               </span>
             )}
@@ -444,10 +444,10 @@ export const MirrorStage: React.FC<MirrorStageProps> = ({
 
       {/* Live Stream Control Scrim Bar */}
       {stream && (
-        <div className="absolute inset-x-0 bottom-0 z-20 flex items-center justify-between gap-4 bg-gradient-to-t from-[#05070B]/90 via-[#05070B]/55 to-transparent px-4 pb-3 pt-10">
+        <div className="absolute inset-x-0 bottom-0 z-20 flex items-center justify-between gap-4 bg-gradient-to-t from-[#040914]/90 via-[#040914]/55 to-transparent px-4 pb-3 pt-10">
           <div className="flex items-center gap-2.5 min-w-0">
             <span
-              className="h-2 w-2 rounded-full bg-[#3B82F6] shrink-0"
+              className="h-2 w-2 rounded-full bg-[#0EA5E9] shrink-0"
               aria-hidden="true"
             />
             <span className="text-xs font-medium text-white truncate">

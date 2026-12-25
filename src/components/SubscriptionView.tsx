@@ -96,12 +96,12 @@ const PAYMENT_STATUS_META: Record<
   successful: { label: 'Paid', className: 'text-emerald-300 bg-emerald-500/10 border-emerald-500/25' },
   failed: { label: 'Failed', className: 'text-rose-300 bg-rose-500/10 border-rose-500/25' },
   expired: { label: 'Expired', className: 'text-slate-300 bg-slate-500/10 border-slate-500/25' },
-  refunded: { label: 'Refunded', className: 'text-violet-300 bg-violet-500/10 border-violet-500/25' },
+  refunded: { label: 'Refunded', className: 'text-sky-300 bg-sky-500/10 border-sky-400/25' },
 };
 
 const METHOD_BADGE: Record<PaymentProvider, string> = {
   esewa: 'text-emerald-300 bg-emerald-500/10 border-emerald-500/25',
-  khalti: 'text-violet-300 bg-violet-500/10 border-violet-500/25',
+  khalti: 'text-sky-300 bg-sky-500/10 border-sky-400/25',
   bank: 'text-sky-300 bg-sky-500/10 border-sky-500/25',
 };
 
@@ -217,6 +217,57 @@ export const SubscriptionView: React.FC<SubscriptionViewProps> = ({
     const id = window.setInterval(() => setNowTs(Date.now()), 1000);
     return () => window.clearInterval(id);
   }, [activeOrder]);
+
+  // Automatic payment detection: poll backend every 5s while an order is pending/processing
+  // so completed eSewa/Khalti payments or admin confirmations upgrade the plan immediately.
+  useEffect(() => {
+    if (!activeOrder) return;
+    if (!['pending', 'processing'].includes(activeOrder.payment.status)) return;
+    const orderRef = activeOrder.payment.externalRef;
+    let cancelled = false;
+
+    const checkOnce = async () => {
+      if (cancelled || document.visibilityState !== 'visible') return;
+      try {
+        const res = await authFetch('/api/payments/auto-check', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ orderRef }),
+        });
+        if (!res.ok || cancelled) return;
+        const data = await res.json();
+        if (data?.verified && data?.payment) {
+          setActiveOrder((prev) =>
+            prev && prev.payment.externalRef === orderRef
+              ? { ...prev, payment: data.payment as PaymentRecord }
+              : prev
+          );
+          setStatusFeedback({
+            tone: 'success',
+            text: `Payment confirmed. Your ${activeOrder.plan.name} plan is now active.`,
+          });
+          onNotify(`Payment confirmed! Upgraded to ${activeOrder.plan.name}.`, 'success');
+          await Promise.all([loadBilling(), onSubscriptionChanged()]);
+        } else if (data?.status === 'expired' && data?.payment) {
+          setActiveOrder((prev) =>
+            prev && prev.payment.externalRef === orderRef
+              ? { ...prev, payment: data.payment as PaymentRecord }
+              : prev
+          );
+        }
+      } catch {
+        // Silent retry on next interval
+      }
+    };
+
+    const pollId = window.setInterval(() => {
+      void checkOnce();
+    }, 5000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(pollId);
+    };
+  }, [activeOrder, authFetch, loadBilling, onSubscriptionChanged, onNotify]);
 
   useEffect(() => {
     if (!preselectedPlan || plans.length === 0 || preselectedPlan === 'BASIC') return;
@@ -559,7 +610,7 @@ export const SubscriptionView: React.FC<SubscriptionViewProps> = ({
   return (
     <div className="space-y-6">
       {/* Current Plan Summary */}
-      <div className="rounded-xl bg-[#0D1017] p-5 panel-border flex flex-wrap items-center justify-between gap-4">
+      <div className="rounded-xl bg-[#081322] p-5 panel-border flex flex-wrap items-center justify-between gap-4">
         <div className="flex items-center gap-3.5 min-w-0">
           <div className="h-10 w-10 rounded-xl bg-blue-500/15 border border-blue-500/25 flex items-center justify-center text-blue-400 shrink-0">
             <Crown className="h-5 w-5" />
@@ -587,7 +638,7 @@ export const SubscriptionView: React.FC<SubscriptionViewProps> = ({
               type="button"
               disabled={busyAction}
               onClick={handleCancelRenewal}
-              className="rounded-lg bg-[#161E2E] hover:bg-[#1E2940] px-3.5 py-2 text-xs font-medium text-[#E2E8F0] panel-border disabled:opacity-50 cursor-pointer"
+              className="rounded-lg bg-[#112540] hover:bg-[#1E2940] px-3.5 py-2 text-xs font-medium text-[#E2E8F0] panel-border disabled:opacity-50 cursor-pointer"
             >
               Cancel Renewal
             </button>
@@ -614,13 +665,13 @@ export const SubscriptionView: React.FC<SubscriptionViewProps> = ({
           return (
             <div
               key={plan.id}
-              className={`flex flex-col rounded-xl bg-[#0D1017] p-5 transition ${
+              className={`flex flex-col rounded-xl bg-[#081322] p-5 transition ${
                 isCurrent
                   ? 'accent-focus-border'
                   : isProMax
                     ? 'border border-emerald-500/35'
                     : isPro
-                      ? 'border border-violet-500/35'
+                      ? 'border border-sky-400/35'
                       : 'panel-border'
               }`}
             >
@@ -638,7 +689,7 @@ export const SubscriptionView: React.FC<SubscriptionViewProps> = ({
                     Max
                   </span>
                 ) : isPro ? (
-                  <span className="font-mono text-[10px] uppercase text-violet-300 bg-violet-500/10 border border-violet-500/25 rounded px-1.5 py-0.5 shrink-0">
+                  <span className="font-mono text-[10px] uppercase text-sky-300 bg-sky-500/10 border border-sky-400/25 rounded px-1.5 py-0.5 shrink-0">
                     Popular
                   </span>
                 ) : null}
@@ -672,7 +723,7 @@ export const SubscriptionView: React.FC<SubscriptionViewProps> = ({
                   <button
                     type="button"
                     disabled
-                    className="w-full rounded-lg bg-[#161E2E] px-4 py-2 text-xs font-medium text-[#94A3B8] panel-border cursor-default"
+                    className="w-full rounded-lg bg-[#112540] px-4 py-2 text-xs font-medium text-[#94A3B8] panel-border cursor-default"
                   >
                     Current Plan
                   </button>
@@ -681,7 +732,7 @@ export const SubscriptionView: React.FC<SubscriptionViewProps> = ({
                     type="button"
                     disabled={busyAction}
                     onClick={handleDowngradeBasic}
-                    className="w-full rounded-lg bg-[#161E2E] hover:bg-[#1E2940] px-4 py-2 text-xs font-medium text-[#E2E8F0] panel-border cursor-pointer"
+                    className="w-full rounded-lg bg-[#112540] hover:bg-[#1E2940] px-4 py-2 text-xs font-medium text-[#E2E8F0] panel-border cursor-pointer"
                   >
                     Switch to BASIC
                   </button>
@@ -703,8 +754,8 @@ export const SubscriptionView: React.FC<SubscriptionViewProps> = ({
                       isProMax
                         ? 'bg-[#059669] hover:bg-[#047857]'
                         : isPro
-                          ? 'bg-[#7C3AED] hover:bg-[#6D28D9]'
-                          : 'bg-[#3B82F6] hover:bg-[#2563EB]'
+                          ? 'bg-[#0D9488] hover:bg-[#0F766E]'
+                          : 'bg-[#0EA5E9] hover:bg-[#0284C7]'
                     }`}
                   >
                     {plan.active ? `Choose ${plan.name}` : 'Unavailable'}
@@ -717,7 +768,7 @@ export const SubscriptionView: React.FC<SubscriptionViewProps> = ({
       </div>
 
       {/* Accepted QR Payment Methods Showcase (All 3 Uploaded QR Photos) */}
-      <div className="rounded-xl bg-[#0D1017] p-5 panel-border space-y-4">
+      <div className="rounded-xl bg-[#081322] p-5 panel-border space-y-4">
         <div className="flex items-center gap-2">
           <QrCode className="h-4 w-4 text-emerald-400" />
           <h3 className="text-sm font-semibold text-white">Accepted Payment QRs (NPR)</h3>
@@ -726,7 +777,7 @@ export const SubscriptionView: React.FC<SubscriptionViewProps> = ({
           {paymentMethods.map((m) => (
             <div
               key={m.id}
-              className="rounded-xl bg-[#07090D] p-3.5 panel-border flex items-center gap-3.5"
+              className="rounded-xl bg-[#050B16] p-3.5 panel-border flex items-center gap-3.5"
             >
               <img
                 src={m.qrImageUrl}
@@ -738,7 +789,7 @@ export const SubscriptionView: React.FC<SubscriptionViewProps> = ({
                   {m.id === 'bank' ? (
                     <Building2 className="h-3.5 w-3.5 text-sky-400 shrink-0" />
                   ) : (
-                    <Wallet className={`h-3.5 w-3.5 shrink-0 ${m.id === 'khalti' ? 'text-violet-400' : 'text-emerald-400'}`} />
+                    <Wallet className={`h-3.5 w-3.5 shrink-0 ${m.id === 'khalti' ? 'text-sky-400' : 'text-emerald-400'}`} />
                   )}
                   <span className="font-semibold text-white">{m.label}</span>
                 </div>
@@ -751,9 +802,9 @@ export const SubscriptionView: React.FC<SubscriptionViewProps> = ({
       </div>
 
       {/* Payment History & Receipts */}
-      <div className="rounded-xl bg-[#0D1017] p-5 panel-border space-y-4">
+      <div className="rounded-xl bg-[#081322] p-5 panel-border space-y-4">
         <div className="flex items-center gap-2">
-          <Receipt className="h-4 w-4 text-[#60A5FA]" />
+          <Receipt className="h-4 w-4 text-[#38BDF8]" />
           <h3 className="text-sm font-semibold text-white">Payment History</h3>
         </div>
         {payments.length === 0 ? (
@@ -829,7 +880,7 @@ export const SubscriptionView: React.FC<SubscriptionViewProps> = ({
       {/* Checkout Modal with eSewa, Khalti & Bank QR */}
       {checkoutPlan && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm">
-          <div className="w-full max-w-2xl rounded-2xl border border-white/[0.1] bg-[#0D1017] p-6 shadow-2xl space-y-5 max-h-[92vh] overflow-y-auto">
+          <div className="w-full max-w-2xl rounded-2xl border border-white/[0.1] bg-[#081322] p-6 shadow-2xl space-y-5 max-h-[92vh] overflow-y-auto">
             <div className="flex items-start justify-between gap-4">
               <div>
                 <h2 className="font-display text-lg font-semibold text-white">
@@ -867,11 +918,11 @@ export const SubscriptionView: React.FC<SubscriptionViewProps> = ({
                         className={`rounded-xl p-3 text-left transition cursor-pointer ${
                           active
                             ? m.id === 'khalti'
-                              ? 'bg-violet-500/15 border border-violet-500/50 text-white'
+                              ? 'bg-sky-500/15 border border-sky-400/50 text-white'
                               : m.id === 'bank'
                                 ? 'bg-sky-500/15 border border-sky-500/50 text-white'
                                 : 'bg-emerald-500/15 border border-emerald-500/50 text-white'
-                            : 'bg-[#07090D] panel-border text-[#94A3B8] hover:text-white'
+                            : 'bg-[#050B16] panel-border text-[#94A3B8] hover:text-white'
                         }`}
                       >
                         <p className="font-semibold text-sm">{m.label}</p>
@@ -882,7 +933,7 @@ export const SubscriptionView: React.FC<SubscriptionViewProps> = ({
                 </div>
 
                 {/* Selected QR Preview */}
-                <div className="flex flex-wrap items-center gap-4 rounded-xl bg-[#07090D] p-4 panel-border">
+                <div className="flex flex-wrap items-center gap-4 rounded-xl bg-[#050B16] p-4 panel-border">
                   <img
                     src={previewMethod.qrImageUrl}
                     alt={`${previewMethod.label} QR`}
@@ -904,13 +955,13 @@ export const SubscriptionView: React.FC<SubscriptionViewProps> = ({
                       value={promoCode}
                       onChange={(e) => setPromoCode(e.target.value.toUpperCase())}
                       placeholder="Promo code (optional)"
-                      className="w-full rounded-lg bg-[#07090D] pl-8 pr-3 py-2 font-mono text-white placeholder-[#475569] panel-border"
+                      className="w-full rounded-lg bg-[#050B16] pl-8 pr-3 py-2 font-mono text-white placeholder-[#475569] panel-border"
                     />
                   </div>
                   <button
                     type="button"
                     onClick={handleValidatePromo}
-                    className="rounded-lg bg-[#161E2E] hover:bg-[#1E2940] px-3.5 py-2 font-medium text-white panel-border cursor-pointer"
+                    className="rounded-lg bg-[#112540] hover:bg-[#1E2940] px-3.5 py-2 font-medium text-white panel-border cursor-pointer"
                   >
                     Apply
                   </button>
@@ -941,7 +992,7 @@ export const SubscriptionView: React.FC<SubscriptionViewProps> = ({
                   onClick={handleCreateOrder}
                   className={`w-full inline-flex items-center justify-center gap-2 rounded-lg disabled:opacity-50 px-4 py-2.5 text-xs font-medium text-white cursor-pointer ${
                     selectedProvider === 'khalti'
-                      ? 'bg-[#7C3AED] hover:bg-[#6D28D9]'
+                      ? 'bg-[#0D9488] hover:bg-[#0F766E]'
                       : selectedProvider === 'bank'
                         ? 'bg-[#0284C7] hover:bg-[#0369A1]'
                         : 'bg-[#059669] hover:bg-[#047857]'
@@ -956,7 +1007,7 @@ export const SubscriptionView: React.FC<SubscriptionViewProps> = ({
             ) : (
               <div className="grid grid-cols-1 md:grid-cols-12 gap-5 text-xs">
                 {/* Left: Full QR Image */}
-                <div className="md:col-span-5 flex flex-col items-center gap-3 rounded-xl bg-[#07090D] p-4 panel-border">
+                <div className="md:col-span-5 flex flex-col items-center gap-3 rounded-xl bg-[#050B16] p-4 panel-border">
                   <div className="w-full rounded-xl overflow-hidden border border-white/10 bg-white">
                     <img
                       src={activeOrder.method.qrImageUrl}
@@ -973,7 +1024,7 @@ export const SubscriptionView: React.FC<SubscriptionViewProps> = ({
 
                 {/* Right: Order details & single status feedback */}
                 <div className="md:col-span-7 flex flex-col gap-3">
-                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-[#07090D] px-4 py-3 panel-border">
+                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-[#050B16] px-4 py-3 panel-border">
                     <span
                       className={`font-mono text-[10px] uppercase rounded border px-2 py-0.5 ${
                         PAYMENT_STATUS_META[
@@ -1001,7 +1052,7 @@ export const SubscriptionView: React.FC<SubscriptionViewProps> = ({
                     )}
                   </div>
 
-                  <div className="rounded-xl bg-[#07090D] p-4 panel-border space-y-2.5">
+                  <div className="rounded-xl bg-[#050B16] p-4 panel-border space-y-2.5">
                     <div className="flex items-center justify-between gap-2">
                       <span className="text-[#94A3B8]">Plan</span>
                       <span className="font-semibold text-white">
@@ -1046,7 +1097,7 @@ export const SubscriptionView: React.FC<SubscriptionViewProps> = ({
                         statusFeedback.tone === 'success'
                           ? 'border-[#22C55E]/25'
                           : statusFeedback.tone === 'info'
-                            ? 'border-[#3B82F6]/25'
+                            ? 'border-[#0EA5E9]/25'
                             : 'border-[#F59E0B]/25'
                       }`}
                     >
@@ -1055,7 +1106,7 @@ export const SubscriptionView: React.FC<SubscriptionViewProps> = ({
                       ) : (
                         <AlertCircle
                           className={`h-4 w-4 shrink-0 mt-0.5 ${
-                            statusFeedback.tone === 'info' ? 'text-[#60A5FA]' : 'text-[#FBBF24]'
+                            statusFeedback.tone === 'info' ? 'text-[#38BDF8]' : 'text-[#FBBF24]'
                           }`}
                         />
                       )}
@@ -1071,7 +1122,7 @@ export const SubscriptionView: React.FC<SubscriptionViewProps> = ({
                     <button
                       type="button"
                       onClick={() => setActiveOrder(null)}
-                      className="w-full rounded-lg bg-[#3B82F6] hover:bg-[#2563EB] px-4 py-2.5 font-medium text-white cursor-pointer"
+                      className="w-full rounded-lg bg-[#0EA5E9] hover:bg-[#0284C7] px-4 py-2.5 font-medium text-white cursor-pointer"
                     >
                       Start New Order
                     </button>
@@ -1085,6 +1136,15 @@ export const SubscriptionView: React.FC<SubscriptionViewProps> = ({
                     </button>
                   ) : (
                     <>
+                      <div className="rounded-xl bg-[#111726]/95 panel-border px-3 py-2 text-[11px] text-[#CBD5E1] flex items-center gap-2">
+                        <Loader2 className="h-3.5 w-3.5 animate-spin text-[#38BDF8] shrink-0" />
+                        <span>
+                          {activeOrder.method.apiConfigured
+                            ? 'Auto-checking every 5 seconds — your plan upgrades automatically once payment is detected.'
+                            : 'Watching order status automatically — your plan upgrades as soon as your payment is confirmed.'}
+                        </span>
+                      </div>
+
                       {activeOrder.esewaForm && (
                         <button
                           type="button"
@@ -1103,7 +1163,7 @@ export const SubscriptionView: React.FC<SubscriptionViewProps> = ({
 
                       <form
                         onSubmit={handleRecordRefNote}
-                        className="rounded-xl bg-[#07090D] p-3 panel-border space-y-2"
+                        className="rounded-xl bg-[#050B16] p-3 panel-border space-y-2"
                       >
                         <label className="block text-[11px] text-[#94A3B8]">
                           Transaction Reference Code
@@ -1115,12 +1175,12 @@ export const SubscriptionView: React.FC<SubscriptionViewProps> = ({
                             value={refNote}
                             onChange={(e) => setRefNote(e.target.value)}
                             placeholder={`Enter ${activeOrder.method.label} txn ref`}
-                            className="flex-1 rounded-lg bg-[#0D1017] px-3 py-1.5 font-mono text-white placeholder-[#475569] panel-border"
+                            className="flex-1 rounded-lg bg-[#081322] px-3 py-1.5 font-mono text-white placeholder-[#475569] panel-border"
                           />
                           <button
                             type="submit"
                             disabled={savingRef || !refNote.trim()}
-                            className="rounded-lg bg-[#161E2E] hover:bg-[#1E2940] disabled:opacity-50 px-3 py-1.5 text-[#E2E8F0] panel-border cursor-pointer"
+                            className="rounded-lg bg-[#112540] hover:bg-[#1E2940] disabled:opacity-50 px-3 py-1.5 text-[#E2E8F0] panel-border cursor-pointer"
                           >
                             {savingRef ? 'Saving…' : 'Submit'}
                           </button>
@@ -1132,7 +1192,7 @@ export const SubscriptionView: React.FC<SubscriptionViewProps> = ({
                           type="button"
                           disabled={verifying}
                           onClick={handleVerifyOrder}
-                          className="w-full inline-flex items-center justify-center gap-2 rounded-lg bg-[#3B82F6] hover:bg-[#2563EB] disabled:opacity-50 px-4 py-2.5 font-medium text-white cursor-pointer"
+                          className="w-full inline-flex items-center justify-center gap-2 rounded-lg bg-[#0EA5E9] hover:bg-[#0284C7] disabled:opacity-50 px-4 py-2.5 font-medium text-white cursor-pointer"
                         >
                           {verifying ? (
                             <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -1154,7 +1214,7 @@ export const SubscriptionView: React.FC<SubscriptionViewProps> = ({
       {/* Printable Receipt Modal */}
       {activeInvoice && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm">
-          <div className="w-full max-w-md rounded-2xl border border-white/[0.1] bg-[#0D1017] p-6 shadow-2xl space-y-5">
+          <div className="w-full max-w-md rounded-2xl border border-white/[0.1] bg-[#081322] p-6 shadow-2xl space-y-5">
             <div className="flex items-start justify-between gap-4">
               <div>
                 <h2 className="font-display text-base font-semibold text-white">
@@ -1170,7 +1230,7 @@ export const SubscriptionView: React.FC<SubscriptionViewProps> = ({
                 <X className="h-4 w-4" />
               </button>
             </div>
-            <div className="rounded-xl bg-[#07090D] p-4 panel-border text-xs space-y-2">
+            <div className="rounded-xl bg-[#050B16] p-4 panel-border text-xs space-y-2">
               <div className="flex justify-between">
                 <span className="text-[#94A3B8]">Customer</span>
                 <span className="text-white">{activeInvoice.customer?.displayName || '—'}</span>
@@ -1209,7 +1269,7 @@ export const SubscriptionView: React.FC<SubscriptionViewProps> = ({
               <button
                 type="button"
                 onClick={() => window.print()}
-                className="inline-flex items-center gap-1.5 rounded-lg bg-[#161E2E] hover:bg-[#1E2940] px-4 py-2 text-xs font-medium text-white panel-border cursor-pointer"
+                className="inline-flex items-center gap-1.5 rounded-lg bg-[#112540] hover:bg-[#1E2940] px-4 py-2 text-xs font-medium text-white panel-border cursor-pointer"
               >
                 <Printer className="h-3.5 w-3.5" />
                 Print
@@ -1217,7 +1277,7 @@ export const SubscriptionView: React.FC<SubscriptionViewProps> = ({
               <button
                 type="button"
                 onClick={() => setActiveInvoice(null)}
-                className="rounded-lg bg-[#3B82F6] hover:bg-[#2563EB] px-4 py-2 text-xs font-medium text-white cursor-pointer"
+                className="rounded-lg bg-[#0EA5E9] hover:bg-[#0284C7] px-4 py-2 text-xs font-medium text-white cursor-pointer"
               >
                 Close
               </button>

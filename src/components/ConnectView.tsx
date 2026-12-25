@@ -682,7 +682,7 @@ export const ConnectView: React.FC<ConnectViewProps> = ({
     <div className="space-y-6">
       {/* Connection Method Segmented Tabs */}
       <div className="flex flex-wrap items-center justify-between gap-4">
-        <div className="inline-flex flex-wrap items-center gap-1 rounded-xl bg-[#0D1017] p-1 panel-border">
+        <div className="inline-flex flex-wrap items-center gap-1 rounded-xl bg-[#081322] p-1 panel-border">
           {tabs.map((tab) => (
             <button
               key={tab.id}
@@ -690,7 +690,7 @@ export const ConnectView: React.FC<ConnectViewProps> = ({
               onClick={() => setMethod(tab.id)}
               className={`inline-flex items-center gap-2 rounded-lg px-4 py-2 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
                 method === tab.id
-                  ? 'bg-[#3B82F6] text-white'
+                  ? 'bg-[#0EA5E9] text-white'
                   : 'text-[#94A3B8] hover:text-white hover:bg-white/5'
               }`}
             >
@@ -705,7 +705,7 @@ export const ConnectView: React.FC<ConnectViewProps> = ({
             type="checkbox"
             checked={autoReconnect}
             onChange={(e) => onToggleAutoReconnect(e.target.checked)}
-            className="h-4 w-4 rounded accent-[#3B82F6]"
+            className="h-4 w-4 rounded accent-[#0EA5E9]"
           />
           Auto-reconnect trusted devices
         </label>
@@ -713,7 +713,7 @@ export const ConnectView: React.FC<ConnectViewProps> = ({
 
       {/* Method Detail Panels */}
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-12">
-        <div className="xl:col-span-7 rounded-xl bg-[#0D1017] p-6 panel-border">
+        <div className="xl:col-span-7 rounded-xl bg-[#081322] p-6 panel-border">
           {method === 'usb' && (
             <div className="space-y-5">
               <div className="flex flex-wrap items-start justify-between gap-4">
@@ -728,7 +728,7 @@ export const ConnectView: React.FC<ConnectViewProps> = ({
                     type="button"
                     onClick={handleScanAdb}
                     disabled={scanningAdb}
-                    className="inline-flex items-center gap-1.5 rounded-lg bg-[#161E2E] px-3.5 py-2 text-xs font-medium text-white panel-border hover:bg-[#1E2940] disabled:opacity-60 whitespace-nowrap"
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-[#112540] px-3.5 py-2 text-xs font-medium text-white panel-border hover:bg-[#1E2940] disabled:opacity-60 whitespace-nowrap"
                   >
                     <RefreshCw className={`h-3.5 w-3.5 ${scanningAdb ? 'animate-spin' : ''}`} />
                     Scan Host ADB
@@ -737,7 +737,7 @@ export const ConnectView: React.FC<ConnectViewProps> = ({
                     type="button"
                     disabled={usbBusy !== null}
                     onClick={handleInAppWebUsbConnect}
-                    className="inline-flex items-center gap-1.5 rounded-lg bg-[#3B82F6] px-4 py-2 text-xs font-medium text-white hover:bg-[#2563EB] disabled:opacity-60 whitespace-nowrap"
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-[#0EA5E9] px-4 py-2 text-xs font-medium text-white hover:bg-[#0284C7] disabled:opacity-60 whitespace-nowrap"
                   >
                     <Usb className="h-3.5 w-3.5" />
                     {usbBusy === 'connect' ? 'Connecting…' : webUsbConnection ? 'Switch USB Phone' : 'Connect USB Phone'}
@@ -761,7 +761,7 @@ export const ConnectView: React.FC<ConnectViewProps> = ({
                     href={standaloneUrl}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1.5 rounded-lg bg-[#3B82F6] px-3.5 py-2 text-xs font-medium text-white hover:bg-[#2563EB] whitespace-nowrap shrink-0"
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-[#0EA5E9] px-3.5 py-2 text-xs font-medium text-white hover:bg-[#0284C7] whitespace-nowrap shrink-0"
                   >
                     <ExternalLink className="h-3.5 w-3.5" />
                     Open Standalone App
@@ -770,7 +770,7 @@ export const ConnectView: React.FC<ConnectViewProps> = ({
               )}
 
               {/* Built-in ADB & In-App Mirror Engine Panel (Zero Terminal) */}
-              <div className="rounded-lg bg-[#090C12] p-4 panel-border text-xs space-y-2">
+              <div className="rounded-lg bg-[#060F1E] p-4 panel-border text-xs space-y-2">
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-[#94A3B8]">Built-in / Host ADB</span>
                   <span className={hostAdbReady ? 'text-[#4ADE80] font-medium' : 'text-[#FBBF24] font-medium'}>
@@ -811,7 +811,7 @@ export const ConnectView: React.FC<ConnectViewProps> = ({
                     type="button"
                     disabled={engineBusy !== null}
                     onClick={() => handleAdbAction('start')}
-                    className="inline-flex items-center gap-1.5 rounded-lg bg-[#161E2E] px-3 py-1.5 text-[11px] font-medium text-[#E2E8F0] panel-border hover:bg-[#1E2940] disabled:opacity-50 whitespace-nowrap"
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-[#112540] px-3 py-1.5 text-[11px] font-medium text-[#E2E8F0] panel-border hover:bg-[#1E2940] disabled:opacity-50 whitespace-nowrap"
                   >
                     <Play className="h-3 w-3 text-[#4ADE80]" />
                     {engineBusy === 'start' ? 'Starting…' : 'Start ADB Server'}
@@ -820,16 +820,16 @@ export const ConnectView: React.FC<ConnectViewProps> = ({
                     type="button"
                     disabled={engineBusy !== null}
                     onClick={() => handleAdbAction('restart')}
-                    className="inline-flex items-center gap-1.5 rounded-lg bg-[#161E2E] px-3 py-1.5 text-[11px] font-medium text-[#E2E8F0] panel-border hover:bg-[#1E2940] disabled:opacity-50 whitespace-nowrap"
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-[#112540] px-3 py-1.5 text-[11px] font-medium text-[#E2E8F0] panel-border hover:bg-[#1E2940] disabled:opacity-50 whitespace-nowrap"
                   >
-                    <RotateCw className={`h-3 w-3 text-[#60A5FA] ${engineBusy === 'restart' ? 'animate-spin' : ''}`} />
+                    <RotateCw className={`h-3 w-3 text-[#38BDF8] ${engineBusy === 'restart' ? 'animate-spin' : ''}`} />
                     {engineBusy === 'restart' ? 'Restarting…' : 'Restart & Recover ADB'}
                   </button>
                   <button
                     type="button"
                     disabled={engineBusy !== null}
                     onClick={handleLaunchNativeMirror}
-                    className="inline-flex items-center gap-1.5 rounded-lg bg-[#3B82F6] px-3 py-1.5 text-[11px] font-medium text-white hover:bg-[#2563EB] disabled:opacity-50 whitespace-nowrap"
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-[#0EA5E9] px-3 py-1.5 text-[11px] font-medium text-white hover:bg-[#0284C7] disabled:opacity-50 whitespace-nowrap"
                   >
                     <Play className="h-3 w-3" />
                     {engineBusy === 'launch' ? 'Launching…' : 'Start In-App Mirror'}
@@ -850,7 +850,7 @@ export const ConnectView: React.FC<ConnectViewProps> = ({
 
               {/* Connected In-App WebUSB Phone Card */}
               {webUsbConnection && (
-                <div className="rounded-lg bg-[#121722] p-4 panel-border space-y-4">
+                <div className="rounded-lg bg-[#0D1D34] p-4 panel-border space-y-4">
                   <div className="flex flex-wrap items-start justify-between gap-3">
                     <div>
                       <p className="text-sm font-semibold text-white">{webUsbConnection.name}</p>
@@ -878,7 +878,7 @@ export const ConnectView: React.FC<ConnectViewProps> = ({
                       type="button"
                       disabled={usbBusy !== null}
                       onClick={handleInAppWebUsbMirror}
-                      className="inline-flex items-center gap-1.5 rounded-lg bg-[#3B82F6] px-3.5 py-2 text-xs font-medium text-white hover:bg-[#2563EB] disabled:opacity-60"
+                      className="inline-flex items-center gap-1.5 rounded-lg bg-[#0EA5E9] px-3.5 py-2 text-xs font-medium text-white hover:bg-[#0284C7] disabled:opacity-60"
                     >
                       <MonitorPlay className="h-3.5 w-3.5" />
                       {usbBusy === 'mirror' ? 'Starting stream…' : 'Mirror Screen in App'}
@@ -887,7 +887,7 @@ export const ConnectView: React.FC<ConnectViewProps> = ({
                       <button
                         type="button"
                         onClick={onOpenMirrorView}
-                        className="inline-flex items-center gap-1.5 rounded-lg bg-[#161E2E] px-3.5 py-2 text-xs font-medium text-[#E2E8F0] panel-border hover:bg-[#1E2940]"
+                        className="inline-flex items-center gap-1.5 rounded-lg bg-[#112540] px-3.5 py-2 text-xs font-medium text-[#E2E8F0] panel-border hover:bg-[#1E2940]"
                       >
                         Open Mirror Stage
                       </button>
@@ -895,16 +895,16 @@ export const ConnectView: React.FC<ConnectViewProps> = ({
                     <button
                       type="button"
                       onClick={onCaptureScreenshot}
-                      className="inline-flex items-center gap-1.5 rounded-lg bg-[#161E2E] px-3.5 py-2 text-xs font-medium text-[#E2E8F0] panel-border hover:bg-[#1E2940]"
+                      className="inline-flex items-center gap-1.5 rounded-lg bg-[#112540] px-3.5 py-2 text-xs font-medium text-[#E2E8F0] panel-border hover:bg-[#1E2940]"
                     >
-                      <Camera className="h-3.5 w-3.5 text-[#60A5FA]" />
+                      <Camera className="h-3.5 w-3.5 text-[#38BDF8]" />
                       Screenshot
                     </button>
                     <button
                       type="button"
                       disabled={usbBusy !== null}
                       onClick={handleEnableWirelessFromUsb}
-                      className="inline-flex items-center gap-1.5 rounded-lg bg-[#161E2E] px-3.5 py-2 text-xs font-medium text-[#E2E8F0] panel-border hover:bg-[#1E2940] disabled:opacity-60"
+                      className="inline-flex items-center gap-1.5 rounded-lg bg-[#112540] px-3.5 py-2 text-xs font-medium text-[#E2E8F0] panel-border hover:bg-[#1E2940] disabled:opacity-60"
                     >
                       <Wifi className="h-3.5 w-3.5 text-[#4ADE80]" />
                       {usbBusy === 'tcpip' ? 'Enabling…' : 'Enable Wireless ADB'}
@@ -926,7 +926,7 @@ export const ConnectView: React.FC<ConnectViewProps> = ({
                   {adbDevices.map((dev) => (
                     <div
                       key={dev.serial}
-                      className="flex flex-wrap items-center justify-between gap-3 rounded-lg bg-[#121722] p-3.5 panel-border"
+                      className="flex flex-wrap items-center justify-between gap-3 rounded-lg bg-[#0D1D34] p-3.5 panel-border"
                     >
                       <div>
                         <p className="text-sm font-medium text-white">{dev.model}</p>
@@ -946,7 +946,7 @@ export const ConnectView: React.FC<ConnectViewProps> = ({
                                 )
                               )
                             }
-                            className="inline-flex items-center gap-1.5 rounded-lg bg-[#3B82F6] px-3 py-1.5 text-xs font-medium text-white hover:bg-[#2563EB]"
+                            className="inline-flex items-center gap-1.5 rounded-lg bg-[#0EA5E9] px-3 py-1.5 text-xs font-medium text-white hover:bg-[#0284C7]"
                           >
                             <Play className="h-3 w-3" />
                             Mirror In-App
@@ -971,7 +971,7 @@ export const ConnectView: React.FC<ConnectViewProps> = ({
                             onSelectActiveDevice(`adb-${dev.serial}`);
                             onNotify(`Selected ${dev.model}`, 'success');
                           }}
-                          className="rounded-lg bg-[#3B82F6] px-3 py-1.5 text-xs font-medium text-white hover:bg-[#2563EB]"
+                          className="rounded-lg bg-[#0EA5E9] px-3 py-1.5 text-xs font-medium text-white hover:bg-[#0284C7]"
                         >
                           Use Device
                         </button>
@@ -1014,7 +1014,7 @@ export const ConnectView: React.FC<ConnectViewProps> = ({
                     type="button"
                     disabled={companionBusy}
                     onClick={() => handleLaunchQrCompanion(false)}
-                    className="inline-flex items-center gap-1.5 rounded-lg bg-[#3B82F6] px-4 py-2 text-xs font-medium text-white hover:bg-[#2563EB] disabled:opacity-60 whitespace-nowrap"
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-[#0EA5E9] px-4 py-2 text-xs font-medium text-white hover:bg-[#0284C7] disabled:opacity-60 whitespace-nowrap"
                   >
                     <QrCode className="h-3.5 w-3.5" />
                     {companionBusy ? 'Generating QR…' : 'Start Wi-Fi QR Pairing'}
@@ -1023,7 +1023,7 @@ export const ConnectView: React.FC<ConnectViewProps> = ({
               </div>
 
               {/* Active LAN Interfaces (169.254.x.x link-local filtered out) */}
-              <div className="rounded-lg bg-[#090C12] p-4 panel-border text-xs space-y-2">
+              <div className="rounded-lg bg-[#060F1E] p-4 panel-border text-xs space-y-2">
                 <p className="font-medium text-white">Active LAN IPv4 Interfaces</p>
                 {activeLanInterfaces.length ? (
                   activeLanInterfaces.map((net) => (
@@ -1057,16 +1057,16 @@ export const ConnectView: React.FC<ConnectViewProps> = ({
 
               {/* QR & 6-Digit WebRTC Wireless Mirror */}
               {companionSession && (
-                <div className="rounded-lg bg-[#090C12] p-5 panel-border grid grid-cols-1 sm:grid-cols-12 gap-5 items-center">
+                <div className="rounded-lg bg-[#060F1E] p-5 panel-border grid grid-cols-1 sm:grid-cols-12 gap-5 items-center">
                   <div className="sm:col-span-5 flex flex-col items-center justify-center">
                     {companionSession.qrDataUrl ? (
                       <img
                         src={companionSession.qrDataUrl}
                         alt="Scan with phone to mirror over Wi-Fi"
-                        className="h-44 w-44 rounded-lg panel-border bg-[#090C12]"
+                        className="h-44 w-44 rounded-lg panel-border bg-[#060F1E]"
                       />
                     ) : (
-                      <div className="h-44 w-44 rounded-lg bg-[#121722] flex items-center justify-center text-xs text-[#94A3B8]">
+                      <div className="h-44 w-44 rounded-lg bg-[#0D1D34] flex items-center justify-center text-xs text-[#94A3B8]">
                         Use code below
                       </div>
                     )}
@@ -1077,11 +1077,11 @@ export const ConnectView: React.FC<ConnectViewProps> = ({
                       <p className="mt-1 font-mono text-2xl font-semibold tracking-[0.22em] tabular-nums text-white">
                         {companionSession.code}
                       </p>
-                      <p className="mt-1 text-xs text-[#60A5FA]">{companionStatusLabel}</p>
+                      <p className="mt-1 text-xs text-[#38BDF8]">{companionStatusLabel}</p>
                     </div>
 
                     {companionPhoneInfo && (
-                      <div className="rounded-lg bg-[#121722] p-3 panel-border text-xs text-[#CBD5E1] space-y-0.5">
+                      <div className="rounded-lg bg-[#0D1D34] p-3 panel-border text-xs text-[#CBD5E1] space-y-0.5">
                         <p className="font-medium text-white flex items-center gap-1.5">
                           <Smartphone className="h-3.5 w-3.5 text-[#4ADE80]" />
                           {companionPhoneInfo.name || 'Android Phone'}
@@ -1099,7 +1099,7 @@ export const ConnectView: React.FC<ConnectViewProps> = ({
                       <button
                         type="button"
                         onClick={() => copyText(companionSession.joinUrl)}
-                        className="inline-flex items-center gap-1.5 rounded-lg bg-[#161E2E] px-3 py-2 text-xs font-medium text-white panel-border hover:bg-[#1E2940]"
+                        className="inline-flex items-center gap-1.5 rounded-lg bg-[#112540] px-3 py-2 text-xs font-medium text-white panel-border hover:bg-[#1E2940]"
                       >
                         <Copy className="h-3.5 w-3.5" />
                         Copy Phone Link
@@ -1108,7 +1108,7 @@ export const ConnectView: React.FC<ConnectViewProps> = ({
                         type="button"
                         disabled={companionBusy}
                         onClick={() => handleLaunchQrCompanion(false)}
-                        className="inline-flex items-center gap-1.5 rounded-lg bg-[#161E2E] px-3 py-2 text-xs font-medium text-[#CBD5E1] panel-border hover:bg-[#1E2940]"
+                        className="inline-flex items-center gap-1.5 rounded-lg bg-[#112540] px-3 py-2 text-xs font-medium text-[#CBD5E1] panel-border hover:bg-[#1E2940]"
                       >
                         <RefreshCw className="h-3.5 w-3.5" />
                         New Code
@@ -1117,7 +1117,7 @@ export const ConnectView: React.FC<ConnectViewProps> = ({
                         <button
                           type="button"
                           onClick={onOpenMirrorView}
-                          className="inline-flex items-center gap-1.5 rounded-lg bg-[#3B82F6] px-3.5 py-2 text-xs font-medium text-white hover:bg-[#2563EB]"
+                          className="inline-flex items-center gap-1.5 rounded-lg bg-[#0EA5E9] px-3.5 py-2 text-xs font-medium text-white hover:bg-[#0284C7]"
                         >
                           <MonitorPlay className="h-3.5 w-3.5" />
                           Open Mirror Stage
@@ -1137,7 +1137,7 @@ export const ConnectView: React.FC<ConnectViewProps> = ({
                     value={wifiHost}
                     onChange={(e) => setWifiHost(e.target.value)}
                     placeholder="192.168.1.42"
-                    className="w-full rounded-lg bg-[#090C12] px-3.5 py-2.5 text-sm font-mono text-white placeholder-[#475569] panel-border focus:border-[#3B82F6] focus:outline-none"
+                    className="w-full rounded-lg bg-[#060F1E] px-3.5 py-2.5 text-sm font-mono text-white placeholder-[#475569] panel-border focus:border-[#0EA5E9] focus:outline-none"
                   />
                 </div>
                 <div>
@@ -1147,14 +1147,14 @@ export const ConnectView: React.FC<ConnectViewProps> = ({
                     value={wifiPort}
                     onChange={(e) => setWifiPort(e.target.value)}
                     placeholder="5555"
-                    className="w-full rounded-lg bg-[#090C12] px-3.5 py-2.5 text-sm font-mono tabular-nums text-white placeholder-[#475569] panel-border focus:border-[#3B82F6] focus:outline-none"
+                    className="w-full rounded-lg bg-[#060F1E] px-3.5 py-2.5 text-sm font-mono tabular-nums text-white placeholder-[#475569] panel-border focus:border-[#0EA5E9] focus:outline-none"
                   />
                 </div>
                 <div className="sm:col-span-3 flex flex-wrap gap-2.5 pt-1">
                   <button
                     type="submit"
                     disabled={connectingWifi}
-                    className="rounded-lg bg-[#161E2E] px-4 py-2.5 text-xs font-medium text-white panel-border hover:bg-[#1E2940] disabled:opacity-60"
+                    className="rounded-lg bg-[#112540] px-4 py-2.5 text-xs font-medium text-white panel-border hover:bg-[#1E2940] disabled:opacity-60"
                   >
                     {connectingWifi ? 'Connecting…' : 'Connect over Wi-Fi ADB'}
                   </button>
@@ -1182,7 +1182,7 @@ export const ConnectView: React.FC<ConnectViewProps> = ({
                       value={pairHost}
                       onChange={(e) => setPairHost(e.target.value)}
                       placeholder="192.168.1.42"
-                      className="w-full rounded-lg bg-[#090C12] px-3.5 py-2.5 text-sm font-mono text-white placeholder-[#475569] panel-border focus:border-[#3B82F6] focus:outline-none"
+                      className="w-full rounded-lg bg-[#060F1E] px-3.5 py-2.5 text-sm font-mono text-white placeholder-[#475569] panel-border focus:border-[#0EA5E9] focus:outline-none"
                     />
                   </div>
                   <div>
@@ -1192,7 +1192,7 @@ export const ConnectView: React.FC<ConnectViewProps> = ({
                       value={connectPort}
                       onChange={(e) => setConnectPort(e.target.value.replace(/\D/g, '').slice(0, 5))}
                       placeholder="41835 (or 5555)"
-                      className="w-full rounded-lg bg-[#090C12] px-3.5 py-2.5 text-sm font-mono tabular-nums text-white placeholder-[#475569] panel-border focus:border-[#3B82F6] focus:outline-none"
+                      className="w-full rounded-lg bg-[#060F1E] px-3.5 py-2.5 text-sm font-mono tabular-nums text-white placeholder-[#475569] panel-border focus:border-[#0EA5E9] focus:outline-none"
                     />
                   </div>
                 </div>
@@ -1205,7 +1205,7 @@ export const ConnectView: React.FC<ConnectViewProps> = ({
                       value={pairPort}
                       onChange={(e) => setPairPort(e.target.value.replace(/\D/g, '').slice(0, 5))}
                       placeholder="37491"
-                      className="w-full rounded-lg bg-[#090C12] px-3.5 py-2.5 text-sm font-mono tabular-nums text-white placeholder-[#475569] panel-border focus:border-[#3B82F6] focus:outline-none"
+                      className="w-full rounded-lg bg-[#060F1E] px-3.5 py-2.5 text-sm font-mono tabular-nums text-white placeholder-[#475569] panel-border focus:border-[#0EA5E9] focus:outline-none"
                     />
                   </div>
                   <div>
@@ -1216,7 +1216,7 @@ export const ConnectView: React.FC<ConnectViewProps> = ({
                       value={pairCode}
                       onChange={(e) => setPairCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
                       placeholder="482910"
-                      className="w-full rounded-lg bg-[#090C12] px-3.5 py-2.5 text-sm font-mono tabular-nums text-white placeholder-[#475569] panel-border focus:border-[#3B82F6] focus:outline-none"
+                      className="w-full rounded-lg bg-[#060F1E] px-3.5 py-2.5 text-sm font-mono tabular-nums text-white placeholder-[#475569] panel-border focus:border-[#0EA5E9] focus:outline-none"
                     />
                   </div>
                 </div>
@@ -1226,7 +1226,7 @@ export const ConnectView: React.FC<ConnectViewProps> = ({
                     type="checkbox"
                     checked={autoLaunchMirror}
                     onChange={(e) => setAutoLaunchMirror(e.target.checked)}
-                    className="h-4 w-4 rounded accent-[#3B82F6]"
+                    className="h-4 w-4 rounded accent-[#0EA5E9]"
                   />
                   Auto-launch mirroring once connected
                 </label>
@@ -1235,7 +1235,7 @@ export const ConnectView: React.FC<ConnectViewProps> = ({
                   <button
                     type="submit"
                     disabled={pairingBusy}
-                    className="inline-flex items-center gap-2 rounded-lg bg-[#3B82F6] px-4 py-2.5 text-xs font-medium text-white hover:bg-[#2563EB] disabled:opacity-60"
+                    className="inline-flex items-center gap-2 rounded-lg bg-[#0EA5E9] px-4 py-2.5 text-xs font-medium text-white hover:bg-[#0284C7] disabled:opacity-60"
                   >
                     <ShieldCheck className="h-4 w-4" />
                     {pairingBusy
@@ -1250,7 +1250,7 @@ export const ConnectView: React.FC<ConnectViewProps> = ({
                     type="button"
                     disabled={companionBusy}
                     onClick={() => handleLaunchQrCompanion(true)}
-                    className="inline-flex items-center gap-2 rounded-lg bg-[#161E2E] px-4 py-2.5 text-xs font-medium text-[#E2E8F0] panel-border hover:bg-[#1E2940]"
+                    className="inline-flex items-center gap-2 rounded-lg bg-[#112540] px-4 py-2.5 text-xs font-medium text-[#E2E8F0] panel-border hover:bg-[#1E2940]"
                   >
                     <QrCode className="h-4 w-4" />
                     Cable-Free QR Mirror
@@ -1259,7 +1259,7 @@ export const ConnectView: React.FC<ConnectViewProps> = ({
               </form>
 
               {/* 1-Click USB -> Wireless Switch */}
-              <div className="rounded-lg bg-[#090C12] p-4 panel-border space-y-2.5">
+              <div className="rounded-lg bg-[#060F1E] p-4 panel-border space-y-2.5">
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div>
                     <p className="text-xs font-medium text-white">1-Click USB → Wireless ADB</p>
@@ -1274,7 +1274,7 @@ export const ConnectView: React.FC<ConnectViewProps> = ({
                       type="button"
                       disabled={usbBusy !== null}
                       onClick={handleEnableWirelessFromUsb}
-                      className="inline-flex items-center gap-1.5 rounded-lg bg-[#161E2E] px-3 py-1.5 text-xs font-medium text-white panel-border hover:bg-[#1E2940]"
+                      className="inline-flex items-center gap-1.5 rounded-lg bg-[#112540] px-3 py-1.5 text-xs font-medium text-white panel-border hover:bg-[#1E2940]"
                     >
                       <Wifi className="h-3.5 w-3.5 text-[#4ADE80]" />
                       {usbBusy === 'tcpip' ? 'Enabling…' : 'Enable Port 5555'}
@@ -1283,7 +1283,7 @@ export const ConnectView: React.FC<ConnectViewProps> = ({
                     <button
                       type="button"
                       onClick={handleInAppWebUsbConnect}
-                      className="inline-flex items-center gap-1.5 rounded-lg bg-[#161E2E] px-3 py-1.5 text-xs font-medium text-white panel-border hover:bg-[#1E2940]"
+                      className="inline-flex items-center gap-1.5 rounded-lg bg-[#112540] px-3 py-1.5 text-xs font-medium text-white panel-border hover:bg-[#1E2940]"
                     >
                       <Usb className="h-3.5 w-3.5" />
                       Connect USB
@@ -1319,7 +1319,7 @@ export const ConnectView: React.FC<ConnectViewProps> = ({
                   type="button"
                   disabled={btScanning}
                   onClick={handleWebBluetoothScan}
-                  className="inline-flex items-center gap-2 rounded-lg bg-[#7C3AED] px-4 py-2.5 text-xs font-medium text-white hover:bg-[#6D28D9] disabled:opacity-60"
+                  className="inline-flex items-center gap-2 rounded-lg bg-[#0D9488] px-4 py-2.5 text-xs font-medium text-white hover:bg-[#0F766E] disabled:opacity-60"
                 >
                   <Bluetooth className="h-4 w-4" />
                   {btScanning ? 'Scanning…' : 'Scan Nearby Devices'}
@@ -1328,7 +1328,7 @@ export const ConnectView: React.FC<ConnectViewProps> = ({
                   type="button"
                   disabled={companionBusy}
                   onClick={() => handleLaunchQrCompanion(true)}
-                  className="inline-flex items-center gap-2 rounded-lg bg-[#161E2E] px-4 py-2.5 text-xs font-medium text-[#E2E8F0] panel-border hover:bg-[#1E2940]"
+                  className="inline-flex items-center gap-2 rounded-lg bg-[#112540] px-4 py-2.5 text-xs font-medium text-[#E2E8F0] panel-border hover:bg-[#1E2940]"
                 >
                   <QrCode className="h-4 w-4" />
                   Open Wireless QR Handoff
@@ -1341,7 +1341,7 @@ export const ConnectView: React.FC<ConnectViewProps> = ({
                   {btDetected.map((d) => (
                     <div
                       key={d.id}
-                      className="flex flex-wrap items-center justify-between gap-3 rounded-lg bg-[#121722] p-3 panel-border"
+                      className="flex flex-wrap items-center justify-between gap-3 rounded-lg bg-[#0D1D34] p-3 panel-border"
                     >
                       <div>
                         <p className="text-sm font-medium text-white flex items-center gap-2">
@@ -1358,7 +1358,7 @@ export const ConnectView: React.FC<ConnectViewProps> = ({
                       <button
                         type="button"
                         onClick={() => handleLaunchQrCompanion(true)}
-                        className="rounded-lg bg-[#3B82F6] px-3 py-1.5 text-xs font-medium text-white hover:bg-[#2563EB]"
+                        className="rounded-lg bg-[#0EA5E9] px-3 py-1.5 text-xs font-medium text-white hover:bg-[#0284C7]"
                       >
                         Start Wireless Mirror
                       </button>
@@ -1371,7 +1371,7 @@ export const ConnectView: React.FC<ConnectViewProps> = ({
         </div>
 
         {/* Trusted Device Registry */}
-        <div className="xl:col-span-5 rounded-xl bg-[#0D1017] p-6 panel-border flex flex-col">
+        <div className="xl:col-span-5 rounded-xl bg-[#081322] p-6 panel-border flex flex-col">
           <div className="flex items-center justify-between gap-3">
             <h2 className="text-base font-semibold text-white">Trusted Devices</h2>
             <span className="text-xs font-mono tabular-nums text-[#64748B]">
@@ -1384,7 +1384,7 @@ export const ConnectView: React.FC<ConnectViewProps> = ({
 
           <div className="mt-5 flex-1 space-y-3">
             {trustedDevices.length === 0 ? (
-              <div className="rounded-lg bg-[#090C12] p-6 text-center panel-border">
+              <div className="rounded-lg bg-[#060F1E] p-6 text-center panel-border">
                 <p className="text-sm font-medium text-[#E2E8F0]">No trusted devices yet</p>
                 <p className="mt-1 text-xs text-[#64748B]">
                   Connect via USB ADB, Wi-Fi, Wireless ADB, or Bluetooth to save a device for quick reconnection.
@@ -1399,7 +1399,7 @@ export const ConnectView: React.FC<ConnectViewProps> = ({
                     className={`rounded-lg p-4 transition-colors ${
                       isActive
                         ? 'bg-[#121D33] accent-focus-border'
-                        : 'bg-[#121722] panel-border'
+                        : 'bg-[#0D1D34] panel-border'
                     }`}
                   >
                     <div className="flex items-start justify-between gap-3">
@@ -1410,7 +1410,7 @@ export const ConnectView: React.FC<ConnectViewProps> = ({
                               type="text"
                               value={editingNameVal}
                               onChange={(e) => setEditingNameVal(e.target.value)}
-                              className="w-full rounded bg-[#090C12] px-2 py-1 text-xs text-white panel-border"
+                              className="w-full rounded bg-[#060F1E] px-2 py-1 text-xs text-white panel-border"
                             />
                             <button
                               type="button"
@@ -1438,7 +1438,7 @@ export const ConnectView: React.FC<ConnectViewProps> = ({
                           onClick={() => onSelectActiveDevice(dev.id)}
                           className={`rounded-md px-2.5 py-1 text-xs font-medium ${
                             isActive
-                              ? 'bg-[#3B82F6] text-white'
+                              ? 'bg-[#0EA5E9] text-white'
                               : 'bg-[#1B2438] text-[#E2E8F0] hover:bg-[#25314C]'
                           }`}
                         >

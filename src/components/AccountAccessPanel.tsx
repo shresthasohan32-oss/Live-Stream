@@ -264,7 +264,7 @@ export const AccountAccessPanel: React.FC<AccountAccessPanelProps> = ({
       )}
 
       {/* Profile Summary */}
-      <div className="rounded-2xl border border-white/[0.08] bg-[#0D1017] p-5 flex flex-wrap items-center justify-between gap-4">
+      <div className="rounded-2xl border border-white/[0.08] bg-[#081322] p-5 flex flex-wrap items-center justify-between gap-4">
         <div className="flex items-center gap-3.5 min-w-0">
           <div className="h-11 w-11 rounded-xl bg-blue-600/15 border border-blue-500/30 flex items-center justify-center shrink-0">
             <Shield className="h-5 w-5 text-blue-400" />
@@ -307,7 +307,7 @@ export const AccountAccessPanel: React.FC<AccountAccessPanelProps> = ({
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         <form
           onSubmit={handleChangePassword}
-          className="rounded-2xl border border-white/[0.08] bg-[#0D1017] p-5 space-y-4"
+          className="rounded-2xl border border-white/[0.08] bg-[#081322] p-5 space-y-4"
         >
           <div className="flex items-center gap-2">
             <KeyRound className="h-4 w-4 text-blue-400" />
@@ -323,7 +323,7 @@ export const AccountAccessPanel: React.FC<AccountAccessPanelProps> = ({
                 required
                 value={currentPassword}
                 onChange={(e) => setCurrentPassword(e.target.value)}
-                className="w-full rounded-xl border border-white/[0.1] bg-[#07090D] pl-3.5 pr-10 py-2 text-sm text-white focus:border-blue-500/70 focus:outline-none"
+                className="w-full rounded-xl border border-white/[0.1] bg-[#050B16] pl-3.5 pr-10 py-2 text-sm text-white focus:border-blue-500/70 focus:outline-none"
               />
               <button
                 type="button"
@@ -345,7 +345,7 @@ export const AccountAccessPanel: React.FC<AccountAccessPanelProps> = ({
                 required
                 value={newPassword}
                 onChange={(e) => setNewPassword(e.target.value)}
-                className="w-full rounded-xl border border-white/[0.1] bg-[#07090D] pl-3.5 pr-10 py-2 text-sm text-white focus:border-blue-500/70 focus:outline-none"
+                className="w-full rounded-xl border border-white/[0.1] bg-[#050B16] pl-3.5 pr-10 py-2 text-sm text-white focus:border-blue-500/70 focus:outline-none"
               />
               <button
                 type="button"
@@ -368,10 +368,10 @@ export const AccountAccessPanel: React.FC<AccountAccessPanelProps> = ({
         </form>
 
         {/* Active Sessions */}
-        <div className="rounded-2xl border border-white/[0.08] bg-[#0D1017] p-5 flex flex-col">
+        <div className="rounded-2xl border border-white/[0.08] bg-[#081322] p-5 flex flex-col">
           <div className="flex items-center justify-between gap-3 mb-4">
             <div className="flex items-center gap-2">
-              <Laptop className="h-4 w-4 text-violet-400" />
+              <Laptop className="h-4 w-4 text-sky-400" />
               <h4 className="text-sm font-semibold text-white">Active Sessions</h4>
             </div>
             <button
@@ -390,7 +390,7 @@ export const AccountAccessPanel: React.FC<AccountAccessPanelProps> = ({
               sessions.map((s) => (
                 <div
                   key={s.id}
-                  className="rounded-xl border border-white/[0.06] bg-[#07090D] p-3 flex items-center justify-between gap-3"
+                  className="rounded-xl border border-white/[0.06] bg-[#050B16] p-3 flex items-center justify-between gap-3"
                 >
                   <div className="min-w-0">
                     <div className="flex items-center gap-2">
@@ -417,7 +417,7 @@ export const AccountAccessPanel: React.FC<AccountAccessPanelProps> = ({
 
       {/* Admin Management Panel */}
       {user.role === 'admin' && (
-        <div className="rounded-2xl border border-white/[0.08] bg-[#0D1017] p-5 space-y-5">
+        <div className="rounded-2xl border border-white/[0.08] bg-[#081322] p-5 space-y-5">
           <div className="flex flex-wrap items-center justify-between gap-4">
             <div className="flex items-center gap-2.5">
               <Users className="h-4 w-4 text-blue-400" />
@@ -463,7 +463,7 @@ export const AccountAccessPanel: React.FC<AccountAccessPanelProps> = ({
               <button
                 type="button"
                 onClick={handleCopyToken}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-blue-400/30 bg-[#07090D] px-3 py-1.5 text-xs text-blue-100 hover:bg-white/5 transition cursor-pointer"
+                className="inline-flex items-center gap-1.5 rounded-lg border border-blue-400/30 bg-[#050B16] px-3 py-1.5 text-xs text-blue-100 hover:bg-white/5 transition cursor-pointer"
               >
                 {copiedReset ? (
                   <>
@@ -505,7 +505,7 @@ export const AccountAccessPanel: React.FC<AccountAccessPanelProps> = ({
                         onChange={(e) =>
                           handleRoleChange(u.id, e.target.value as UserRole)
                         }
-                        className="rounded-lg border border-white/[0.1] bg-[#07090D] px-2 py-1 text-xs text-slate-200 disabled:opacity-50"
+                        className="rounded-lg border border-white/[0.1] bg-[#050B16] px-2 py-1 text-xs text-slate-200 disabled:opacity-50"
                       >
                         <option value="user">User</option>
                         <option value="admin">Admin</option>

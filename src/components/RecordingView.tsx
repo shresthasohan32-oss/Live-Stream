@@ -67,7 +67,7 @@ export const RecordingView: React.FC<RecordingViewProps> = ({
     <div className="space-y-6">
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-12">
         {/* Controls */}
-        <div className="xl:col-span-5 rounded-xl bg-[#0D1017] p-6 panel-border space-y-5">
+        <div className="xl:col-span-5 rounded-xl bg-[#081322] p-6 panel-border space-y-5">
           <div>
             <h2 className="text-lg font-semibold text-white">Screen Recording Studio</h2>
             <p className="mt-1 text-xs text-[#94A3B8]">
@@ -75,7 +75,7 @@ export const RecordingView: React.FC<RecordingViewProps> = ({
             </p>
           </div>
 
-          <div className="rounded-lg bg-[#090C12] p-4 panel-border grid grid-cols-2 gap-4">
+          <div className="rounded-lg bg-[#060F1E] p-4 panel-border grid grid-cols-2 gap-4">
             <div>
               <p className="text-[11px] text-[#64748B]">Duration</p>
               <p className="mt-1 font-mono text-xl font-medium tabular-nums text-white">
@@ -104,7 +104,7 @@ export const RecordingView: React.FC<RecordingViewProps> = ({
                     recordingFormat: e.target.value as AppPreferences['recordingFormat'],
                   })
                 }
-                className="mt-1.5 w-full rounded-lg bg-[#090C12] px-3 py-2 text-xs text-white panel-border"
+                className="mt-1.5 w-full rounded-lg bg-[#060F1E] px-3 py-2 text-xs text-white panel-border"
               >
                 <option value="auto">Automatic (best supported)</option>
                 <option value="mp4">MP4 (H.264 / HEVC)</option>
@@ -118,7 +118,7 @@ export const RecordingView: React.FC<RecordingViewProps> = ({
                 onChange={(e) =>
                   onChangeAudio({ source: e.target.value as AudioSettings['source'] })
                 }
-                className="mt-1.5 w-full rounded-lg bg-[#090C12] px-3 py-2 text-xs text-white panel-border"
+                className="mt-1.5 w-full rounded-lg bg-[#060F1E] px-3 py-2 text-xs text-white panel-border"
               >
                 <option value="stream">Captured Stream Audio</option>
                 <option value="microphone">Microphone</option>
@@ -132,7 +132,7 @@ export const RecordingView: React.FC<RecordingViewProps> = ({
                 onChange={(e) =>
                   onChangeQuality({ resolution: e.target.value as ResolutionPreset })
                 }
-                className="mt-1.5 w-full rounded-lg bg-[#090C12] px-3 py-2 text-xs text-white panel-border"
+                className="mt-1.5 w-full rounded-lg bg-[#060F1E] px-3 py-2 text-xs text-white panel-border"
               >
                 <option value="auto">Match Live Stream</option>
                 <option value="720p">720p</option>
@@ -146,7 +146,7 @@ export const RecordingView: React.FC<RecordingViewProps> = ({
               <select
                 value={quality.fps}
                 onChange={(e) => onChangeQuality({ fps: Number(e.target.value) as FpsPreset })}
-                className="mt-1.5 w-full rounded-lg bg-[#090C12] px-3 py-2 text-xs text-white panel-border"
+                className="mt-1.5 w-full rounded-lg bg-[#060F1E] px-3 py-2 text-xs text-white panel-border"
               >
                 <option value={30}>30 FPS</option>
                 <option value={60}>60 FPS</option>
@@ -161,7 +161,7 @@ export const RecordingView: React.FC<RecordingViewProps> = ({
               <button
                 type="button"
                 onClick={onStartMirror}
-                className="flex-1 rounded-lg bg-[#3B82F6] px-4 py-2.5 text-xs font-medium text-white hover:bg-[#2563EB]"
+                className="flex-1 rounded-lg bg-[#0EA5E9] px-4 py-2.5 text-xs font-medium text-white hover:bg-[#0284C7]"
               >
                 Start Mirror to Record
               </button>
@@ -173,7 +173,7 @@ export const RecordingView: React.FC<RecordingViewProps> = ({
                   className={`flex-1 inline-flex items-center justify-center gap-2 rounded-lg px-4 py-2.5 text-xs font-medium text-white ${
                     isRecording
                       ? 'bg-[#DC2626] hover:bg-[#B91C1C]'
-                      : 'bg-[#3B82F6] hover:bg-[#2563EB]'
+                      : 'bg-[#0EA5E9] hover:bg-[#0284C7]'
                   }`}
                 >
                   <Circle className={`h-3.5 w-3.5 ${isRecording ? 'fill-current' : ''}`} />
@@ -183,7 +183,7 @@ export const RecordingView: React.FC<RecordingViewProps> = ({
                   <button
                     type="button"
                     onClick={onTogglePauseRecord}
-                    className="inline-flex items-center gap-1.5 rounded-lg bg-[#161E2E] px-4 py-2.5 text-xs font-medium text-white panel-border hover:bg-[#1E2940]"
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-[#112540] px-4 py-2.5 text-xs font-medium text-white panel-border hover:bg-[#1E2940]"
                   >
                     {isPaused ? <Play className="h-3.5 w-3.5" /> : <Pause className="h-3.5 w-3.5" />}
                     {isPaused ? 'Resume' : 'Pause'}
@@ -194,7 +194,7 @@ export const RecordingView: React.FC<RecordingViewProps> = ({
             <button
               type="button"
               onClick={onScreenshot}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-[#161E2E] px-4 py-2.5 text-xs font-medium text-white panel-border hover:bg-[#1E2940]"
+              className="inline-flex items-center gap-1.5 rounded-lg bg-[#112540] px-4 py-2.5 text-xs font-medium text-white panel-border hover:bg-[#1E2940]"
             >
               <Camera className="h-3.5 w-3.5" />
               Screenshot
@@ -208,7 +208,7 @@ export const RecordingView: React.FC<RecordingViewProps> = ({
         </div>
 
         {/* Recorded Library */}
-        <div className="xl:col-span-7 rounded-xl bg-[#0D1017] p-6 panel-border">
+        <div className="xl:col-span-7 rounded-xl bg-[#081322] p-6 panel-border">
           <div className="flex items-center justify-between gap-3">
             <h3 className="text-base font-semibold text-white">Session Captures</h3>
             <span className="text-xs font-mono tabular-nums text-[#64748B]">
@@ -217,7 +217,7 @@ export const RecordingView: React.FC<RecordingViewProps> = ({
           </div>
 
           {recordings.length === 0 ? (
-            <div className="mt-6 rounded-lg bg-[#090C12] p-10 text-center panel-border">
+            <div className="mt-6 rounded-lg bg-[#060F1E] p-10 text-center panel-border">
               <p className="text-sm font-medium text-[#E2E8F0]">No recordings or screenshots yet</p>
               <p className="mt-1.5 text-xs text-[#64748B]">
                 Start a live mirror session and capture a clip or PNG frame to preview and download it here.
@@ -228,7 +228,7 @@ export const RecordingView: React.FC<RecordingViewProps> = ({
               {recordings.map((item) => (
                 <div
                   key={item.id}
-                  className="overflow-hidden rounded-lg bg-[#121722] panel-border flex flex-col"
+                  className="overflow-hidden rounded-lg bg-[#0D1D34] panel-border flex flex-col"
                 >
                   <div className="aspect-video bg-black overflow-hidden">
                     {item.kind === 'video' ? (
@@ -246,9 +246,9 @@ export const RecordingView: React.FC<RecordingViewProps> = ({
                       <div className="min-w-0">
                         <p className="text-xs font-medium text-white truncate flex items-center gap-1.5">
                           {item.kind === 'video' ? (
-                            <Film className="h-3.5 w-3.5 text-[#A78BFA] shrink-0" />
+                            <Film className="h-3.5 w-3.5 text-[#5EEAD4] shrink-0" />
                           ) : (
-                            <ImageIcon className="h-3.5 w-3.5 text-[#60A5FA] shrink-0" />
+                            <ImageIcon className="h-3.5 w-3.5 text-[#38BDF8] shrink-0" />
                           )}
                           <span className="truncate">{item.name}</span>
                         </p>

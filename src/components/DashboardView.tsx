@@ -90,7 +90,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     <div className="space-y-6">
       {/* Top 4-column summary strip */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <div className="rounded-xl bg-[#0D1017] p-5 panel-border">
+        <div className="rounded-xl bg-[#081322] p-5 panel-border">
           <p className="text-xs font-medium text-[#94A3B8]">Connection</p>
           <p className="mt-2 font-display text-lg font-semibold text-white truncate">
             {stream ? 'Streaming Live' : adbDevicesCount > 0 ? 'ADB Ready' : 'Standby'}
@@ -98,7 +98,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           <p className="mt-1 text-xs text-[#64748B] truncate">{connectionLabel}</p>
         </div>
 
-        <div className="rounded-xl bg-[#0D1017] p-5 panel-border">
+        <div className="rounded-xl bg-[#081322] p-5 panel-border">
           <p className="text-xs font-medium text-[#94A3B8]">Output & Frame Rate</p>
           <p className="mt-2 font-mono text-lg font-medium tabular-nums text-white">
             {stream ? `${telemetry.width}×${telemetry.height}` : quality.resolution === 'auto' ? 'Auto' : quality.resolution}
@@ -108,7 +108,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           </p>
         </div>
 
-        <div className="rounded-xl bg-[#0D1017] p-5 panel-border">
+        <div className="rounded-xl bg-[#081322] p-5 panel-border">
           <p className="text-xs font-medium text-[#94A3B8]">Bitrate & Frame Time</p>
           <p className="mt-2 font-mono text-lg font-medium tabular-nums text-white">
             {stream ? `${telemetry.estimatedBitrateMbps.toFixed(1)} Mbps` : `${quality.bitrateMbps} Mbps target`}
@@ -118,7 +118,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           </p>
         </div>
 
-        <div className="rounded-xl bg-[#0D1017] p-5 panel-border">
+        <div className="rounded-xl bg-[#081322] p-5 panel-border">
           <p className="text-xs font-medium text-[#94A3B8]">Host CPU & Memory</p>
           <p className="mt-2 font-mono text-lg font-medium tabular-nums text-white">
             {systemStatus ? `${systemStatus.cpu.usagePercent.toFixed(1)}% CPU` : 'Measuring...'}
@@ -167,13 +167,13 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
 
         <div className="xl:col-span-4 flex flex-col gap-5">
           {/* Active Device Panel */}
-          <div className="rounded-xl bg-[#0D1017] p-5 panel-border">
+          <div className="rounded-xl bg-[#081322] p-5 panel-border">
             <div className="flex items-center justify-between gap-3">
               <h2 className="text-sm font-semibold text-white">Connected Device</h2>
               <button
                 type="button"
                 onClick={() => onNavigate('connect')}
-                className="text-xs font-medium text-[#60A5FA] hover:text-[#93C5FD] transition-colors whitespace-nowrap shrink-0"
+                className="text-xs font-medium text-[#38BDF8] hover:text-[#93C5FD] transition-colors whitespace-nowrap shrink-0"
               >
                 Manage
               </button>
@@ -216,23 +216,23 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                   <button
                     type="button"
                     onClick={() => onNavigate('connect')}
-                    className="inline-flex items-center gap-1.5 rounded-lg bg-[#161E2E] px-3 py-2 text-xs font-medium text-white panel-border transition-colors hover:bg-[#1E2940] whitespace-nowrap shrink-0"
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-[#112540] px-3 py-2 text-xs font-medium text-white panel-border transition-colors hover:bg-[#1E2940] whitespace-nowrap shrink-0"
                   >
-                    <Usb className="h-3.5 w-3.5 text-[#60A5FA]" />
+                    <Usb className="h-3.5 w-3.5 text-[#38BDF8]" />
                     USB ADB
                   </button>
                   <button
                     type="button"
                     onClick={() => onNavigate('connect')}
-                    className="inline-flex items-center gap-1.5 rounded-lg bg-[#161E2E] px-3 py-2 text-xs font-medium text-white panel-border transition-colors hover:bg-[#1E2940] whitespace-nowrap shrink-0"
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-[#112540] px-3 py-2 text-xs font-medium text-white panel-border transition-colors hover:bg-[#1E2940] whitespace-nowrap shrink-0"
                   >
-                    <Wifi className="h-3.5 w-3.5 text-[#A78BFA]" />
+                    <Wifi className="h-3.5 w-3.5 text-[#5EEAD4]" />
                     Wi-Fi / Wireless
                   </button>
                   <button
                     type="button"
                     onClick={() => onNavigate('connect')}
-                    className="inline-flex items-center gap-1.5 rounded-lg bg-[#161E2E] px-3 py-2 text-xs font-medium text-white panel-border transition-colors hover:bg-[#1E2940] whitespace-nowrap shrink-0"
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-[#112540] px-3 py-2 text-xs font-medium text-white panel-border transition-colors hover:bg-[#1E2940] whitespace-nowrap shrink-0"
                   >
                     <Bluetooth className="h-3.5 w-3.5 text-[#94A3B8]" />
                     Bluetooth
@@ -243,7 +243,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           </div>
 
           {/* Host Network & Runtime Diagnostics */}
-          <div className="rounded-xl bg-[#0D1017] p-5 panel-border">
+          <div className="rounded-xl bg-[#081322] p-5 panel-border">
             <div className="flex items-center justify-between gap-3">
               <h2 className="text-sm font-semibold text-white">Host Diagnostics</h2>
               <button
@@ -291,21 +291,21 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           </div>
 
           {/* Quick Actions */}
-          <div className="rounded-xl bg-[#0D1017] p-5 panel-border">
+          <div className="rounded-xl bg-[#081322] p-5 panel-border">
             <h2 className="text-sm font-semibold text-white">Quick Actions</h2>
             <div className="mt-3.5 grid grid-cols-2 gap-2.5">
               <button
                 type="button"
                 onClick={onScreenshot}
-                className="flex items-center gap-2 rounded-lg bg-[#121722] px-3 py-2.5 text-xs font-medium text-[#E2E8F0] panel-border transition-colors hover:bg-[#192133] whitespace-nowrap"
+                className="flex items-center gap-2 rounded-lg bg-[#0D1D34] px-3 py-2.5 text-xs font-medium text-[#E2E8F0] panel-border transition-colors hover:bg-[#192133] whitespace-nowrap"
               >
-                <Camera className="h-3.5 w-3.5 text-[#60A5FA]" />
+                <Camera className="h-3.5 w-3.5 text-[#38BDF8]" />
                 Screenshot
               </button>
               <button
                 type="button"
                 onClick={onToggleRecord}
-                className="flex items-center gap-2 rounded-lg bg-[#121722] px-3 py-2.5 text-xs font-medium text-[#E2E8F0] panel-border transition-colors hover:bg-[#192133] whitespace-nowrap"
+                className="flex items-center gap-2 rounded-lg bg-[#0D1D34] px-3 py-2.5 text-xs font-medium text-[#E2E8F0] panel-border transition-colors hover:bg-[#192133] whitespace-nowrap"
               >
                 <Circle className={`h-3.5 w-3.5 ${isRecording ? 'fill-[#DC2626] text-[#DC2626]' : 'text-[#F87171]'}`} />
                 {isRecording ? 'Stop Rec' : 'Record'}
@@ -313,23 +313,23 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               <button
                 type="button"
                 onClick={() => onNavigate('gaming')}
-                className="flex items-center gap-2 rounded-lg bg-[#121722] px-3 py-2.5 text-xs font-medium text-[#E2E8F0] panel-border transition-colors hover:bg-[#192133] whitespace-nowrap"
+                className="flex items-center gap-2 rounded-lg bg-[#0D1D34] px-3 py-2.5 text-xs font-medium text-[#E2E8F0] panel-border transition-colors hover:bg-[#192133] whitespace-nowrap"
               >
-                <Gamepad2 className="h-3.5 w-3.5 text-[#A78BFA]" />
+                <Gamepad2 className="h-3.5 w-3.5 text-[#5EEAD4]" />
                 Gaming Mode
               </button>
               <button
                 type="button"
                 onClick={() => onNavigate('transfer')}
-                className="flex items-center gap-2 rounded-lg bg-[#121722] px-3 py-2.5 text-xs font-medium text-[#E2E8F0] panel-border transition-colors hover:bg-[#192133] whitespace-nowrap"
+                className="flex items-center gap-2 rounded-lg bg-[#0D1D34] px-3 py-2.5 text-xs font-medium text-[#E2E8F0] panel-border transition-colors hover:bg-[#192133] whitespace-nowrap"
               >
-                <Upload className="h-3.5 w-3.5 text-[#60A5FA]" />
+                <Upload className="h-3.5 w-3.5 text-[#38BDF8]" />
                 Transfer Files
               </button>
               <button
                 type="button"
                 onClick={() => onNavigate('connect')}
-                className="col-span-2 flex items-center justify-center gap-2 rounded-lg bg-[#3B82F6] px-3 py-2.5 text-xs font-medium text-white transition-colors hover:bg-[#2563EB] whitespace-nowrap"
+                className="col-span-2 flex items-center justify-center gap-2 rounded-lg bg-[#0EA5E9] px-3 py-2.5 text-xs font-medium text-white transition-colors hover:bg-[#0284C7] whitespace-nowrap"
               >
                 <Link2 className="h-3.5 w-3.5" />
                 Connect or Pair Android Device

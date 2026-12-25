@@ -45,6 +45,7 @@ module.exports = {
     'preload.cjs',
     'splash.html',
     'error.html',
+    'resources/icon.png',
     'package.json',
   ],
   extraResources: [

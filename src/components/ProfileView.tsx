@@ -42,8 +42,8 @@ interface ProfileViewProps {
 const EMOJI_CHOICES = ['🎮', '🔥', '⚡', '🎯', '🚀', '🛡️', '👑', '🎧', '📱', '✨', '🐉', '💎'];
 
 const THEME_ACCENTS: Array<{ id: ProfileThemeAccent; label: string; swatch: string; ring: string }> = [
-  { id: 'blue', label: 'Electric Blue', swatch: 'bg-[#3B82F6]', ring: 'border-[#3B82F6]' },
-  { id: 'violet', label: 'Studio Violet', swatch: 'bg-[#7C3AED]', ring: 'border-[#7C3AED]' },
+  { id: 'blue', label: 'Ice Sapphire', swatch: 'bg-[#0EA5E9]', ring: 'border-[#0EA5E9]' },
+  { id: 'violet', label: 'Ocean Teal', swatch: 'bg-[#0D9488]', ring: 'border-[#0D9488]' },
   { id: 'emerald', label: 'Emerald Pulse', swatch: 'bg-[#10B981]', ring: 'border-[#10B981]' },
   { id: 'amber', label: 'Solar Amber', swatch: 'bg-[#F59E0B]', ring: 'border-[#F59E0B]' },
   { id: 'rose', label: 'Crimson Rose', swatch: 'bg-[#F43F5E]', ring: 'border-[#F43F5E]' },
@@ -384,12 +384,12 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
     <div className="grid grid-cols-1 gap-6 xl:grid-cols-12 items-start">
       {/* Left column: Profile summary & editing */}
       <div className="xl:col-span-7 space-y-6">
-        <div className="rounded-xl bg-[#0D1017] p-6 panel-border space-y-6">
+        <div className="rounded-xl bg-[#081322] p-6 panel-border space-y-6">
           {/* Header with avatar */}
           <div className="flex flex-wrap items-center gap-5">
             <div className="relative group shrink-0">
               <div
-                className={`h-20 w-20 rounded-2xl overflow-hidden border-2 ${activeSwatch.ring} bg-[#07090D] flex items-center justify-center`}
+                className={`h-20 w-20 rounded-2xl overflow-hidden border-2 ${activeSwatch.ring} bg-[#050B16] flex items-center justify-center`}
               >
                 {authUser.avatarUrl ? (
                   <img
@@ -404,7 +404,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
               </div>
               <label
                 title="Upload profile picture (PNG, JPEG, WebP <= 2 MB)"
-                className="absolute -bottom-1.5 -right-1.5 flex h-7 w-7 cursor-pointer items-center justify-center rounded-lg bg-[#1E2940] text-white panel-border hover:bg-[#3B82F6] transition"
+                className="absolute -bottom-1.5 -right-1.5 flex h-7 w-7 cursor-pointer items-center justify-center rounded-lg bg-[#1E2940] text-white panel-border hover:bg-[#0EA5E9] transition"
               >
                 {uploadingAvatar ? (
                   <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -427,7 +427,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                   {authUser.displayName}
                 </h2>
                 <span className="font-mono text-xs text-[#94A3B8]">@{authUser.username}</span>
-                <span className="font-mono text-[10px] uppercase text-[#60A5FA] bg-blue-500/10 border border-blue-500/25 rounded px-1.5 py-0.5">
+                <span className="font-mono text-[10px] uppercase text-[#38BDF8] bg-blue-500/10 border border-blue-500/25 rounded px-1.5 py-0.5">
                   {authUser.role}
                 </span>
               </div>
@@ -549,7 +549,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                   maxLength={48}
                   value={displayName}
                   onChange={(e) => setDisplayName(e.target.value)}
-                  className="mt-1.5 w-full rounded-lg bg-[#07090D] px-3 py-2 text-sm text-white panel-border focus:border-[#3B82F6] focus:outline-none"
+                  className="mt-1.5 w-full rounded-lg bg-[#050B16] px-3 py-2 text-sm text-white panel-border focus:border-[#0EA5E9] focus:outline-none"
                 />
               </label>
               <label className="block text-[#94A3B8]">
@@ -558,7 +558,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                   type="text"
                   disabled
                   value={`@${authUser.username}`}
-                  className="mt-1.5 w-full rounded-lg bg-[#07090D]/60 px-3 py-2 font-mono text-sm text-[#64748B] panel-border cursor-not-allowed"
+                  className="mt-1.5 w-full rounded-lg bg-[#050B16]/60 px-3 py-2 font-mono text-sm text-[#64748B] panel-border cursor-not-allowed"
                 />
               </label>
             </div>
@@ -571,7 +571,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                 value={bio}
                 onChange={(e) => setBio(e.target.value)}
                 placeholder="Share your device setup, stream schedule, or creator note..."
-                className="mt-1.5 w-full rounded-lg bg-[#07090D] px-3 py-2 text-xs text-white placeholder-[#475569] panel-border focus:border-[#3B82F6] focus:outline-none"
+                className="mt-1.5 w-full rounded-lg bg-[#050B16] px-3 py-2 text-xs text-white placeholder-[#475569] panel-border focus:border-[#0EA5E9] focus:outline-none"
               />
             </label>
 
@@ -586,7 +586,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                     className={`h-9 w-9 rounded-lg text-base transition cursor-pointer ${
                       emoji === em
                         ? 'bg-[#1D273B] accent-focus-border'
-                        : 'bg-[#07090D] panel-border hover:bg-[#121722]'
+                        : 'bg-[#050B16] panel-border hover:bg-[#0D1D34]'
                     }`}
                   >
                     {em}
@@ -618,8 +618,8 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                       onClick={() => handleThemeSelect(t.id)}
                       className={`inline-flex items-center gap-2 rounded-lg px-3 py-1.5 text-xs transition cursor-pointer ${
                         themeAccent === t.id
-                          ? 'bg-[#161E2E] text-white accent-focus-border'
-                          : 'bg-[#07090D] text-[#94A3B8] panel-border hover:text-white'
+                          ? 'bg-[#112540] text-white accent-focus-border'
+                          : 'bg-[#050B16] text-[#94A3B8] panel-border hover:text-white'
                       }`}
                     >
                       <span className={`h-2.5 w-2.5 rounded-full ${t.swatch}`} />
@@ -631,7 +631,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
               </div>
             </div>
 
-            <label className="flex items-center justify-between gap-4 rounded-xl bg-[#07090D] p-3.5 panel-border cursor-pointer">
+            <label className="flex items-center justify-between gap-4 rounded-xl bg-[#050B16] p-3.5 panel-border cursor-pointer">
               <div className="space-y-0.5">
                 <span className="font-medium text-white flex items-center gap-2">
                   <ShieldCheck className="h-4 w-4 text-blue-400" />
@@ -648,7 +648,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                 checked={loginOtpEnabled}
                 disabled={smtpConfigured === false && !loginOtpEnabled}
                 onChange={(e) => setLoginOtpEnabled(e.target.checked)}
-                className="h-4 w-4 rounded accent-[#3B82F6] shrink-0 disabled:opacity-40"
+                className="h-4 w-4 rounded accent-[#0EA5E9] shrink-0 disabled:opacity-40"
               />
             </label>
 
@@ -656,7 +656,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
               <button
                 type="submit"
                 disabled={savingProfile}
-                className="inline-flex items-center gap-2 rounded-lg bg-[#3B82F6] hover:bg-[#2563EB] disabled:opacity-50 px-5 py-2 text-xs font-medium text-white cursor-pointer"
+                className="inline-flex items-center gap-2 rounded-lg bg-[#0EA5E9] hover:bg-[#0284C7] disabled:opacity-50 px-5 py-2 text-xs font-medium text-white cursor-pointer"
               >
                 {savingProfile && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
                 Save Profile Changes
@@ -666,9 +666,9 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
         </div>
 
         {/* Support Request Submission */}
-        <div className="rounded-xl bg-[#0D1017] p-6 panel-border space-y-4">
+        <div className="rounded-xl bg-[#081322] p-6 panel-border space-y-4">
           <div className="flex items-center gap-2.5">
-            <LifeBuoy className="h-4 w-4 text-[#60A5FA]" />
+            <LifeBuoy className="h-4 w-4 text-[#38BDF8]" />
             <div>
               <h3 className="text-sm font-semibold text-white">Support Requests</h3>
               <p className="text-xs text-[#64748B]">
@@ -686,12 +686,12 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                 value={ticketSubject}
                 onChange={(e) => setTicketSubject(e.target.value)}
                 placeholder="Subject (e.g. eSewa receipt review)"
-                className="sm:col-span-2 rounded-lg bg-[#07090D] px-3 py-2 text-white placeholder-[#475569] panel-border"
+                className="sm:col-span-2 rounded-lg bg-[#050B16] px-3 py-2 text-white placeholder-[#475569] panel-border"
               />
               <select
                 value={ticketCategory}
                 onChange={(e) => setTicketCategory(e.target.value as SupportTicket['category'])}
-                className="rounded-lg bg-[#07090D] px-3 py-2 text-white panel-border"
+                className="rounded-lg bg-[#050B16] px-3 py-2 text-white panel-border"
               >
                 <option value="technical">Technical</option>
                 <option value="billing">Billing</option>
@@ -705,12 +705,12 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
               value={ticketMessage}
               onChange={(e) => setTicketMessage(e.target.value)}
               placeholder="Describe your issue or invoice number..."
-              className="w-full rounded-lg bg-[#07090D] px-3 py-2 text-white placeholder-[#475569] panel-border"
+              className="w-full rounded-lg bg-[#050B16] px-3 py-2 text-white placeholder-[#475569] panel-border"
             />
             <button
               type="submit"
               disabled={sendingTicket}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-[#161E2E] hover:bg-[#1E2940] px-4 py-2 text-xs font-medium text-white panel-border disabled:opacity-50 cursor-pointer"
+              className="inline-flex items-center gap-1.5 rounded-lg bg-[#112540] hover:bg-[#1E2940] px-4 py-2 text-xs font-medium text-white panel-border disabled:opacity-50 cursor-pointer"
             >
               <Send className="h-3.5 w-3.5" />
               {sendingTicket ? 'Submitting…' : 'Submit Support Request'}
@@ -720,7 +720,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
           {tickets.length > 0 && (
             <div className="space-y-2 pt-2 border-t border-white/8">
               {tickets.map((t) => (
-                <div key={t.id} className="rounded-lg bg-[#07090D] p-3 panel-border text-xs space-y-1">
+                <div key={t.id} className="rounded-lg bg-[#050B16] p-3 panel-border text-xs space-y-1">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="font-medium text-white">{t.subject}</span>
                     <span
@@ -750,17 +750,17 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
 
       {/* Right column: Membership status & Security */}
       <div className="xl:col-span-5 space-y-6">
-        <div className="rounded-xl bg-[#0D1017] p-6 panel-border space-y-4">
+        <div className="rounded-xl bg-[#081322] p-6 panel-border space-y-4">
           <div className="flex items-center justify-between gap-3">
             <div className="flex items-center gap-2.5">
-              <Crown className="h-4 w-4 text-violet-400" />
+              <Crown className="h-4 w-4 text-sky-400" />
               <h3 className="text-sm font-semibold text-white">Active Membership</h3>
             </div>
             <span className="font-mono text-xs uppercase text-blue-300">
               {effectivePlan?.name || 'BASIC'}
             </span>
           </div>
-          <div className="rounded-lg bg-[#07090D] p-4 panel-border text-xs space-y-2">
+          <div className="rounded-lg bg-[#050B16] p-4 panel-border text-xs space-y-2">
             <div className="flex justify-between">
               <span className="text-[#94A3B8]">Role Status</span>
               <span className="text-white capitalize">
@@ -807,15 +807,15 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
           <button
             type="button"
             onClick={onNavigateSubscription}
-            className="w-full rounded-lg bg-[#3B82F6] hover:bg-[#2563EB] px-4 py-2 text-xs font-medium text-white cursor-pointer"
+            className="w-full rounded-lg bg-[#0EA5E9] hover:bg-[#0284C7] px-4 py-2 text-xs font-medium text-white cursor-pointer"
           >
             Manage Plan & Billing
           </button>
         </div>
 
-        <div className="rounded-xl bg-[#0D1017] p-6 panel-border space-y-4">
+        <div className="rounded-xl bg-[#081322] p-6 panel-border space-y-4">
           <div className="flex items-center gap-2.5">
-            <KeyRound className="h-4 w-4 text-[#60A5FA]" />
+            <KeyRound className="h-4 w-4 text-[#38BDF8]" />
             <h3 className="text-sm font-semibold text-white">Change Password</h3>
           </div>
           <form onSubmit={handleChangePassword} className="space-y-3 text-xs">
@@ -826,7 +826,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
               value={currentPassword}
               onChange={(e) => setCurrentPassword(e.target.value)}
               placeholder="Current password"
-              className="w-full rounded-lg bg-[#07090D] px-3 py-2 text-white placeholder-[#475569] panel-border"
+              className="w-full rounded-lg bg-[#050B16] px-3 py-2 text-white placeholder-[#475569] panel-border"
             />
             <input
               type="password"
@@ -835,7 +835,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
               value={newPassword}
               onChange={(e) => setNewPassword(e.target.value)}
               placeholder="New password (min 8 chars)"
-              className="w-full rounded-lg bg-[#07090D] px-3 py-2 text-white placeholder-[#475569] panel-border"
+              className="w-full rounded-lg bg-[#050B16] px-3 py-2 text-white placeholder-[#475569] panel-border"
             />
             <input
               type="password"
@@ -844,19 +844,19 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
               value={confirmPassword}
               onChange={(e) => setConfirmPassword(e.target.value)}
               placeholder="Confirm new password"
-              className="w-full rounded-lg bg-[#07090D] px-3 py-2 text-white placeholder-[#475569] panel-border"
+              className="w-full rounded-lg bg-[#050B16] px-3 py-2 text-white placeholder-[#475569] panel-border"
             />
             <button
               type="submit"
               disabled={changingPass}
-              className="w-full rounded-lg bg-[#161E2E] hover:bg-[#1E2940] px-4 py-2 text-xs font-medium text-white panel-border disabled:opacity-50 cursor-pointer"
+              className="w-full rounded-lg bg-[#112540] hover:bg-[#1E2940] px-4 py-2 text-xs font-medium text-white panel-border disabled:opacity-50 cursor-pointer"
             >
               {changingPass ? 'Updating…' : 'Update Password'}
             </button>
           </form>
         </div>
 
-        <div className="rounded-xl bg-[#0D1017] p-6 panel-border space-y-3">
+        <div className="rounded-xl bg-[#081322] p-6 panel-border space-y-3">
           <h3 className="text-sm font-semibold text-white">Active Sessions</h3>
           <p className="text-xs text-[#94A3B8]">
             Revoke every active sign-in cookie and bearer token across all PCs and browsers.

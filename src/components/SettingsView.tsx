@@ -306,13 +306,13 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   return (
     <div className="space-y-6">
       {/* Sub-navigation tabs */}
-      <div className="inline-flex items-center gap-1 rounded-xl bg-[#0D1017] p-1 panel-border">
+      <div className="inline-flex items-center gap-1 rounded-xl bg-[#081322] p-1 panel-border">
         <button
           type="button"
           onClick={() => setSettingsTab('preferences')}
           className={`inline-flex items-center gap-2 rounded-lg px-4 py-2 text-xs font-medium transition-colors whitespace-nowrap cursor-pointer ${
             settingsTab === 'preferences'
-              ? 'bg-[#3B82F6] text-white'
+              ? 'bg-[#0EA5E9] text-white'
               : 'text-[#94A3B8] hover:text-white hover:bg-white/5'
           }`}
         >
@@ -324,7 +324,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           onClick={() => setSettingsTab('account')}
           className={`inline-flex items-center gap-2 rounded-lg px-4 py-2 text-xs font-medium transition-colors whitespace-nowrap cursor-pointer ${
             settingsTab === 'account'
-              ? 'bg-[#3B82F6] text-white'
+              ? 'bg-[#0EA5E9] text-white'
               : 'text-[#94A3B8] hover:text-white hover:bg-white/5'
           }`}
         >
@@ -343,7 +343,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       ) : (
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-12">
         {/* Core Preferences */}
-        <div className="xl:col-span-7 rounded-xl bg-[#0D1017] p-6 panel-border space-y-5">
+        <div className="xl:col-span-7 rounded-xl bg-[#081322] p-6 panel-border space-y-5">
           <div className="flex items-center justify-between gap-3">
             <div>
               <h2 className="text-base font-semibold text-white">Application Preferences</h2>
@@ -354,7 +354,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             <button
               type="button"
               onClick={onResetDefaults}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-[#161E2E] px-3 py-1.5 text-xs font-medium text-[#E2E8F0] panel-border hover:bg-[#1E2940]"
+              className="inline-flex items-center gap-1.5 rounded-lg bg-[#112540] px-3 py-1.5 text-xs font-medium text-[#E2E8F0] panel-border hover:bg-[#1E2940]"
             >
               <RotateCcw className="h-3.5 w-3.5" />
               Reset Defaults
@@ -369,7 +369,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 onChange={(e) =>
                   onChangePreferences({ startupSection: e.target.value as NavSection })
                 }
-                className="mt-1.5 w-full rounded-lg bg-[#090C12] px-3 py-2 text-xs text-white panel-border"
+                className="mt-1.5 w-full rounded-lg bg-[#060F1E] px-3 py-2 text-xs text-white panel-border"
               >
                 <option value="dashboard">Dashboard</option>
                 <option value="connect">Connect Device</option>
@@ -389,7 +389,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     defaultConnection: e.target.value as ConnectionMethod,
                   })
                 }
-                className="mt-1.5 w-full rounded-lg bg-[#090C12] px-3 py-2 text-xs text-white panel-border"
+                className="mt-1.5 w-full rounded-lg bg-[#060F1E] px-3 py-2 text-xs text-white panel-border"
               >
                 <option value="usb">USB Debugging (ADB)</option>
                 <option value="wireless-adb">Wireless ADB</option>
@@ -405,7 +405,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 onChange={(e) =>
                   onChangeQuality({ resolution: e.target.value as ResolutionPreset })
                 }
-                className="mt-1.5 w-full rounded-lg bg-[#090C12] px-3 py-2 text-xs text-white panel-border"
+                className="mt-1.5 w-full rounded-lg bg-[#060F1E] px-3 py-2 text-xs text-white panel-border"
               >
                 <option value="auto">Automatic</option>
                 <option value="720p">720p</option>
@@ -422,7 +422,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 onChange={(e) =>
                   onChangeQuality({ fps: Number(e.target.value) as FpsPreset })
                 }
-                className="mt-1.5 w-full rounded-lg bg-[#090C12] px-3 py-2 text-xs text-white panel-border"
+                className="mt-1.5 w-full rounded-lg bg-[#060F1E] px-3 py-2 text-xs text-white panel-border"
               >
                 <option value={30}>30 FPS</option>
                 <option value={60}>60 FPS</option>
@@ -438,7 +438,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 onChange={(e) =>
                   onChangeQuality({ codec: e.target.value as VideoCodec })
                 }
-                className="mt-1.5 w-full rounded-lg bg-[#090C12] px-3 py-2 text-xs text-white panel-border"
+                className="mt-1.5 w-full rounded-lg bg-[#060F1E] px-3 py-2 text-xs text-white panel-border"
               >
                 <option value="h264">H.264 (AVC)</option>
                 <option value="h265">H.265 (HEVC)</option>
@@ -455,7 +455,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     recordingFormat: e.target.value as AppPreferences['recordingFormat'],
                   })
                 }
-                className="mt-1.5 w-full rounded-lg bg-[#090C12] px-3 py-2 text-xs text-white panel-border"
+                className="mt-1.5 w-full rounded-lg bg-[#060F1E] px-3 py-2 text-xs text-white panel-border"
               >
                 <option value="auto">Automatic (best supported)</option>
                 <option value="mp4">MP4</option>
@@ -471,7 +471,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 onChange={(e) =>
                   onChangePreferences({ recordingSaveLabel: e.target.value })
                 }
-                className="mt-1.5 w-full rounded-lg bg-[#090C12] px-3 py-2 text-xs text-white panel-border"
+                className="mt-1.5 w-full rounded-lg bg-[#060F1E] px-3 py-2 text-xs text-white panel-border"
               />
             </label>
 
@@ -480,7 +480,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               <select
                 value={preferences.language}
                 onChange={(e) => onChangePreferences({ language: e.target.value })}
-                className="mt-1.5 w-full rounded-lg bg-[#090C12] px-3 py-2 text-xs text-white panel-border"
+                className="mt-1.5 w-full rounded-lg bg-[#060F1E] px-3 py-2 text-xs text-white panel-border"
               >
                 <option value="en-US">English (US)</option>
                 <option value="en-GB">English (UK)</option>
@@ -497,7 +497,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 type="checkbox"
                 checked={preferences.autoReconnect}
                 onChange={(e) => onChangePreferences({ autoReconnect: e.target.checked })}
-                className="h-4 w-4 rounded accent-[#3B82F6]"
+                className="h-4 w-4 rounded accent-[#0EA5E9]"
               />
             </label>
             <label className="flex items-center justify-between gap-3 text-[#CBD5E1] cursor-pointer">
@@ -508,7 +508,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 onChange={(e) =>
                   onChangeQuality({ hardwareAcceleration: e.target.checked })
                 }
-                className="h-4 w-4 rounded accent-[#3B82F6]"
+                className="h-4 w-4 rounded accent-[#0EA5E9]"
               />
             </label>
             <label className="flex items-center justify-between gap-3 text-[#CBD5E1] cursor-pointer">
@@ -519,7 +519,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 onChange={(e) =>
                   onChangePreferences({ reduceAnimationsInGaming: e.target.checked })
                 }
-                className="h-4 w-4 rounded accent-[#7C3AED]"
+                className="h-4 w-4 rounded accent-[#0D9488]"
               />
             </label>
           </div>
@@ -528,7 +528,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         {/* Windows / macOS / Linux Desktop App & Auto-Update */}
         <div className="xl:col-span-5 space-y-6">
           {/* Built-in Auto-Update System Card */}
-          <div className="rounded-xl bg-[#0D1017] p-6 panel-border space-y-4">
+          <div className="rounded-xl bg-[#081322] p-6 panel-border space-y-4">
             <div className="flex items-center gap-3">
               <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-[#4ADE80]/15 text-[#4ADE80]">
                 <Sparkles className="h-5 w-5" />
@@ -543,7 +543,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               </div>
             </div>
 
-            <div className="rounded-lg bg-[#090C12] p-4 panel-border space-y-3 text-xs">
+            <div className="rounded-lg bg-[#060F1E] p-4 panel-border space-y-3 text-xs">
               <div className="flex items-start justify-between gap-3">
                 <span className="text-[#94A3B8] shrink-0">Update Status</span>
                 <span
@@ -553,7 +553,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                       : updateState === 'unconfigured'
                         ? 'text-[#94A3B8]'
                         : updateState === 'available' || updateState === 'downloading'
-                          ? 'text-[#60A5FA]'
+                          ? 'text-[#38BDF8]'
                           : 'text-[#4ADE80]'
                   }`}
                 >
@@ -572,7 +572,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   <select
                     value={updateChannel}
                     onChange={(e) => handleChannelChange(e.target.value as 'stable' | 'beta')}
-                    className="mt-1 w-full rounded-lg bg-[#161E2E] px-2.5 py-1.5 text-xs text-white panel-border"
+                    className="mt-1 w-full rounded-lg bg-[#112540] px-2.5 py-1.5 text-xs text-white panel-border"
                   >
                     <option value="stable">Stable</option>
                     <option value="beta">Beta (Preview)</option>
@@ -598,7 +598,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                       {updateProgress}%{downloadSpeed ? ` · ${downloadSpeed}` : ''}
                     </span>
                   </div>
-                  <div className="h-1.5 w-full bg-[#161E2E] rounded-full overflow-hidden">
+                  <div className="h-1.5 w-full bg-[#112540] rounded-full overflow-hidden">
                     <div
                       className="h-full bg-[#4ADE80] transition-all duration-150"
                       style={{ width: `${updateProgress}%` }}
@@ -623,9 +623,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 type="button"
                 disabled={checkingUpdate || downloadingUpdate}
                 onClick={handleCheckForUpdates}
-                className="inline-flex items-center justify-center gap-2 rounded-lg bg-[#161E2E] px-4 py-2.5 text-xs font-medium text-white panel-border hover:bg-[#1E2940] disabled:opacity-60 cursor-pointer"
+                className="inline-flex items-center justify-center gap-2 rounded-lg bg-[#112540] px-4 py-2.5 text-xs font-medium text-white panel-border hover:bg-[#1E2940] disabled:opacity-60 cursor-pointer"
               >
-                <RefreshCw className={`h-4 w-4 text-[#60A5FA] ${checkingUpdate ? 'animate-spin' : ''}`} />
+                <RefreshCw className={`h-4 w-4 text-[#38BDF8] ${checkingUpdate ? 'animate-spin' : ''}`} />
                 {checkingUpdate
                   ? 'Checking...'
                   : updateState === 'error'
@@ -636,7 +636,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 <button
                   type="button"
                   onClick={handleDownloadUpdate}
-                  className="inline-flex items-center justify-center gap-2 rounded-lg bg-[#3B82F6] px-4 py-2.5 text-xs font-medium text-white hover:bg-[#2563EB] cursor-pointer"
+                  className="inline-flex items-center justify-center gap-2 rounded-lg bg-[#0EA5E9] px-4 py-2.5 text-xs font-medium text-white hover:bg-[#0284C7] cursor-pointer"
                 >
                   <Download className="h-4 w-4" />
                   Download Update v{availableVersion}
@@ -672,9 +672,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           </div>
 
           {/* Windows Companion Script & Desktop Source */}
-          <div className="rounded-xl bg-[#0D1017] p-6 panel-border space-y-4">
+          <div className="rounded-xl bg-[#081322] p-6 panel-border space-y-4">
             <div className="flex items-center gap-3">
-              <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-[#3B82F6]/15 text-[#60A5FA]">
+              <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-[#0EA5E9]/15 text-[#38BDF8]">
                 <Terminal className="h-5 w-5" />
               </div>
               <div>
@@ -685,13 +685,13 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               </div>
             </div>
 
-            <div className="rounded-lg bg-[#090C12] p-3.5 panel-border">
+            <div className="rounded-lg bg-[#060F1E] p-3.5 panel-border">
               <div className="flex items-center justify-between gap-2 mb-2">
                 <span className="text-[11px] font-medium text-[#64748B]">Active Mirror Engine Pipeline</span>
                 <button
                   type="button"
                   onClick={copyCommand}
-                  className="inline-flex items-center gap-1 text-[11px] text-[#60A5FA] hover:text-[#93C5FD]"
+                  className="inline-flex items-center gap-1 text-[11px] text-[#38BDF8] hover:text-[#93C5FD]"
                 >
                   <Copy className="h-3 w-3" />
                   Copy
@@ -704,7 +704,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               <a
                 href={exportUrl}
                 download="Setup-ExclusiveMirror.ps1"
-                className="inline-flex items-center justify-center gap-2 rounded-lg bg-[#3B82F6] px-4 py-2.5 text-xs font-medium text-white hover:bg-[#2563EB]"
+                className="inline-flex items-center justify-center gap-2 rounded-lg bg-[#0EA5E9] px-4 py-2.5 text-xs font-medium text-white hover:bg-[#0284C7]"
               >
                 <Download className="h-4 w-4" />
                 Download Setup-ExclusiveMirror.ps1
@@ -712,15 +712,15 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               <button
                 type="button"
                 onClick={onOpenWizard}
-                className="rounded-lg bg-[#161E2E] px-4 py-2.5 text-xs font-medium text-[#E2E8F0] panel-border hover:bg-[#1E2940]"
+                className="rounded-lg bg-[#112540] px-4 py-2.5 text-xs font-medium text-[#E2E8F0] panel-border hover:bg-[#1E2940]"
               >
                 Open First-Launch Setup Guide
               </button>
             </div>
 
-            <div className="rounded-lg bg-[#090C12] p-4 panel-border space-y-2 text-xs">
+            <div className="rounded-lg bg-[#060F1E] p-4 panel-border space-y-2 text-xs">
               <div className="flex items-center gap-2 text-white font-medium">
-                <Laptop className="h-4 w-4 text-[#A78BFA]" />
+                <Laptop className="h-4 w-4 text-[#5EEAD4]" />
                 Cross-Platform Desktop Source
               </div>
               <p className="text-[#94A3B8] leading-relaxed">

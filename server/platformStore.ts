@@ -871,8 +871,26 @@ export function getEsewaGatewayStatus() {
   };
 }
 
+export function getKhaltiGatewayStatus() {
+  const env = process.env.KHALTI_ENV === 'production' ? 'production' : 'sandbox';
+  const secretKey = (process.env.KHALTI_SECRET_KEY || '').trim();
+  const apiConfigured = Boolean(secretKey);
+  return {
+    provider: 'khalti' as const,
+    configured: apiConfigured,
+    apiConfigured,
+    mode: apiConfigured ? ('dynamic_api' as const) : ('static_qr' as const),
+    env,
+    lookupUrl:
+      env === 'production'
+        ? 'https://a.khalti.com/api/v2/epayment/lookup/'
+        : 'https://dev.khalti.com/api/v2/epayment/lookup/',
+  };
+}
+
 export function getPaymentMethods() {
   const esewa = getEsewaGatewayStatus();
+  const khalti = getKhaltiGatewayStatus();
   return [
     {
       id: 'esewa' as const,
@@ -892,8 +910,8 @@ export function getPaymentMethods() {
       merchantName: (process.env.KHALTI_MERCHANT_NAME || '').trim() || 'Sohan shrestha',
       accountId: (process.env.KHALTI_MERCHANT_ID || '').trim() || '9804202225',
       qrImageUrl: KHALTI_STATIC_QR_PATH,
-      apiConfigured: false,
-      mode: 'static_qr' as const,
+      apiConfigured: khalti.apiConfigured,
+      mode: khalti.mode,
       instructions: 'Scan with the Khalti app and enter your Order ID in remarks.',
     },
     {

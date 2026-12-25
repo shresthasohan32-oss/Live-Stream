@@ -67,9 +67,9 @@ export const TransferView: React.FC<TransferViewProps> = ({
   const renderCategoryIcon = (cat: TransferFileRecord['category']) => {
     switch (cat) {
       case 'image':
-        return <ImageIcon className="h-4 w-4 text-[#60A5FA]" />;
+        return <ImageIcon className="h-4 w-4 text-[#38BDF8]" />;
       case 'video':
-        return <Film className="h-4 w-4 text-[#A78BFA]" />;
+        return <Film className="h-4 w-4 text-[#5EEAD4]" />;
       case 'apk':
         return <Package className="h-4 w-4 text-[#4ADE80]" />;
       default:
@@ -80,15 +80,15 @@ export const TransferView: React.FC<TransferViewProps> = ({
   return (
     <div className="space-y-6">
       {/* Dropzone & Direction Controls */}
-      <div className="rounded-xl bg-[#0D1017] p-6 panel-border space-y-5">
+      <div className="rounded-xl bg-[#081322] p-6 panel-border space-y-5">
         <div className="flex flex-wrap items-center justify-between gap-4">
-          <div className="inline-flex items-center gap-1 rounded-lg bg-[#090C12] p-1 panel-border">
+          <div className="inline-flex items-center gap-1 rounded-lg bg-[#060F1E] p-1 panel-border">
             <button
               type="button"
               onClick={() => setDirection('pc-to-android')}
               className={`inline-flex items-center gap-1.5 rounded-md px-3.5 py-2 text-xs font-medium transition-colors whitespace-nowrap ${
                 direction === 'pc-to-android'
-                  ? 'bg-[#3B82F6] text-white'
+                  ? 'bg-[#0EA5E9] text-white'
                   : 'text-[#94A3B8] hover:text-white'
               }`}
             >
@@ -100,7 +100,7 @@ export const TransferView: React.FC<TransferViewProps> = ({
               onClick={() => setDirection('android-to-pc')}
               className={`inline-flex items-center gap-1.5 rounded-md px-3.5 py-2 text-xs font-medium transition-colors whitespace-nowrap ${
                 direction === 'android-to-pc'
-                  ? 'bg-[#3B82F6] text-white'
+                  ? 'bg-[#0EA5E9] text-white'
                   : 'text-[#94A3B8] hover:text-white'
               }`}
             >
@@ -115,7 +115,7 @@ export const TransferView: React.FC<TransferViewProps> = ({
               checked={pushViaAdb && Boolean(activeAdbSerial)}
               disabled={!activeAdbSerial}
               onChange={(e) => setPushViaAdb(e.target.checked)}
-              className="h-4 w-4 rounded accent-[#3B82F6] disabled:opacity-40"
+              className="h-4 w-4 rounded accent-[#0EA5E9] disabled:opacity-40"
             />
             {activeAdbSerial
               ? `Push directly to /sdcard/Download (${activeAdbSerial})`
@@ -133,8 +133,8 @@ export const TransferView: React.FC<TransferViewProps> = ({
           onClick={() => inputRef.current?.click()}
           className={`flex flex-col items-center justify-center rounded-xl border border-dashed px-6 py-10 text-center cursor-pointer transition-colors ${
             dragOver
-              ? 'border-[#3B82F6] bg-[#101A2E]'
-              : 'border-white/20 bg-[#090C12] hover:border-white/35'
+              ? 'border-[#0EA5E9] bg-[#101A2E]'
+              : 'border-white/20 bg-[#060F1E] hover:border-white/35'
           }`}
         >
           <input
@@ -149,7 +149,7 @@ export const TransferView: React.FC<TransferViewProps> = ({
               }
             }}
           />
-          <div className="mb-3 flex h-11 w-11 items-center justify-center rounded-lg bg-[#121722] text-[#60A5FA]">
+          <div className="mb-3 flex h-11 w-11 items-center justify-center rounded-lg bg-[#0D1D34] text-[#38BDF8]">
             <Upload className="h-5 w-5" />
           </div>
           <p className="text-sm font-medium text-white">
@@ -167,7 +167,7 @@ export const TransferView: React.FC<TransferViewProps> = ({
             {activeUploads.map((item) => (
               <div
                 key={item.id}
-                className="rounded-lg bg-[#121722] p-3.5 panel-border space-y-2"
+                className="rounded-lg bg-[#0D1D34] p-3.5 panel-border space-y-2"
               >
                 <div className="flex items-center justify-between gap-3">
                   <div className="min-w-0">
@@ -204,7 +204,7 @@ export const TransferView: React.FC<TransferViewProps> = ({
                     )}
                   </div>
                 </div>
-                <div className="h-1.5 w-full overflow-hidden rounded-full bg-[#090C12]">
+                <div className="h-1.5 w-full overflow-hidden rounded-full bg-[#060F1E]">
                   <div
                     style={{ width: `${item.progress}%` }}
                     className={`h-full transition-transform duration-100 ${
@@ -212,7 +212,7 @@ export const TransferView: React.FC<TransferViewProps> = ({
                         ? 'bg-[#DC2626]'
                         : item.status === 'cancelled'
                           ? 'bg-[#64748B]'
-                          : 'bg-[#3B82F6]'
+                          : 'bg-[#0EA5E9]'
                     }`}
                   />
                 </div>
@@ -223,9 +223,9 @@ export const TransferView: React.FC<TransferViewProps> = ({
       </div>
 
       {/* Stored Files Table */}
-      <div className="rounded-xl bg-[#0D1017] p-6 panel-border space-y-4">
+      <div className="rounded-xl bg-[#081322] p-6 panel-border space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex flex-wrap items-center gap-1 rounded-lg bg-[#090C12] p-1 panel-border">
+          <div className="flex flex-wrap items-center gap-1 rounded-lg bg-[#060F1E] p-1 panel-border">
             {([
               ['all', 'All'],
               ['image', 'Images'],
@@ -256,13 +256,13 @@ export const TransferView: React.FC<TransferViewProps> = ({
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder="Search files..."
-                className="rounded-lg bg-[#090C12] pl-8 pr-3 py-1.5 text-xs text-white placeholder-[#475569] panel-border focus:border-[#3B82F6] focus:outline-none"
+                className="rounded-lg bg-[#060F1E] pl-8 pr-3 py-1.5 text-xs text-white placeholder-[#475569] panel-border focus:border-[#0EA5E9] focus:outline-none"
               />
             </div>
             <button
               type="button"
               onClick={onRefresh}
-              className="rounded-lg bg-[#121722] p-2 text-[#94A3B8] panel-border hover:text-white"
+              className="rounded-lg bg-[#0D1D34] p-2 text-[#94A3B8] panel-border hover:text-white"
               title="Refresh file list"
             >
               <RefreshCw className="h-3.5 w-3.5" />
@@ -271,7 +271,7 @@ export const TransferView: React.FC<TransferViewProps> = ({
         </div>
 
         {filtered.length === 0 ? (
-          <div className="rounded-lg bg-[#090C12] p-10 text-center panel-border">
+          <div className="rounded-lg bg-[#060F1E] p-10 text-center panel-border">
             <p className="text-sm font-medium text-[#E2E8F0]">No staged files match</p>
             <p className="mt-1 text-xs text-[#64748B]">
               Upload a file above to stage it for download or ADB transfer to your Android device.
@@ -317,7 +317,7 @@ export const TransferView: React.FC<TransferViewProps> = ({
                       <div className="inline-flex items-center gap-1.5">
                         <a
                           href={`/api/transfers/${encodeURIComponent(file.id)}/download`}
-                          className="rounded-md bg-[#161E2E] p-1.5 text-[#E2E8F0] hover:bg-[#1E2940]"
+                          className="rounded-md bg-[#112540] p-1.5 text-[#E2E8F0] hover:bg-[#1E2940]"
                           title="Download file"
                         >
                           <Download className="h-3.5 w-3.5" />

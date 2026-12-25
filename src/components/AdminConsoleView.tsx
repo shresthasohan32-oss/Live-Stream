@@ -67,7 +67,7 @@ const PAYMENT_STATUS_CLASSES: Record<PaymentStatus, string> = {
   successful: 'text-emerald-400',
   failed: 'text-rose-400',
   expired: 'text-slate-400',
-  refunded: 'text-violet-300',
+  refunded: 'text-sky-300',
 };
 
 export const AdminConsoleView: React.FC<AdminConsoleViewProps> = ({
@@ -377,7 +377,7 @@ export const AdminConsoleView: React.FC<AdminConsoleViewProps> = ({
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center gap-1 overflow-x-auto rounded-xl bg-[#0D1017] p-1.5 panel-border">
+      <div className="flex items-center gap-1 overflow-x-auto rounded-xl bg-[#081322] p-1.5 panel-border">
         {tabs.map((item) => (
           <button
             key={item.id}
@@ -385,7 +385,7 @@ export const AdminConsoleView: React.FC<AdminConsoleViewProps> = ({
             onClick={() => setTab(item.id)}
             className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-xs font-medium whitespace-nowrap shrink-0 cursor-pointer transition ${
               tab === item.id
-                ? 'bg-[#3B82F6] text-white'
+                ? 'bg-[#0EA5E9] text-white'
                 : 'text-[#94A3B8] hover:text-white hover:bg-white/5'
             }`}
           >
@@ -415,7 +415,7 @@ export const AdminConsoleView: React.FC<AdminConsoleViewProps> = ({
                   { label: 'Expired Subscriptions', value: stats.expiredSubscriptions ?? 0 },
                   { label: 'Open Support Tickets', value: stats.openTicketsCount ?? 0 },
                 ].map((k) => (
-                  <div key={k.label} className="rounded-xl bg-[#0D1017] p-4 panel-border">
+                  <div key={k.label} className="rounded-xl bg-[#081322] p-4 panel-border">
                     <p className="text-xs text-[#94A3B8]">{k.label}</p>
                     <p className="mt-1.5 font-mono text-xl font-semibold tabular-nums text-white">
                       {k.value}
@@ -424,7 +424,7 @@ export const AdminConsoleView: React.FC<AdminConsoleViewProps> = ({
                 ))}
               </div>
 
-              <div className="rounded-xl bg-[#0D1017] p-4 panel-border flex flex-wrap items-center justify-between gap-3 text-xs">
+              <div className="rounded-xl bg-[#081322] p-4 panel-border flex flex-wrap items-center justify-between gap-3 text-xs">
                 <div className="flex items-center gap-2">
                   <ShieldCheck className={`h-4 w-4 ${esewaApiConfigured ? 'text-emerald-400' : 'text-amber-400'}`} />
                   <span className="text-[#CBD5E1]">
@@ -441,16 +441,16 @@ export const AdminConsoleView: React.FC<AdminConsoleViewProps> = ({
                 )}
               </div>
 
-              <div className="rounded-xl bg-[#0D1017] p-5 panel-border space-y-3">
+              <div className="rounded-xl bg-[#081322] p-5 panel-border space-y-3">
                 <h3 className="text-sm font-semibold text-white">Recent System Activity</h3>
                 {logs.length === 0 ? (
                   <p className="text-xs text-[#64748B]">No events logged yet.</p>
                 ) : (
                   <div className="space-y-2 text-xs">
                     {logs.slice(0, 10).map((lg) => (
-                      <div key={lg.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-[#07090D] px-3 py-2 panel-border">
+                      <div key={lg.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-[#050B16] px-3 py-2 panel-border">
                         <div className="flex items-center gap-2 min-w-0">
-                          <span className="font-mono text-[10px] uppercase text-[#60A5FA]">{lg.category}</span>
+                          <span className="font-mono text-[10px] uppercase text-[#38BDF8]">{lg.category}</span>
                           <span className="text-[#CBD5E1] truncate">{lg.message}</span>
                         </div>
                         <span className="font-mono text-[11px] tabular-nums text-[#64748B]">
@@ -465,7 +465,7 @@ export const AdminConsoleView: React.FC<AdminConsoleViewProps> = ({
           )}
 
           {tab === 'users' && (
-            <div className="rounded-xl bg-[#0D1017] p-5 panel-border space-y-4">
+            <div className="rounded-xl bg-[#081322] p-5 panel-border space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <h3 className="text-sm font-semibold text-white">Customers &amp; Roles ({filteredUsers.length})</h3>
                 <div className="relative w-full sm:w-64">
@@ -475,7 +475,7 @@ export const AdminConsoleView: React.FC<AdminConsoleViewProps> = ({
                     value={userSearch}
                     onChange={(e) => setUserSearch(e.target.value)}
                     placeholder="Search user or email..."
-                    className="w-full rounded-lg bg-[#07090D] pl-8 pr-3 py-1.5 text-xs text-white placeholder-[#475569] panel-border"
+                    className="w-full rounded-lg bg-[#050B16] pl-8 pr-3 py-1.5 text-xs text-white placeholder-[#475569] panel-border"
                   />
                 </div>
               </div>
@@ -501,7 +501,7 @@ export const AdminConsoleView: React.FC<AdminConsoleViewProps> = ({
                             <p className="font-medium text-white">{u.displayName}</p>
                             <p className="font-mono text-[11px] text-[#64748B]">@{u.username} · {u.email}</p>
                           </td>
-                          <td className="pr-3 font-mono uppercase text-[10px] text-[#60A5FA]">{u.role}</td>
+                          <td className="pr-3 font-mono uppercase text-[10px] text-[#38BDF8]">{u.role}</td>
                           <td className="pr-3">
                             <button
                               type="button"
@@ -551,7 +551,7 @@ export const AdminConsoleView: React.FC<AdminConsoleViewProps> = ({
                             <button
                               type="button"
                               onClick={() => handleToggleSuspend(u)}
-                              className="inline-flex items-center gap-1 rounded px-2.5 py-1 bg-[#161E2E] hover:bg-[#1E2940] text-[11px] text-[#E2E8F0] panel-border cursor-pointer"
+                              className="inline-flex items-center gap-1 rounded px-2.5 py-1 bg-[#112540] hover:bg-[#1E2940] text-[11px] text-[#E2E8F0] panel-border cursor-pointer"
                             >
                               <Ban className="h-3 w-3" />
                               {u.suspended ? 'Restore' : 'Suspend'}
@@ -569,9 +569,9 @@ export const AdminConsoleView: React.FC<AdminConsoleViewProps> = ({
           {tab === 'plans' && (
             <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
               {plans.map((p) => (
-                <div key={p.id} className="rounded-xl bg-[#0D1017] p-5 panel-border space-y-3 text-xs">
+                <div key={p.id} className="rounded-xl bg-[#081322] p-5 panel-border space-y-3 text-xs">
                   <div className="flex items-center justify-between">
-                    <span className="font-mono text-xs uppercase text-[#60A5FA]">{p.id}</span>
+                    <span className="font-mono text-xs uppercase text-[#38BDF8]">{p.id}</span>
                     {p.id !== 'BASIC' && (
                       <label className="inline-flex items-center gap-1.5 text-[#CBD5E1] cursor-pointer">
                         <input
@@ -582,7 +582,7 @@ export const AdminConsoleView: React.FC<AdminConsoleViewProps> = ({
                               prev.map((x) => (x.id === p.id ? { ...x, active: e.target.checked } : x))
                             )
                           }
-                          className="h-3.5 w-3.5 accent-[#3B82F6]"
+                          className="h-3.5 w-3.5 accent-[#0EA5E9]"
                         />
                         Active
                       </label>
@@ -599,7 +599,7 @@ export const AdminConsoleView: React.FC<AdminConsoleViewProps> = ({
                             prev.map((x) => (x.id === p.id ? { ...x, name: e.target.value } : x))
                           )
                         }
-                        className="mt-1 w-full rounded-lg bg-[#07090D] px-3 py-1.5 text-white panel-border"
+                        className="mt-1 w-full rounded-lg bg-[#050B16] px-3 py-1.5 text-white panel-border"
                       />
                     </label>
                     <label className="text-[#94A3B8]">
@@ -613,14 +613,14 @@ export const AdminConsoleView: React.FC<AdminConsoleViewProps> = ({
                             prev.map((x) => (x.id === p.id ? { ...x, priceNpr: Number(e.target.value) } : x))
                           )
                         }
-                        className="mt-1 w-full rounded-lg bg-[#07090D] px-3 py-1.5 font-mono tabular-nums text-white panel-border"
+                        className="mt-1 w-full rounded-lg bg-[#050B16] px-3 py-1.5 font-mono tabular-nums text-white panel-border"
                       />
                     </label>
                   </div>
                   <button
                     type="button"
                     onClick={() => handleSavePlan(p)}
-                    className="rounded-lg bg-[#3B82F6] hover:bg-[#2563EB] px-4 py-1.5 text-xs font-medium text-white cursor-pointer"
+                    className="rounded-lg bg-[#0EA5E9] hover:bg-[#0284C7] px-4 py-1.5 text-xs font-medium text-white cursor-pointer"
                   >
                     Save Plan Pricing
                   </button>
@@ -630,7 +630,7 @@ export const AdminConsoleView: React.FC<AdminConsoleViewProps> = ({
           )}
 
           {tab === 'payments' && (
-            <div className="rounded-xl bg-[#0D1017] p-5 panel-border space-y-4">
+            <div className="rounded-xl bg-[#081322] p-5 panel-border space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h3 className="text-sm font-semibold text-white">QR Payments ({filteredPayments.length})</h3>
                 <div className="flex flex-wrap gap-1.5">
@@ -641,8 +641,8 @@ export const AdminConsoleView: React.FC<AdminConsoleViewProps> = ({
                       onClick={() => setPaymentFilter(f)}
                       className={`rounded-md px-2.5 py-1 text-xs capitalize cursor-pointer ${
                         paymentFilter === f
-                          ? 'bg-[#3B82F6] text-white'
-                          : 'bg-[#07090D] text-[#94A3B8] panel-border'
+                          ? 'bg-[#0EA5E9] text-white'
+                          : 'bg-[#050B16] text-[#94A3B8] panel-border'
                       }`}
                     >
                       {f}
@@ -700,7 +700,7 @@ export const AdminConsoleView: React.FC<AdminConsoleViewProps> = ({
                                   setRefundTarget(pay);
                                   setRefundReason('');
                                 }}
-                                className="inline-flex items-center gap-1 rounded bg-violet-600/20 border border-violet-500/30 px-2.5 py-1 text-[11px] text-violet-300 cursor-pointer"
+                                className="inline-flex items-center gap-1 rounded bg-sky-500/15 border border-sky-400/30 px-2.5 py-1 text-[11px] text-sky-300 cursor-pointer"
                               >
                                 <RotateCcw className="h-3 w-3" />
                                 Refund
@@ -729,7 +729,7 @@ export const AdminConsoleView: React.FC<AdminConsoleViewProps> = ({
           )}
 
           {tab === 'verification-logs' && (
-            <div className="rounded-xl bg-[#0D1017] p-5 panel-border space-y-3">
+            <div className="rounded-xl bg-[#081322] p-5 panel-border space-y-3">
               <div className="flex items-center justify-between gap-2">
                 <h3 className="text-sm font-semibold text-white">
                   Payment Verification Logs ({verificationLogs.length})
@@ -745,7 +745,7 @@ export const AdminConsoleView: React.FC<AdminConsoleViewProps> = ({
                   {verificationLogs.map((vl) => (
                     <div
                       key={vl.id}
-                      className="flex flex-wrap items-start justify-between gap-2 rounded-lg bg-[#07090D] px-3 py-2.5 panel-border"
+                      className="flex flex-wrap items-start justify-between gap-2 rounded-lg bg-[#050B16] px-3 py-2.5 panel-border"
                     >
                       <div className="space-y-0.5 min-w-0 flex-1">
                         <div className="flex flex-wrap items-center gap-2">
@@ -781,7 +781,7 @@ export const AdminConsoleView: React.FC<AdminConsoleViewProps> = ({
           )}
 
           {tab === 'promos' && (
-            <div className="rounded-xl bg-[#0D1017] p-5 panel-border space-y-5">
+            <div className="rounded-xl bg-[#081322] p-5 panel-border space-y-5">
               <form onSubmit={handleCreatePromo} className="grid grid-cols-1 sm:grid-cols-5 gap-2.5 text-xs">
                 <input
                   type="text"
@@ -789,12 +789,12 @@ export const AdminConsoleView: React.FC<AdminConsoleViewProps> = ({
                   value={newPromoCode}
                   onChange={(e) => setNewPromoCode(e.target.value.toUpperCase())}
                   placeholder="CODE (e.g. NEPAL20)"
-                  className="sm:col-span-2 rounded-lg bg-[#07090D] px-3 py-2 font-mono text-white panel-border"
+                  className="sm:col-span-2 rounded-lg bg-[#050B16] px-3 py-2 font-mono text-white panel-border"
                 />
                 <select
                   value={newPromoType}
                   onChange={(e) => setNewPromoType(e.target.value as 'percent' | 'flat_npr')}
-                  className="rounded-lg bg-[#07090D] px-3 py-2 text-white panel-border"
+                  className="rounded-lg bg-[#050B16] px-3 py-2 text-white panel-border"
                 >
                   <option value="percent">% Off</option>
                   <option value="flat_npr">Flat NPR</option>
@@ -806,7 +806,7 @@ export const AdminConsoleView: React.FC<AdminConsoleViewProps> = ({
                   value={newPromoVal}
                   onChange={(e) => setNewPromoVal(e.target.value)}
                   placeholder="Value"
-                  className="rounded-lg bg-[#07090D] px-3 py-2 font-mono text-white panel-border"
+                  className="rounded-lg bg-[#050B16] px-3 py-2 font-mono text-white panel-border"
                 />
                 <input
                   type="number"
@@ -814,11 +814,11 @@ export const AdminConsoleView: React.FC<AdminConsoleViewProps> = ({
                   value={newPromoMax}
                   onChange={(e) => setNewPromoMax(e.target.value)}
                   placeholder="Max uses"
-                  className="rounded-lg bg-[#07090D] px-3 py-2 font-mono text-white panel-border"
+                  className="rounded-lg bg-[#050B16] px-3 py-2 font-mono text-white panel-border"
                 />
                 <button
                   type="submit"
-                  className="sm:col-span-5 rounded-lg bg-[#3B82F6] hover:bg-[#2563EB] px-4 py-2 font-medium text-white cursor-pointer"
+                  className="sm:col-span-5 rounded-lg bg-[#0EA5E9] hover:bg-[#0284C7] px-4 py-2 font-medium text-white cursor-pointer"
                 >
                   Create / Update Promo Code
                 </button>
@@ -828,7 +828,7 @@ export const AdminConsoleView: React.FC<AdminConsoleViewProps> = ({
               ) : (
                 <div className="space-y-2 text-xs">
                   {promos.map((pr) => (
-                    <div key={pr.code} className="flex items-center justify-between rounded-lg bg-[#07090D] px-3.5 py-2.5 panel-border">
+                    <div key={pr.code} className="flex items-center justify-between rounded-lg bg-[#050B16] px-3.5 py-2.5 panel-border">
                       <div>
                         <span className="font-mono font-semibold text-white">{pr.code}</span>
                         <span className="ml-3 text-[#94A3B8]">
@@ -851,7 +851,7 @@ export const AdminConsoleView: React.FC<AdminConsoleViewProps> = ({
           )}
 
           {tab === 'support' && (
-            <div className="rounded-xl bg-[#0D1017] p-5 panel-border space-y-3">
+            <div className="rounded-xl bg-[#081322] p-5 panel-border space-y-3">
               <h3 className="text-sm font-semibold text-white">Support Requests ({tickets.length})</h3>
               {tickets.length === 0 ? (
                 <p className="text-xs text-[#64748B] py-4">No support requests submitted yet.</p>
@@ -866,11 +866,11 @@ export const AdminConsoleView: React.FC<AdminConsoleViewProps> = ({
           )}
 
           {tab === 'logs' && (
-            <div className="rounded-xl bg-[#0D1017] p-5 panel-border space-y-3">
+            <div className="rounded-xl bg-[#081322] p-5 panel-border space-y-3">
               <h3 className="text-sm font-semibold text-white">System Audit Logs ({logs.length})</h3>
               <div className="max-h-[480px] overflow-y-auto space-y-1.5 text-xs">
                 {logs.map((lg) => (
-                  <div key={lg.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-[#07090D] px-3 py-2 panel-border">
+                  <div key={lg.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-[#050B16] px-3 py-2 panel-border">
                     <div className="flex items-center gap-2 min-w-0">
                       <span
                         className={`font-mono text-[10px] uppercase ${
@@ -895,9 +895,9 @@ export const AdminConsoleView: React.FC<AdminConsoleViewProps> = ({
           )}
 
           {tab === 'security' && (
-            <div className="rounded-xl bg-[#0D1017] p-6 panel-border space-y-4 text-xs max-w-xl">
+            <div className="rounded-xl bg-[#081322] p-6 panel-border space-y-4 text-xs max-w-xl">
               <h3 className="text-sm font-semibold text-white">Security &amp; Registration Policy</h3>
-              <label className="flex items-center justify-between gap-4 rounded-xl bg-[#07090D] p-4 panel-border cursor-pointer">
+              <label className="flex items-center justify-between gap-4 rounded-xl bg-[#050B16] p-4 panel-border cursor-pointer">
                 <div>
                   <p className="font-medium text-white">Allow Public Registration</p>
                   <p className="text-[#64748B] mt-0.5">
@@ -910,11 +910,11 @@ export const AdminConsoleView: React.FC<AdminConsoleViewProps> = ({
                   onChange={(e) =>
                     handleSavePolicy({ ...policy, allowPublicRegistration: e.target.checked })
                   }
-                  className="h-4 w-4 accent-[#3B82F6]"
+                  className="h-4 w-4 accent-[#0EA5E9]"
                 />
               </label>
 
-              <label className="flex items-center justify-between gap-4 rounded-xl bg-[#07090D] p-4 panel-border cursor-pointer">
+              <label className="flex items-center justify-between gap-4 rounded-xl bg-[#050B16] p-4 panel-border cursor-pointer">
                 <div>
                   <p className="font-medium text-white">Require 6-Digit Gmail OTP on Every Login</p>
                   <p className="text-[#64748B] mt-0.5">
@@ -931,7 +931,7 @@ export const AdminConsoleView: React.FC<AdminConsoleViewProps> = ({
                   onChange={(e) =>
                     handleSavePolicy({ ...policy, requireLoginOtpGlobal: e.target.checked })
                   }
-                  className="h-4 w-4 accent-[#3B82F6] disabled:opacity-40"
+                  className="h-4 w-4 accent-[#0EA5E9] disabled:opacity-40"
                 />
               </label>
             </div>
@@ -944,7 +944,7 @@ export const AdminConsoleView: React.FC<AdminConsoleViewProps> = ({
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm">
           <form
             onSubmit={handleSubmitGrant}
-            className="w-full max-w-md rounded-2xl border border-white/[0.1] bg-[#0D1017] p-6 shadow-2xl space-y-4 text-xs"
+            className="w-full max-w-md rounded-2xl border border-white/[0.1] bg-[#081322] p-6 shadow-2xl space-y-4 text-xs"
           >
             <div className="flex items-start justify-between gap-3">
               <div>
@@ -969,7 +969,7 @@ export const AdminConsoleView: React.FC<AdminConsoleViewProps> = ({
                 <select
                   value={grantRole}
                   onChange={(e) => setGrantRole(e.target.value as PlanId)}
-                  className="mt-1 w-full rounded-lg bg-[#07090D] px-3 py-2 text-white panel-border"
+                  className="mt-1 w-full rounded-lg bg-[#050B16] px-3 py-2 text-white panel-border"
                 >
                   <option value="BASIC">BASIC</option>
                   <option value="STANDARD">STANDARD</option>
@@ -985,7 +985,7 @@ export const AdminConsoleView: React.FC<AdminConsoleViewProps> = ({
                   max={365}
                   value={grantDays}
                   onChange={(e) => setGrantDays(e.target.value)}
-                  className="mt-1 w-full rounded-lg bg-[#07090D] px-3 py-2 font-mono text-white panel-border"
+                  className="mt-1 w-full rounded-lg bg-[#050B16] px-3 py-2 font-mono text-white panel-border"
                 />
               </label>
             </div>
@@ -999,21 +999,21 @@ export const AdminConsoleView: React.FC<AdminConsoleViewProps> = ({
                 value={grantReason}
                 onChange={(e) => setGrantReason(e.target.value)}
                 placeholder="e.g. Launch creator giveaway or verified settlement"
-                className="mt-1 w-full rounded-lg bg-[#07090D] px-3 py-2 text-white placeholder-[#475569] panel-border"
+                className="mt-1 w-full rounded-lg bg-[#050B16] px-3 py-2 text-white placeholder-[#475569] panel-border"
               />
             </label>
             <div className="flex justify-end gap-2 pt-1">
               <button
                 type="button"
                 onClick={() => setGrantTarget(null)}
-                className="rounded-lg bg-[#161E2E] px-4 py-2 text-[#E2E8F0] panel-border cursor-pointer"
+                className="rounded-lg bg-[#112540] px-4 py-2 text-[#E2E8F0] panel-border cursor-pointer"
               >
                 Cancel
               </button>
               <button
                 type="submit"
                 disabled={grantBusy}
-                className="rounded-lg bg-[#3B82F6] hover:bg-[#2563EB] disabled:opacity-50 px-4 py-2 font-medium text-white cursor-pointer"
+                className="rounded-lg bg-[#0EA5E9] hover:bg-[#0284C7] disabled:opacity-50 px-4 py-2 font-medium text-white cursor-pointer"
               >
                 {grantBusy ? 'Granting…' : 'Confirm Grant'}
               </button>
@@ -1027,7 +1027,7 @@ export const AdminConsoleView: React.FC<AdminConsoleViewProps> = ({
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm">
           <form
             onSubmit={handleConfirmRefund}
-            className="w-full max-w-md rounded-2xl border border-white/[0.1] bg-[#0D1017] p-6 shadow-2xl space-y-4 text-xs"
+            className="w-full max-w-md rounded-2xl border border-white/[0.1] bg-[#081322] p-6 shadow-2xl space-y-4 text-xs"
           >
             <div className="flex items-start justify-between gap-3">
               <div>
@@ -1057,21 +1057,21 @@ export const AdminConsoleView: React.FC<AdminConsoleViewProps> = ({
                 value={refundReason}
                 onChange={(e) => setRefundReason(e.target.value)}
                 placeholder="e.g. Customer requested refund within 24 hours"
-                className="mt-1 w-full rounded-lg bg-[#07090D] px-3 py-2 text-white placeholder-[#475569] panel-border"
+                className="mt-1 w-full rounded-lg bg-[#050B16] px-3 py-2 text-white placeholder-[#475569] panel-border"
               />
             </label>
             <div className="flex justify-end gap-2 pt-1">
               <button
                 type="button"
                 onClick={() => setRefundTarget(null)}
-                className="rounded-lg bg-[#161E2E] px-4 py-2 text-[#E2E8F0] panel-border cursor-pointer"
+                className="rounded-lg bg-[#112540] px-4 py-2 text-[#E2E8F0] panel-border cursor-pointer"
               >
                 Cancel
               </button>
               <button
                 type="submit"
                 disabled={refundBusy}
-                className="rounded-lg bg-violet-600 hover:bg-violet-500 disabled:opacity-50 px-4 py-2 font-medium text-white cursor-pointer"
+                className="rounded-lg bg-sky-600 hover:bg-sky-500 disabled:opacity-50 px-4 py-2 font-medium text-white cursor-pointer"
               >
                 {refundBusy ? 'Refunding…' : 'Confirm Refund'}
               </button>
@@ -1090,7 +1090,7 @@ const SupportTicketRow: React.FC<{
   const [status, setStatus] = useState<SupportTicket['status']>(ticket.status);
   const [note, setNote] = useState(ticket.adminNote || '');
   return (
-    <div className="rounded-lg bg-[#07090D] p-4 panel-border space-y-2">
+    <div className="rounded-lg bg-[#050B16] p-4 panel-border space-y-2">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <span className="font-semibold text-white">{ticket.subject}</span>
@@ -1100,7 +1100,7 @@ const SupportTicketRow: React.FC<{
         </div>
         <span
           className={`font-mono text-[10px] uppercase ${
-            ticket.priority === 'priority' ? 'text-violet-400' : 'text-[#94A3B8]'
+            ticket.priority === 'priority' ? 'text-sky-400' : 'text-[#94A3B8]'
           }`}
         >
           {ticket.priority}
@@ -1111,7 +1111,7 @@ const SupportTicketRow: React.FC<{
         <select
           value={status}
           onChange={(e) => setStatus(e.target.value as SupportTicket['status'])}
-          className="rounded bg-[#0D1017] px-2.5 py-1.5 text-white panel-border"
+          className="rounded bg-[#081322] px-2.5 py-1.5 text-white panel-border"
         >
           <option value="open">Open</option>
           <option value="in_progress">In Progress</option>
@@ -1122,12 +1122,12 @@ const SupportTicketRow: React.FC<{
           value={note}
           onChange={(e) => setNote(e.target.value)}
           placeholder="Admin response note..."
-          className="flex-1 min-w-[180px] rounded bg-[#0D1017] px-3 py-1.5 text-white placeholder-[#475569] panel-border"
+          className="flex-1 min-w-[180px] rounded bg-[#081322] px-3 py-1.5 text-white placeholder-[#475569] panel-border"
         />
         <button
           type="button"
           onClick={() => onUpdate(ticket.id, status, note)}
-          className="rounded bg-[#3B82F6] hover:bg-[#2563EB] px-3.5 py-1.5 font-medium text-white cursor-pointer"
+          className="rounded bg-[#0EA5E9] hover:bg-[#0284C7] px-3.5 py-1.5 font-medium text-white cursor-pointer"
         >
           Update
         </button>

@@ -21,7 +21,7 @@ import type {
   UnifiedChatMessage,
 } from '../../types';
 
-const EMBLEM_URL = '/src/assets/images/exclusive_mirror_emblem_1797998586654.jpg';
+import emblemImg from '../../assets/images/exclusive_mirror_emblem_1797998586654.jpg';
 
 export const DEFAULT_OVERLAY_ELEMENTS: OverlayElement[] = [
   {
@@ -35,7 +35,7 @@ export const DEFAULT_OVERLAY_ELEMENTS: OverlayElement[] = [
     heightPercent: 8,
     opacity: 0.92,
     visible: true,
-    accentColor: '#3B82F6',
+    accentColor: '#0EA5E9',
     animated: false,
   },
   {
@@ -49,7 +49,7 @@ export const DEFAULT_OVERLAY_ELEMENTS: OverlayElement[] = [
     heightPercent: 7,
     opacity: 0.9,
     visible: true,
-    accentColor: '#7C3AED',
+    accentColor: '#0D9488',
     animated: false,
   },
   {
@@ -63,7 +63,7 @@ export const DEFAULT_OVERLAY_ELEMENTS: OverlayElement[] = [
     heightPercent: 26,
     opacity: 1,
     visible: true,
-    accentColor: '#3B82F6',
+    accentColor: '#0EA5E9',
     animated: false,
   },
   {
@@ -77,7 +77,7 @@ export const DEFAULT_OVERLAY_ELEMENTS: OverlayElement[] = [
     heightPercent: 9,
     opacity: 0.85,
     visible: true,
-    accentColor: '#3B82F6',
+    accentColor: '#0EA5E9',
     animated: false,
   },
   {
@@ -91,7 +91,7 @@ export const DEFAULT_OVERLAY_ELEMENTS: OverlayElement[] = [
     heightPercent: 30,
     opacity: 0.86,
     visible: false,
-    accentColor: '#7C3AED',
+    accentColor: '#0D9488',
     animated: false,
   },
 ];
@@ -271,7 +271,7 @@ export const LiveOverlayEditor: React.FC<LiveOverlayEditorProps> = ({
       heightPercent: kind === 'frame' ? 88 : 9,
       opacity: 0.9,
       visible: true,
-      accentColor: '#3B82F6',
+      accentColor: '#0EA5E9',
       animated: kind === 'frame' || kind === 'alert',
     };
     onChangeOverlays([...overlays, item]);
@@ -284,14 +284,14 @@ export const LiveOverlayEditor: React.FC<LiveOverlayEditorProps> = ({
     <div className="grid grid-cols-1 gap-6 xl:grid-cols-12 items-start">
       <div className={editable ? 'xl:col-span-8 space-y-3' : 'xl:col-span-12 space-y-3'}>
         {/* TikTok LIVE Studio Style Stage Toolbar */}
-        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-[#0D1017] px-3.5 py-2.5 panel-border text-xs">
-          <div className="flex items-center gap-1 rounded-lg bg-[#07090D] p-1 panel-border">
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-[#081322] px-3.5 py-2.5 panel-border text-xs">
+          <div className="flex items-center gap-1 rounded-lg bg-[#050B16] p-1 panel-border">
             <button
               type="button"
               onClick={() => setAspectMode('16:9')}
               className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-[11px] font-medium transition-colors ${
                 aspectMode === '16:9'
-                  ? 'bg-[#3B82F6] text-white'
+                  ? 'bg-[#0EA5E9] text-white'
                   : 'text-[#94A3B8] hover:text-white'
               }`}
             >
@@ -303,7 +303,7 @@ export const LiveOverlayEditor: React.FC<LiveOverlayEditorProps> = ({
               onClick={() => setAspectMode('9:16')}
               className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-[11px] font-medium transition-colors ${
                 aspectMode === '9:16'
-                  ? 'bg-[#3B82F6] text-white'
+                  ? 'bg-[#0EA5E9] text-white'
                   : 'text-[#94A3B8] hover:text-white'
               }`}
             >
@@ -315,29 +315,29 @@ export const LiveOverlayEditor: React.FC<LiveOverlayEditorProps> = ({
             <button
               type="button"
               onClick={togglePictureInPicture}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-[#121722] px-3 py-1.5 text-[11px] font-medium text-[#E2E8F0] panel-border hover:bg-[#1A2233]"
+              className="inline-flex items-center gap-1.5 rounded-lg bg-[#0D1D34] px-3 py-1.5 text-[11px] font-medium text-[#E2E8F0] panel-border hover:bg-[#1A2233]"
               title="Float mirror video for capture inside TikTok LIVE Studio or OBS"
             >
-              <PictureInPicture2 className="h-3.5 w-3.5 text-[#60A5FA]" />
+              <PictureInPicture2 className="h-3.5 w-3.5 text-[#38BDF8]" />
               Pop-out PiP
             </button>
             <button
               type="button"
               onClick={toggleFullscreenStage}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-[#161E2E] px-3 py-1.5 text-[11px] font-medium text-white panel-border hover:bg-[#1E2940]"
+              className="inline-flex items-center gap-1.5 rounded-lg bg-[#112540] px-3 py-1.5 text-[11px] font-medium text-white panel-border hover:bg-[#1E2940]"
               title="Open clean borderless broadcast stage for Window Capture (zero stream key)"
             >
               {isFullscreen ? (
-                <Minimize2 className="h-3.5 w-3.5 text-[#60A5FA]" />
+                <Minimize2 className="h-3.5 w-3.5 text-[#38BDF8]" />
               ) : (
-                <Maximize2 className="h-3.5 w-3.5 text-[#60A5FA]" />
+                <Maximize2 className="h-3.5 w-3.5 text-[#38BDF8]" />
               )}
               {isFullscreen ? 'Exit Clean Stage' : 'Clean Stage Capture'}
             </button>
           </div>
         </div>
 
-        <div className="rounded-xl bg-[#05070B] panel-border p-2 flex items-center justify-center">
+        <div className="rounded-xl bg-[#040914] panel-border p-2 flex items-center justify-center">
           <div
             ref={stageRef}
             onPointerMove={handlePointerMove}
@@ -347,7 +347,7 @@ export const LiveOverlayEditor: React.FC<LiveOverlayEditorProps> = ({
             onPointerCancel={() => {
               dragRef.current = null;
             }}
-            className={`relative overflow-hidden rounded-lg bg-[#05070B] select-none transition-all ${
+            className={`relative overflow-hidden rounded-lg bg-[#040914] select-none transition-all ${
               aspectMode === '9:16'
                 ? 'aspect-[9/16] w-full max-w-[340px] border border-white/10'
                 : 'aspect-video w-full'
@@ -410,7 +410,7 @@ export const LiveOverlayEditor: React.FC<LiveOverlayEditorProps> = ({
                   } ${
                     el.kind === 'frame'
                       ? 'border-2 bg-transparent'
-                      : 'border bg-[#07090D]/80 backdrop-blur-sm px-2.5 py-1.5'
+                      : 'border bg-[#050B16]/80 backdrop-blur-sm px-2.5 py-1.5'
                   } ${el.animated ? 'animate-pulse' : ''}`}
                 >
                   {el.kind === 'title' && (
@@ -431,7 +431,7 @@ export const LiveOverlayEditor: React.FC<LiveOverlayEditorProps> = ({
                   {el.kind === 'logo' && (
                     <div className="flex h-full items-center gap-2">
                       <img
-                        src={creatorAvatarUrl || EMBLEM_URL}
+                        src={creatorAvatarUrl || emblemImg}
                         alt={creatorName || 'Creator Logo'}
                         referrerPolicy="no-referrer"
                         className="h-5 w-5 rounded-full object-cover shrink-0 border border-white/15"
@@ -442,7 +442,7 @@ export const LiveOverlayEditor: React.FC<LiveOverlayEditorProps> = ({
                     </div>
                   )}
                   {el.kind === 'webcam' && (
-                    <div className="h-full w-full flex items-center justify-center bg-[#090C12] rounded overflow-hidden">
+                    <div className="h-full w-full flex items-center justify-center bg-[#060F1E] rounded overflow-hidden">
                       {webcamStream ? (
                         <video
                           ref={webcamVideoRef}
@@ -463,7 +463,7 @@ export const LiveOverlayEditor: React.FC<LiveOverlayEditorProps> = ({
                       ) : (
                         chatMessages.slice(-4).map((m) => (
                           <p key={m.id} className="truncate text-[#E2E8F0]">
-                            <span className="font-semibold text-[#60A5FA]">{m.author}:</span> {m.text}
+                            <span className="font-semibold text-[#38BDF8]">{m.author}:</span> {m.text}
                           </p>
                         ))
                       )}
@@ -486,9 +486,9 @@ export const LiveOverlayEditor: React.FC<LiveOverlayEditorProps> = ({
             <button
               type="button"
               onClick={toggleWebcam}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-[#121722] px-3 py-1.5 text-[#E2E8F0] panel-border hover:bg-[#1A2233]"
+              className="inline-flex items-center gap-1.5 rounded-lg bg-[#0D1D34] px-3 py-1.5 text-[#E2E8F0] panel-border hover:bg-[#1A2233]"
             >
-              {webcamStream ? <VideoOff className="h-3.5 w-3.5" /> : <Video className="h-3.5 w-3.5 text-[#60A5FA]" />}
+              {webcamStream ? <VideoOff className="h-3.5 w-3.5" /> : <Video className="h-3.5 w-3.5 text-[#38BDF8]" />}
               {webcamStream ? 'Disable Webcam Overlay' : 'Enable Live Webcam'}
             </button>
             {webcamError && <span className="text-[#F87171]">{webcamError}</span>}
@@ -497,7 +497,7 @@ export const LiveOverlayEditor: React.FC<LiveOverlayEditorProps> = ({
       </div>
 
       {editable && (
-        <div className="xl:col-span-4 rounded-xl bg-[#0D1017] p-5 panel-border space-y-5">
+        <div className="xl:col-span-4 rounded-xl bg-[#081322] p-5 panel-border space-y-5">
           <div className="flex items-center justify-between gap-2">
             <h3 className="text-sm font-semibold text-white">Overlay Layers</h3>
             <button
@@ -516,7 +516,7 @@ export const LiveOverlayEditor: React.FC<LiveOverlayEditorProps> = ({
                 key={opt.kind}
                 type="button"
                 onClick={() => handleAdd(opt.kind, opt.label, opt.defaultText)}
-                className="inline-flex items-center gap-1 rounded-md bg-[#121722] px-2.5 py-1.5 text-[11px] text-[#CBD5E1] panel-border hover:bg-[#1A2233]"
+                className="inline-flex items-center gap-1 rounded-md bg-[#0D1D34] px-2.5 py-1.5 text-[11px] text-[#CBD5E1] panel-border hover:bg-[#1A2233]"
               >
                 <Plus className="h-3 w-3" />
                 {opt.label}
@@ -532,7 +532,7 @@ export const LiveOverlayEditor: React.FC<LiveOverlayEditorProps> = ({
                 className={`flex items-center justify-between gap-2 rounded-lg px-3 py-2 cursor-pointer text-xs ${
                   selectedId === el.id
                     ? 'bg-[#121D33] accent-focus-border text-white'
-                    : 'bg-[#121722] panel-border text-[#CBD5E1]'
+                    : 'bg-[#0D1D34] panel-border text-[#CBD5E1]'
                 }`}
               >
                 <span className="truncate">{el.label}</span>
@@ -582,7 +582,7 @@ export const LiveOverlayEditor: React.FC<LiveOverlayEditorProps> = ({
                       )
                     )
                   }
-                  className="mt-1 w-full rounded-lg bg-[#090C12] px-3 py-1.5 text-xs text-white panel-border"
+                  className="mt-1 w-full rounded-lg bg-[#060F1E] px-3 py-1.5 text-xs text-white panel-border"
                 />
               </label>
               <div className="grid grid-cols-2 gap-3">
@@ -602,7 +602,7 @@ export const LiveOverlayEditor: React.FC<LiveOverlayEditorProps> = ({
                         )
                       )
                     }
-                    className="mt-1 w-full accent-[#3B82F6]"
+                    className="mt-1 w-full accent-[#0EA5E9]"
                   />
                 </label>
                 <label className="block text-[#94A3B8]">
@@ -621,7 +621,7 @@ export const LiveOverlayEditor: React.FC<LiveOverlayEditorProps> = ({
                         )
                       )
                     }
-                    className="mt-1 w-full accent-[#3B82F6]"
+                    className="mt-1 w-full accent-[#0EA5E9]"
                   />
                 </label>
               </div>
@@ -654,7 +654,7 @@ export const LiveOverlayEditor: React.FC<LiveOverlayEditorProps> = ({
                         )
                       )
                     }
-                    className="h-3.5 w-3.5 rounded accent-[#7C3AED]"
+                    className="h-3.5 w-3.5 rounded accent-[#0D9488]"
                   />
                   Animate border
                 </label>

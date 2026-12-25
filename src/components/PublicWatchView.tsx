@@ -40,7 +40,7 @@ export const PublicWatchView: React.FC<{ token: string }> = ({ token }) => {
   }, [token]);
 
   return (
-    <div className="min-h-screen bg-[#07090D] text-[#E6EBF5] flex flex-col items-center justify-center p-6">
+    <div className="min-h-screen bg-[#050B16] text-[#E6EBF5] flex flex-col items-center justify-center p-6">
       <div className="w-full max-w-3xl space-y-5">
         <div className="flex items-center justify-between gap-4">
           <div className="flex items-center gap-2.5">
@@ -56,7 +56,7 @@ export const PublicWatchView: React.FC<{ token: string }> = ({ token }) => {
           </a>
         </div>
 
-        <div className="rounded-2xl border border-white/[0.08] bg-[#0D1017] overflow-hidden">
+        <div className="rounded-2xl border border-white/[0.08] bg-[#081322] overflow-hidden">
           {loading ? (
             <div className="p-16 flex items-center justify-center gap-2 text-sm text-slate-400">
               <Loader2 className="h-4 w-4 animate-spin text-blue-400" />
@@ -69,7 +69,7 @@ export const PublicWatchView: React.FC<{ token: string }> = ({ token }) => {
             </div>
           ) : (
             <>
-              <div className="aspect-video w-full bg-[#05070B] flex flex-col items-center justify-center p-8 text-center border-b border-white/[0.06]">
+              <div className="aspect-video w-full bg-[#040914] flex flex-col items-center justify-center p-8 text-center border-b border-white/[0.06]">
                 <div className="h-14 w-14 rounded-2xl bg-blue-600/15 border border-blue-500/30 flex items-center justify-center text-blue-400 mb-4">
                   <Radio className="h-7 w-7" />
                 </div>

@@ -12,6 +12,7 @@ import { fileURLToPath } from 'url';
 import { isAllowedRequestOrigin } from './server/oauthHelpers.ts';
 import { registerLiveStudioRoutes } from './server/liveRoutes.ts';
 import { registerCompanionRoutesAndWs } from './server/companionSignaling.ts';
+import { attachAdbMirrorWebSocket } from './server/adbStreamWs.ts';
 import { DATA_DIR } from './server/dataPaths.ts';
 import {
   REMEMBER_COOKIE_NAME,
@@ -174,19 +175,35 @@ function resolveToolBinary(name: 'adb' | 'ffmpeg'): string {
   return name;
 }
 
-async function checkAdb(): Promise<{ available: boolean; version: string | null; path: string | null; pathHint: string }> {
+let cachedAdbCheck: {
+  at: number;
+  value: { available: boolean; version: string | null; path: string | null; pathHint: string };
+} | null = null;
+
+function invalidateAdbCache() {
+  cachedAdbCheck = null;
+}
+
+async function checkAdb(force = false): Promise<{ available: boolean; version: string | null; path: string | null; pathHint: string }> {
+  if (!force && cachedAdbCheck && Date.now() - cachedAdbCheck.at < 30_000) {
+    return cachedAdbCheck.value;
+  }
   const bin = resolveToolBinary('adb');
   try {
     const { stdout } = await execFileAsync(bin, ['version'], { timeout: 3000, windowsHide: true });
     const firstLine = stdout.split('\n')[0]?.trim() || 'adb detected';
-    return { available: true, version: firstLine, path: bin, pathHint: bin === 'adb' ? 'System PATH' : 'App Bundle' };
+    const value = { available: true, version: firstLine, path: bin, pathHint: bin === 'adb' ? 'System PATH' : 'App Bundle' };
+    cachedAdbCheck = { at: Date.now(), value };
+    return value;
   } catch {
-    return {
+    const value = {
       available: false,
       version: null,
       path: null,
       pathHint: 'Bundled inside Windows / macOS / Linux desktop packages, or via browser WebUSB.',
     };
+    cachedAdbCheck = { at: Date.now(), value };
+    return value;
   }
 }
 
@@ -674,7 +691,8 @@ async function startServer() {
   });
 
   app.post('/api/adb/start-server', requireAuth, async (_req, res) => {
-    const adb = await checkAdb();
+    invalidateAdbCache();
+    const adb = await checkAdb(true);
     if (!adb.available) {
       res.status(400).json({
         error: 'Host ADB is not present in this cloud/browser sandbox. Use Connect USB Phone (WebUSB) in a standalone window, or open the Desktop app.',
@@ -693,7 +711,8 @@ async function startServer() {
   });
 
   app.post('/api/adb/restart-server', requireAuth, async (_req, res) => {
-    const adb = await checkAdb();
+    invalidateAdbCache();
+    const adb = await checkAdb(true);
     if (!adb.available) {
       res.status(400).json({
         error: 'Host ADB is not present in this cloud/browser sandbox. Use Connect USB Phone (WebUSB) in a standalone window, or open the Desktop app.',
@@ -1486,6 +1505,11 @@ Write-Host "Open the Exclusive Mirror Pro desktop app and click Start In-App Mir
       res.sendFile(path.resolve(clientDist, 'index.html'));
     });
   }
+
+  attachAdbMirrorWebSocket(httpServer, {
+    resolveAdbBinary: () => resolveToolBinary('adb'),
+    checkAdb: () => checkAdb(),
+  });
 
   httpServer.listen(PORT, HOST, () => {
     console.log(`Exclusive Mirror server running on http://${HOST === '0.0.0.0' ? 'localhost' : HOST}:${PORT}`);

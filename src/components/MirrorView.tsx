@@ -169,7 +169,7 @@ export const MirrorView: React.FC<MirrorViewProps> = ({
         />
 
         {/* Android Navigation & Utility Strip */}
-        <div className="rounded-xl bg-[#0D1017] p-4 panel-border space-y-4">
+        <div className="rounded-xl bg-[#081322] p-4 panel-border space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex flex-wrap items-center gap-1.5">
               {[
@@ -184,7 +184,7 @@ export const MirrorView: React.FC<MirrorViewProps> = ({
                   key={btn.key}
                   type="button"
                   onClick={() => onHardwareKey(btn.key)}
-                  className="inline-flex items-center gap-1.5 rounded-lg bg-[#121722] px-3 py-2 text-xs font-medium text-[#E2E8F0] panel-border hover:bg-[#1A2233] whitespace-nowrap"
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-[#0D1D34] px-3 py-2 text-xs font-medium text-[#E2E8F0] panel-border hover:bg-[#1A2233] whitespace-nowrap"
                 >
                   {btn.icon}
                   {btn.label}
@@ -196,17 +196,17 @@ export const MirrorView: React.FC<MirrorViewProps> = ({
               <button
                 type="button"
                 onClick={onClipboardSync}
-                className="inline-flex items-center gap-1.5 rounded-lg bg-[#121722] px-3 py-2 text-xs font-medium text-[#E2E8F0] panel-border hover:bg-[#1A2233] whitespace-nowrap"
+                className="inline-flex items-center gap-1.5 rounded-lg bg-[#0D1D34] px-3 py-2 text-xs font-medium text-[#E2E8F0] panel-border hover:bg-[#1A2233] whitespace-nowrap"
               >
-                <Clipboard className="h-3.5 w-3.5 text-[#60A5FA]" />
+                <Clipboard className="h-3.5 w-3.5 text-[#38BDF8]" />
                 Sync Clipboard
               </button>
               <button
                 type="button"
                 onClick={onScreenshot}
-                className="inline-flex items-center gap-1.5 rounded-lg bg-[#121722] px-3 py-2 text-xs font-medium text-[#E2E8F0] panel-border hover:bg-[#1A2233] whitespace-nowrap"
+                className="inline-flex items-center gap-1.5 rounded-lg bg-[#0D1D34] px-3 py-2 text-xs font-medium text-[#E2E8F0] panel-border hover:bg-[#1A2233] whitespace-nowrap"
               >
-                <Camera className="h-3.5 w-3.5 text-[#60A5FA]" />
+                <Camera className="h-3.5 w-3.5 text-[#38BDF8]" />
                 Screenshot
               </button>
               <button
@@ -215,7 +215,7 @@ export const MirrorView: React.FC<MirrorViewProps> = ({
                 className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-xs font-medium whitespace-nowrap ${
                   isRecording
                     ? 'bg-[#DC2626] text-white hover:bg-[#B91C1C]'
-                    : 'bg-[#121722] text-[#E2E8F0] panel-border hover:bg-[#1A2233]'
+                    : 'bg-[#0D1D34] text-[#E2E8F0] panel-border hover:bg-[#1A2233]'
                 }`}
               >
                 <Circle className={`h-3.5 w-3.5 ${isRecording ? 'fill-current' : 'text-[#F87171]'}`} />
@@ -230,11 +230,11 @@ export const MirrorView: React.FC<MirrorViewProps> = ({
               value={textInput}
               onChange={(e) => setTextInput(e.target.value)}
               placeholder="Type text to send to connected Android device via ADB..."
-              className="flex-1 rounded-lg bg-[#090C12] px-3.5 py-2 text-xs text-white placeholder-[#475569] panel-border focus:border-[#3B82F6] focus:outline-none"
+              className="flex-1 rounded-lg bg-[#060F1E] px-3.5 py-2 text-xs text-white placeholder-[#475569] panel-border focus:border-[#0EA5E9] focus:outline-none"
             />
             <button
               type="submit"
-              className="inline-flex items-center gap-1.5 rounded-lg bg-[#3B82F6] px-4 py-2 text-xs font-medium text-white hover:bg-[#2563EB] whitespace-nowrap"
+              className="inline-flex items-center gap-1.5 rounded-lg bg-[#0EA5E9] px-4 py-2 text-xs font-medium text-white hover:bg-[#0284C7] whitespace-nowrap"
             >
               <Send className="h-3.5 w-3.5" />
               Send Text
@@ -243,7 +243,7 @@ export const MirrorView: React.FC<MirrorViewProps> = ({
         </div>
 
         {/* Real-Time Performance Monitoring Strip */}
-        <div className="rounded-xl bg-[#0D1017] p-5 panel-border">
+        <div className="rounded-xl bg-[#081322] p-5 panel-border">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <h2 className="text-sm font-semibold text-white">Performance Monitoring</h2>
             <span className="text-xs text-[#64748B]">
@@ -313,7 +313,7 @@ export const MirrorView: React.FC<MirrorViewProps> = ({
 
       {/* Right Column: Video Quality & Audio Mixer */}
       <div className="xl:col-span-4 space-y-5">
-        <div className="rounded-xl bg-[#0D1017] p-5 panel-border space-y-5">
+        <div className="rounded-xl bg-[#081322] p-5 panel-border space-y-5">
           <div>
             <h2 className="text-sm font-semibold text-white">Video Quality Controls</h2>
             <p className="mt-0.5 text-xs text-[#64748B]">
@@ -349,10 +349,10 @@ export const MirrorView: React.FC<MirrorViewProps> = ({
                     }}
                     className={`inline-flex items-center justify-center gap-1 rounded-lg px-2.5 py-2 text-xs font-medium transition-colors whitespace-nowrap cursor-pointer ${
                       quality.resolution === opt.id
-                        ? 'bg-[#3B82F6] text-white'
+                        ? 'bg-[#0EA5E9] text-white'
                         : locked
-                          ? 'bg-[#090C12] text-[#64748B] panel-border hover:text-amber-300'
-                          : 'bg-[#121722] text-[#CBD5E1] panel-border hover:bg-[#192234]'
+                          ? 'bg-[#060F1E] text-[#64748B] panel-border hover:text-amber-300'
+                          : 'bg-[#0D1D34] text-[#CBD5E1] panel-border hover:bg-[#132A48]'
                     }`}
                   >
                     {opt.label}
@@ -385,8 +385,8 @@ export const MirrorView: React.FC<MirrorViewProps> = ({
                   onClick={() => setWindowSize((prev) => ({ ...prev, preset: opt.id }))}
                   className={`rounded-lg px-2 py-1.5 font-mono text-[11px] font-medium transition-colors whitespace-nowrap ${
                     windowSize.preset === opt.id
-                      ? 'bg-[#7C3AED] text-white'
-                      : 'bg-[#121722] text-[#CBD5E1] panel-border hover:bg-[#192234]'
+                      ? 'bg-[#0D9488] text-white'
+                      : 'bg-[#0D1D34] text-[#CBD5E1] panel-border hover:bg-[#132A48]'
                   }`}
                 >
                   {opt.label}
@@ -408,7 +408,7 @@ export const MirrorView: React.FC<MirrorViewProps> = ({
                         customWidth: Math.max(320, Math.min(3840, Number(e.target.value) || 1080)),
                       }))
                     }
-                    className="mt-1 w-full rounded-lg bg-[#090C12] px-2.5 py-1.5 font-mono text-xs text-white panel-border"
+                    className="mt-1 w-full rounded-lg bg-[#060F1E] px-2.5 py-1.5 font-mono text-xs text-white panel-border"
                   />
                 </label>
                 <label className="text-[11px] text-[#64748B]">
@@ -424,7 +424,7 @@ export const MirrorView: React.FC<MirrorViewProps> = ({
                         customHeight: Math.max(320, Math.min(3840, Number(e.target.value) || 1920)),
                       }))
                     }
-                    className="mt-1 w-full rounded-lg bg-[#090C12] px-2.5 py-1.5 font-mono text-xs text-white panel-border"
+                    className="mt-1 w-full rounded-lg bg-[#060F1E] px-2.5 py-1.5 font-mono text-xs text-white panel-border"
                   />
                 </label>
               </div>
@@ -442,8 +442,8 @@ export const MirrorView: React.FC<MirrorViewProps> = ({
                   onClick={() => onChangeQuality({ fps })}
                   className={`rounded-lg px-2 py-2 font-mono text-xs tabular-nums font-medium transition-colors ${
                     quality.fps === fps
-                      ? 'bg-[#3B82F6] text-white'
-                      : 'bg-[#121722] text-[#CBD5E1] panel-border hover:bg-[#192234]'
+                      ? 'bg-[#0EA5E9] text-white'
+                      : 'bg-[#0D1D34] text-[#CBD5E1] panel-border hover:bg-[#132A48]'
                   }`}
                 >
                   {fps}
@@ -466,8 +466,8 @@ export const MirrorView: React.FC<MirrorViewProps> = ({
                   onClick={() => onChangeQuality({ bitrateMbps: br, customBitrate: false })}
                   className={`rounded-lg px-2 py-1.5 font-mono text-xs tabular-nums font-medium transition-colors ${
                     quality.bitrateMbps === br && !quality.customBitrate
-                      ? 'bg-[#3B82F6] text-white'
-                      : 'bg-[#121722] text-[#CBD5E1] panel-border hover:bg-[#192234]'
+                      ? 'bg-[#0EA5E9] text-white'
+                      : 'bg-[#0D1D34] text-[#CBD5E1] panel-border hover:bg-[#132A48]'
                   }`}
                 >
                   {br}M
@@ -483,7 +483,7 @@ export const MirrorView: React.FC<MirrorViewProps> = ({
               onChange={(e) =>
                 onChangeQuality({ bitrateMbps: Number(e.target.value), customBitrate: true })
               }
-              className="w-full accent-[#3B82F6]"
+              className="w-full accent-[#0EA5E9]"
             />
           </div>
 
@@ -502,7 +502,7 @@ export const MirrorView: React.FC<MirrorViewProps> = ({
                     className={`w-full rounded-lg px-3 py-2.5 text-left transition-colors ${
                       selected
                         ? 'bg-[#121D33] accent-focus-border'
-                        : 'bg-[#121722] panel-border hover:bg-[#192234]'
+                        : 'bg-[#0D1D34] panel-border hover:bg-[#132A48]'
                     }`}
                   >
                     <div className="flex items-center justify-between gap-2">
@@ -550,7 +550,7 @@ export const MirrorView: React.FC<MirrorViewProps> = ({
                     onChange={(e) =>
                       onChangeQuality({ [item.key]: e.target.checked } as Partial<VideoQualitySettings>)
                     }
-                    className="h-4 w-4 rounded accent-[#3B82F6]"
+                    className="h-4 w-4 rounded accent-[#0EA5E9]"
                   />
                 </label>
               );
@@ -559,7 +559,7 @@ export const MirrorView: React.FC<MirrorViewProps> = ({
         </div>
 
         {/* Audio Transmission Panel */}
-        <div className="rounded-xl bg-[#0D1017] p-5 panel-border space-y-4">
+        <div className="rounded-xl bg-[#081322] p-5 panel-border space-y-4">
           <div className="flex items-center justify-between gap-3">
             <h2 className="text-sm font-semibold text-white">Audio System</h2>
             <button
@@ -568,7 +568,7 @@ export const MirrorView: React.FC<MirrorViewProps> = ({
               className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium ${
                 audio.muted
                   ? 'bg-[#2A141A] text-[#FCA5A5]'
-                  : 'bg-[#121722] text-[#E2E8F0] panel-border'
+                  : 'bg-[#0D1D34] text-[#E2E8F0] panel-border'
               }`}
             >
               {audio.muted ? <VolumeX className="h-3.5 w-3.5" /> : <Volume2 className="h-3.5 w-3.5" />}
@@ -588,7 +588,7 @@ export const MirrorView: React.FC<MirrorViewProps> = ({
               step={0.01}
               value={audio.volume}
               onChange={(e) => onChangeAudio({ volume: Number(e.target.value), muted: false })}
-              className="w-full accent-[#3B82F6]"
+              className="w-full accent-[#0EA5E9]"
             />
           </div>
 
@@ -603,7 +603,7 @@ export const MirrorView: React.FC<MirrorViewProps> = ({
             <div className="h-1.5 w-full overflow-hidden rounded-full bg-[#151B28]">
               <div
                 style={{ width: `${Math.min(100, Math.round(telemetry.audioLevel * 100))}%` }}
-                className="h-full bg-[#3B82F6] transition-transform duration-75"
+                className="h-full bg-[#0EA5E9] transition-transform duration-75"
               />
             </div>
           </div>
@@ -613,7 +613,7 @@ export const MirrorView: React.FC<MirrorViewProps> = ({
             <select
               value={audio.outputDeviceId}
               onChange={(e) => onChangeAudio({ outputDeviceId: e.target.value })}
-              className="w-full rounded-lg bg-[#090C12] px-3 py-2 text-xs text-white panel-border focus:border-[#3B82F6] focus:outline-none"
+              className="w-full rounded-lg bg-[#060F1E] px-3 py-2 text-xs text-white panel-border focus:border-[#0EA5E9] focus:outline-none"
             >
               <option value="">System Default Output</option>
               {audioOutputs.map((dev) => (
@@ -636,7 +636,7 @@ export const MirrorView: React.FC<MirrorViewProps> = ({
               step={10}
               value={audio.syncOffsetMs}
               onChange={(e) => onChangeAudio({ syncOffsetMs: Number(e.target.value) })}
-              className="w-full accent-[#7C3AED]"
+              className="w-full accent-[#0D9488]"
             />
           </div>
         </div>

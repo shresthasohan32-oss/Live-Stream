@@ -8,8 +8,8 @@
       html, body {
         width: 100%;
         height: 100%;
-        background: #07090d;
-        color: #e6ebf5;
+        background: #040914;
+        color: #eaf2fb;
         font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
         display: flex;
         align-items: center;
@@ -21,61 +21,81 @@
       .card {
         width: 100%;
         height: 100%;
-        background: radial-gradient(circle at top right, rgba(59,130,246,0.16), transparent 55%),
-                    linear-gradient(180deg, #0d1017 0%, #07090d 100%);
-        border: 1px solid rgba(255,255,255,0.10);
-        border-radius: 14px;
+        background:
+          radial-gradient(circle at 82% 12%, rgba(14, 165, 233, 0.22), transparent 52%),
+          radial-gradient(circle at 18% 92%, rgba(16, 185, 129, 0.14), transparent 48%),
+          linear-gradient(160deg, #09172a 0%, #050b16 65%, #040914 100%);
+        border: 1px solid rgba(125, 211, 252, 0.18);
+        border-radius: 16px;
         padding: 36px;
         display: flex;
         flex-direction: column;
         align-items: center;
         justify-content: center;
         gap: 18px;
+        box-shadow: inset 0 1px 0 rgba(186, 230, 253, 0.08);
       }
       .badge {
-        width: 64px;
-        height: 64px;
-        border-radius: 16px;
-        background: linear-gradient(135deg, #2563eb 0%, #7c3aed 100%);
+        width: 78px;
+        height: 78px;
+        border-radius: 20px;
+        overflow: hidden;
+        border: 1px solid rgba(125, 211, 252, 0.30);
+        background: #050b16;
+        box-shadow:
+          0 16px 40px rgba(2, 132, 199, 0.32),
+          0 0 0 4px rgba(14, 165, 233, 0.08);
         display: flex;
         align-items: center;
         justify-content: center;
-        box-shadow: 0 12px 32px rgba(59,130,246,0.35);
       }
-      .badge svg { width: 32px; height: 32px; color: #fff; }
-      h1 { font-size: 20px; font-weight: 700; letter-spacing: -0.02em; }
-      p { font-size: 12px; color: #94a3b8; }
+      .badge img {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+        display: block;
+      }
+      h1 {
+        font-size: 21px;
+        font-weight: 700;
+        letter-spacing: -0.02em;
+        background: linear-gradient(135deg, #f8fafc 0%, #bae6fd 70%, #a7f3d0 100%);
+        -webkit-background-clip: text;
+        background-clip: text;
+        color: transparent;
+      }
+      p {
+        font-size: 12px;
+        color: #93b4d3;
+        letter-spacing: 0.01em;
+      }
       .bar {
-        width: 220px;
-        height: 3px;
+        width: 224px;
+        height: 3.5px;
         border-radius: 999px;
-        background: rgba(255,255,255,0.08);
+        background: rgba(125, 211, 252, 0.12);
         overflow: hidden;
         margin-top: 4px;
       }
       .bar::after {
         content: "";
         display: block;
-        width: 45%;
+        width: 46%;
         height: 100%;
-        background: linear-gradient(90deg, #3b82f6, #8b5cf6);
+        background: linear-gradient(90deg, #0284c7, #38bdf8, #10b981);
         border-radius: 999px;
-        animation: slide 1.2s ease-in-out infinite;
+        animation: slide 1.25s ease-in-out infinite;
       }
       @keyframes slide {
-        0% { transform: translateX(-100%); }
-        100% { transform: translateX(260%); }
+        0% { transform: translateX(-110%); }
+        100% { transform: translateX(250%); }
       }
     </style>
   </head>
   <body>
     <div class="card">
       <div class="badge">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-          <rect x="2" y="3" width="20" height="14" rx="2" />
-          <line x1="8" y1="21" x2="16" y2="21" />
-          <line x1="12" y1="17" x2="12" y2="21" />
-        </svg>
+        <img src="resources/icon.png" alt="Exclusive Mirror Pro" />
       </div>
       <h1>Exclusive Mirror Pro</h1>
       <p id="status">Starting secure local engine…</p>

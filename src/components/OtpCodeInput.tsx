@@ -100,7 +100,7 @@ export const OtpCodeInput: React.FC<OtpCodeInputProps> = ({
             onKeyDown={(e) => handleKeyDown(i, e)}
             onPaste={handlePaste}
             aria-label={`Verification digit ${i + 1}`}
-            className="h-12 w-full rounded-xl border border-white/[0.12] bg-[#07090D] text-center font-mono text-xl font-semibold tabular-nums text-white focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/25 disabled:opacity-50 transition"
+            className="h-12 w-full rounded-xl border border-white/[0.12] bg-[#050B16] text-center font-mono text-xl font-semibold tabular-nums text-white focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/25 disabled:opacity-50 transition"
           />
         ))}
       </div>
