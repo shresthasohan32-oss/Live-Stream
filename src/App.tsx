@@ -29,6 +29,7 @@ import type {
   AuthMeta,
   AuthUser,
   CapturedRecording,
+  FpsPreset,
   HardwareCapabilities,
   KeyMapBinding,
   NavSection,
@@ -362,9 +363,30 @@ export default function App() {
     }
   };
 
-  const [quality, setQuality] = useState<VideoQualitySettings>(() =>
-    readStorage('em_quality', DEFAULT_QUALITY)
-  );
+  const [quality, setQuality] = useState<VideoQualitySettings>(() => {
+    const saved = readStorage('em_quality', DEFAULT_QUALITY);
+    try {
+      if (!localStorage.getItem('em_quality_v204_sync')) {
+        localStorage.setItem('em_quality_v204_sync', '1');
+        if (saved.bitrateMbps <= 8 && !saved.customBitrate) {
+          const upgraded: VideoQualitySettings = {
+            ...saved,
+            resolution: saved.resolution === 'auto' ? '1080p' : saved.resolution,
+            fps: (saved.fps && saved.fps >= 60 ? saved.fps : 60) as FpsPreset,
+            bitrateMbps: 20,
+            codec: 'h264',
+            hardwareAcceleration: true,
+            lowLatencyMode: true,
+          };
+          localStorage.setItem('em_quality', JSON.stringify(upgraded));
+          return upgraded;
+        }
+      }
+    } catch {
+      // ignore storage migration errors
+    }
+    return saved;
+  });
   const [audio, setAudio] = useState<AudioSettings>(() =>
     readStorage('em_audio', DEFAULT_AUDIO)
   );
@@ -397,6 +419,7 @@ export default function App() {
   const [webUsbConnection, setWebUsbConnection] = useState<WebUsbDeviceDetails | null>(null);
   const webUsbMirrorHandleRef = useRef<WebUsbMirrorHandle | null>(null);
   const hostAdbMirrorHandleRef = useRef<HostAdbMirrorHandle | null>(null);
+  const adbDeviceSizeRef = useRef<{ width: number; height: number }>({ width: 1080, height: 2400 });
   const [desktopTouchEnabled, setDesktopTouchEnabled] = useState<boolean>(() => {
     try {
       return localStorage.getItem('em_desktop_touch') !== '0';
@@ -1192,6 +1215,18 @@ export default function App() {
           maxSize,
           bitrateMbps: Math.max(4, Math.min(30, quality.bitrateMbps)),
           lowLatencyMode: quality.lowLatencyMode,
+          onMetaChange: (meta) => {
+            if (mirrorSessionIdRef.current !== sessionId) return;
+            adbDeviceSizeRef.current = {
+              width: meta.deviceWidth,
+              height: meta.deviceHeight,
+            };
+            setTelemetry((prev) => ({
+              ...prev,
+              width: meta.videoWidth || meta.deviceWidth || prev.width,
+              height: meta.videoHeight || meta.deviceHeight || prev.height,
+            }));
+          },
           onError: (msg) => {
             if (mirrorSessionIdRef.current !== sessionId) return;
             hostAdbMirrorHandleRef.current = null;
@@ -1206,6 +1241,10 @@ export default function App() {
           return;
         }
         hostAdbMirrorHandleRef.current = handle;
+        adbDeviceSizeRef.current = {
+          width: handle.deviceWidth,
+          height: handle.deviceHeight,
+        };
         setStream(handle.stream);
         const modeTag = handle.mode === 'h264-ws' ? 'In-App H.264' : 'In-App ADB';
         const label = activeDevice?.name ? `${activeDevice.name} (${modeTag})` : `${serial} (${modeTag})`;
@@ -1449,6 +1488,10 @@ export default function App() {
         return;
       }
 
+      if (!webUsbConnection?.adb && hostAdbMirrorHandleRef.current?.sendInput(payload)) {
+        return;
+      }
+
       if (!activeAdbSerial) {
         if (!quiet) notify('Connect your phone via In-App USB ADB to send hardware controls.', 'info');
         return;
@@ -1503,8 +1546,12 @@ export default function App() {
   const handleStageTap = useCallback(
     (nx: number, ny: number) => {
       if (!desktopTouchEnabled) return;
-      const targetW = telemetry.width || 1080;
-      const targetH = telemetry.height || 2400;
+      const targetW = hostAdbMirrorHandleRef.current
+        ? adbDeviceSizeRef.current.width
+        : telemetry.width || 1080;
+      const targetH = hostAdbMirrorHandleRef.current
+        ? adbDeviceSizeRef.current.height
+        : telemetry.height || 2400;
       sendAdbInput({ type: 'tap', x: Math.round(nx * targetW), y: Math.round(ny * targetH) }, true);
     },
     [desktopTouchEnabled, sendAdbInput, telemetry.width, telemetry.height]
@@ -1513,8 +1560,12 @@ export default function App() {
   const handleStageSwipe = useCallback(
     (x1: number, y1: number, x2: number, y2: number) => {
       if (!desktopTouchEnabled) return;
-      const targetW = telemetry.width || 1080;
-      const targetH = telemetry.height || 2400;
+      const targetW = hostAdbMirrorHandleRef.current
+        ? adbDeviceSizeRef.current.width
+        : telemetry.width || 1080;
+      const targetH = hostAdbMirrorHandleRef.current
+        ? adbDeviceSizeRef.current.height
+        : telemetry.height || 2400;
       sendAdbInput(
         {
           type: 'swipe',
@@ -1522,7 +1573,7 @@ export default function App() {
           y1: Math.round(y1 * targetH),
           x2: Math.round(x2 * targetW),
           y2: Math.round(y2 * targetH),
-          duration: 240,
+          duration: 180,
         },
         true
       );
@@ -1696,6 +1747,9 @@ export default function App() {
             onToggleDesktopTouch={toggleDesktopTouch}
             phoneAudioActive={adbAudioActive}
             onTogglePhoneAudio={togglePhoneAudio}
+            onToggleFillScreen={() =>
+              setQuality((q) => ({ ...q, preserveAspectRatio: !q.preserveAspectRatio }))
+            }
           />
         );
       case 'connect':
@@ -2215,7 +2269,7 @@ export default function App() {
           </div>
         </header>
 
-        <main className="flex-1 px-4 py-6 sm:px-6 lg:px-8 max-w-[1600px] w-full mx-auto">
+        <main className="flex-1 px-4 py-6 sm:px-6 lg:px-8 max-w-[1920px] w-full mx-auto">
           {renderView()}
         </main>
       </div>

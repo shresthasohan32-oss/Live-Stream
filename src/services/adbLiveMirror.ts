@@ -1,8 +1,19 @@
+export interface HostAdbMirrorMeta {
+  deviceWidth: number;
+  deviceHeight: number;
+  videoWidth: number;
+  videoHeight: number;
+  landscape: boolean;
+}
+
 export interface HostAdbMirrorHandle {
   stream: MediaStream;
   width: number;
   height: number;
+  deviceWidth: number;
+  deviceHeight: number;
   mode: 'h264-ws' | 'frame-fallback';
+  sendInput: (payload: Record<string, unknown>) => boolean;
   stop: () => void;
 }
 
@@ -13,13 +24,19 @@ export interface HostAdbMirrorOptions {
   maxSize?: number;
   bitrateMbps?: number;
   lowLatencyMode?: boolean;
+  onMetaChange?: (meta: HostAdbMirrorMeta) => void;
   onError?: (message: string) => void;
 }
 
 interface NalUnit {
   type: number;
   startCodeOffset: number;
-  data: Uint8Array; // includes start code
+  data: Uint8Array;
+}
+
+declare class MediaStreamTrackGenerator extends MediaStreamTrack {
+  constructor(init: { kind: 'video' | 'audio' });
+  readonly writable: WritableStream<VideoFrame>;
 }
 
 function findStartCode(buf: Uint8Array, from: number): { index: number; length: number } | null {
@@ -51,8 +68,9 @@ function buildWsUrl(pathWithQuery: string): string {
 }
 
 /**
- * Attempts real-time hardware-accelerated H.264 streaming via `/ws/adb-mirror`
- * using the browser/Electron native WebCodecs `VideoDecoder` (up to 120 FPS, low latency).
+ * Hardware-accelerated H.264 WebSocket streaming via `/ws/adb-mirror`.
+ * Uses zero-copy `MediaStreamTrackGenerator` when supported (Electron 35 / Chromium)
+ * so VideoDecoder GPU frames bypass canvas drawImage readback for smooth 60–120 FPS.
  */
 async function startH264WebSocketStream(
   options: HostAdbMirrorOptions
@@ -61,28 +79,39 @@ async function startH264WebSocketStream(
     throw new Error('H264_UNAVAILABLE');
   }
 
-  const maxSize = Math.max(480, Math.min(1920, Math.round(options.maxSize || 1280)));
-  const bitrateMbps = Math.max(2, Math.min(30, Math.round(options.bitrateMbps || 8)));
+  const maxSize = Math.max(480, Math.min(1920, Math.round(options.maxSize || 1920)));
+  const bitrateMbps = Math.max(4, Math.min(30, Math.round(options.bitrateMbps || 20)));
   const targetFps = Math.max(30, Math.min(120, Math.round(options.targetFps || 60)));
-  const maxQueueDepth = options.lowLatencyMode !== false ? 2 : 4;
 
-  const canvas = document.createElement('canvas');
-  const ctx = canvas.getContext('2d', { alpha: false, desynchronized: true });
-  if (!ctx) {
-    throw new Error('H264_UNAVAILABLE');
-  }
-
-  const manualStream = canvas.captureStream(0);
-  const manualTrack = manualStream.getVideoTracks()[0] as
-    | (MediaStreamTrack & { requestFrame?: () => void })
-    | undefined;
-  const canRequestFrame = Boolean(manualTrack && typeof manualTrack.requestFrame === 'function');
   let stream: MediaStream;
-  if (canRequestFrame) {
-    stream = manualStream;
+  let trackWriter: WritableStreamDefaultWriter<VideoFrame> | null = null;
+  let canvas: HTMLCanvasElement | null = null;
+  let ctx: CanvasRenderingContext2D | null = null;
+  let manualTrack: (MediaStreamTrack & { requestFrame?: () => void }) | undefined;
+  let canRequestFrame = false;
+
+  const hasTrackGenerator = typeof MediaStreamTrackGenerator === 'function';
+  if (hasTrackGenerator) {
+    const genTrack = new MediaStreamTrackGenerator({ kind: 'video' });
+    trackWriter = genTrack.writable.getWriter();
+    stream = new MediaStream([genTrack]);
   } else {
-    manualStream.getTracks().forEach((t) => t.stop());
-    stream = canvas.captureStream(targetFps);
+    canvas = document.createElement('canvas');
+    ctx = canvas.getContext('2d', { alpha: false, desynchronized: true });
+    if (!ctx) {
+      throw new Error('H264_UNAVAILABLE');
+    }
+    const manualStream = canvas.captureStream(0);
+    manualTrack = manualStream.getVideoTracks()[0] as
+      | (MediaStreamTrack & { requestFrame?: () => void })
+      | undefined;
+    canRequestFrame = Boolean(manualTrack && typeof manualTrack.requestFrame === 'function');
+    if (canRequestFrame) {
+      stream = manualStream;
+    } else {
+      manualStream.getTracks().forEach((t) => t.stop());
+      stream = canvas.captureStream(targetFps);
+    }
   }
 
   const wsUrl = buildWsUrl(
@@ -97,7 +126,23 @@ async function startH264WebSocketStream(
   let spsNal: Uint8Array | null = null;
   let ppsNal: Uint8Array | null = null;
   let configuredCodec: string | null = null;
+  let awaitingKeyframe = true;
   let lastTimestampUs = 0;
+  let videoWidth = 0;
+  let videoHeight = 0;
+  let deviceWidth = 0;
+  let deviceHeight = 0;
+  let landscape = false;
+
+  const emitMeta = () => {
+    options.onMetaChange?.({
+      deviceWidth: deviceWidth || videoWidth || 1080,
+      deviceHeight: deviceHeight || videoHeight || 1920,
+      videoWidth,
+      videoHeight,
+      landscape: videoWidth > 0 && videoHeight > 0 ? videoWidth > videoHeight : landscape,
+    });
+  };
 
   const nextTimestampUs = () => {
     const nowUs = Math.round(performance.now() * 1000);
@@ -105,29 +150,52 @@ async function startH264WebSocketStream(
     return lastTimestampUs;
   };
 
+  let resolveReady: (() => void) | null = null;
+  let rejectReady: ((err: Error) => void) | null = null;
+  let readyTimer: number | null = null;
+
   const decoder = new VideoDecoder({
     output: (frame: VideoFrame) => {
       if (stopped) {
         frame.close();
         return;
       }
-      try {
-        const w = frame.displayWidth || frame.codedWidth;
-        const h = frame.displayHeight || frame.codedHeight;
-        if (w > 0 && h > 0 && (canvas.width !== w || canvas.height !== h)) {
-          canvas.width = w;
-          canvas.height = h;
+      const w = frame.displayWidth || frame.codedWidth;
+      const h = frame.displayHeight || frame.codedHeight;
+      const dimsChanged = w > 0 && h > 0 && (w !== videoWidth || h !== videoHeight);
+      if (w > 0 && h > 0) {
+        videoWidth = w;
+        videoHeight = h;
+      }
+
+      if (trackWriter) {
+        // Zero-copy GPU path: trackWriter takes ownership and closes frame internally
+        trackWriter.write(frame).catch(() => {
+          frame.close();
+        });
+      } else if (canvas && ctx) {
+        try {
+          if (w > 0 && h > 0 && (canvas.width !== w || canvas.height !== h)) {
+            canvas.width = w;
+            canvas.height = h;
+          }
+          ctx.drawImage(frame, 0, 0);
+          if (canRequestFrame) {
+            manualTrack?.requestFrame?.();
+          }
+        } finally {
+          frame.close();
         }
-        ctx.drawImage(frame, 0, 0);
-        if (canRequestFrame) {
-          manualTrack?.requestFrame?.();
-        }
-        if (!firstFrameResolved) {
-          firstFrameResolved = true;
-          resolveReady?.();
-        }
-      } finally {
+      } else {
         frame.close();
+      }
+
+      if (dimsChanged) {
+        emitMeta();
+      }
+      if (!firstFrameResolved) {
+        firstFrameResolved = true;
+        resolveReady?.();
       }
     },
     error: () => {
@@ -163,6 +231,7 @@ async function startH264WebSocketStream(
       });
       configuredCodec = 'avc1.42E01F';
     }
+    awaitingKeyframe = true;
   };
 
   const handleNal = (nal: NalUnit) => {
@@ -177,12 +246,11 @@ async function startH264WebSocketStream(
       return;
     }
     if (!configuredCodec) return;
-
-    // Access Unit Delimiter (9) / SEI (6) can be skipped safely
     if (nal.type === 9 || nal.type === 6) return;
 
     const isKey = nal.type === 5;
     if (isKey) {
+      awaitingKeyframe = false;
       const parts: Uint8Array[] = [];
       if (spsNal) parts.push(spsNal);
       if (ppsNal) parts.push(ppsNal);
@@ -197,10 +265,16 @@ async function startH264WebSocketStream(
           })
         );
       } catch {
-        // wait for next keyframe
+        awaitingKeyframe = true;
       }
     } else if (nal.type === 1) {
-      if (decoder.decodeQueueSize > maxQueueDepth) return; // drop stale delta frames for low latency
+      if (awaitingKeyframe) return;
+      // Only break out if decoder hardware stalls hard (> 14 queued frames);
+      // never drop individual P-frames mid-chain since that smears video until next keyframe.
+      if (decoder.decodeQueueSize > 14) {
+        awaitingKeyframe = true;
+        return;
+      }
       try {
         decoder.decode(
           new EncodedVideoChunk({
@@ -210,7 +284,7 @@ async function startH264WebSocketStream(
           })
         );
       } catch {
-        // wait for next keyframe
+        awaitingKeyframe = true;
       }
     }
   };
@@ -219,7 +293,6 @@ async function startH264WebSocketStream(
     pendingBytes = pendingBytes.length > 0 ? concatBytes([pendingBytes, incoming]) : incoming;
     let first = findStartCode(pendingBytes, 0);
     if (!first) {
-      // Keep tail in case start code splits across chunks
       if (pendingBytes.length > 4) {
         pendingBytes = pendingBytes.slice(pendingBytes.length - 4);
       }
@@ -229,7 +302,6 @@ async function startH264WebSocketStream(
     while (first) {
       const next = findStartCode(pendingBytes, first.index + first.length);
       if (!next) {
-        // Single tail copy per chunk, capped to avoid unbounded RAM growth
         const rem = pendingBytes.length - first.index;
         pendingBytes =
           rem > 4 * 1024 * 1024
@@ -249,10 +321,6 @@ async function startH264WebSocketStream(
       first = next;
     }
   };
-
-  let resolveReady: (() => void) | null = null;
-  let rejectReady: ((err: Error) => void) | null = null;
-  let readyTimer: number | null = null;
 
   const stop = () => {
     if (stopped) return;
@@ -277,6 +345,10 @@ async function startH264WebSocketStream(
     } catch {
       // ignore
     }
+    if (trackWriter) {
+      trackWriter.close().catch(() => {});
+      trackWriter = null;
+    }
   };
 
   const readyPromise = new Promise<void>((resolve, reject) => {
@@ -298,15 +370,38 @@ async function startH264WebSocketStream(
       if (!firstFrameResolved) {
         rejectReady?.(new Error('H264_UNAVAILABLE'));
       }
-    }, 3200);
+    }, 3500);
   });
 
   ws.onmessage = (event) => {
     if (stopped) return;
     if (typeof event.data === 'string') {
       try {
-        const msg = JSON.parse(event.data) as { type?: string; code?: string; message?: string };
-        if (msg.type === 'error') {
+        const msg = JSON.parse(event.data) as {
+          type?: string;
+          code?: string;
+          message?: string;
+          deviceWidth?: number;
+          deviceHeight?: number;
+          landscape?: boolean;
+        };
+        if (msg.type === 'ready' || msg.type === 'rotation') {
+          if (typeof msg.deviceWidth === 'number' && msg.deviceWidth > 0) {
+            deviceWidth = msg.deviceWidth;
+          }
+          if (typeof msg.deviceHeight === 'number' && msg.deviceHeight > 0) {
+            deviceHeight = msg.deviceHeight;
+          }
+          if (typeof msg.landscape === 'boolean') {
+            landscape = msg.landscape;
+          }
+          if (msg.type === 'rotation') {
+            // Prepare decoder cleanly for flipped SPS dimensions from restarted stream
+            awaitingKeyframe = true;
+            pendingBytes = new Uint8Array(0);
+          }
+          emitMeta();
+        } else if (msg.type === 'error') {
           if (!firstFrameResolved) {
             rejectReady?.(
               msg.code === 'H264_UNAVAILABLE' || msg.code === 'NO_ADB'
@@ -351,6 +446,16 @@ async function startH264WebSocketStream(
     throw err;
   }
 
+  const sendInput = (payload: Record<string, unknown>): boolean => {
+    if (stopped || ws.readyState !== WebSocket.OPEN) return false;
+    try {
+      ws.send(JSON.stringify(payload));
+      return true;
+    } catch {
+      return false;
+    }
+  };
+
   const fullStop = () => {
     stop();
     stream.getTracks().forEach((track) => track.stop());
@@ -358,9 +463,12 @@ async function startH264WebSocketStream(
 
   return {
     stream,
-    width: canvas.width,
-    height: canvas.height,
+    width: videoWidth || deviceWidth || 1080,
+    height: videoHeight || deviceHeight || 1920,
+    deviceWidth: deviceWidth || videoWidth || 1080,
+    deviceHeight: deviceHeight || videoHeight || 1920,
     mode: 'h264-ws',
+    sendInput,
     stop: fullStop,
   };
 }
@@ -373,6 +481,7 @@ async function startFrameFallbackStream({
   serial,
   authFetch,
   targetFps = 15,
+  onMetaChange,
   onError,
 }: HostAdbMirrorOptions): Promise<HostAdbMirrorHandle> {
   const canvas = document.createElement('canvas');
@@ -410,11 +519,21 @@ async function startFrameFallbackStream({
       if (stopped) return;
       const bitmap = await createImageBitmap(blob);
       try {
-        if (canvas.width !== bitmap.width || canvas.height !== bitmap.height) {
+        const changed = canvas.width !== bitmap.width || canvas.height !== bitmap.height;
+        if (changed) {
           canvas.width = bitmap.width;
           canvas.height = bitmap.height;
         }
         ctx.drawImage(bitmap, 0, 0);
+        if (changed) {
+          onMetaChange?.({
+            deviceWidth: bitmap.width,
+            deviceHeight: bitmap.height,
+            videoWidth: bitmap.width,
+            videoHeight: bitmap.height,
+            landscape: bitmap.width > bitmap.height,
+          });
+        }
       } finally {
         bitmap.close();
       }
@@ -477,15 +596,18 @@ async function startFrameFallbackStream({
     stream,
     width: canvas.width,
     height: canvas.height,
+    deviceWidth: canvas.width,
+    deviceHeight: canvas.height,
     mode: 'frame-fallback',
+    sendInput: () => false,
     stop,
   };
 }
 
 /**
  * Streams a connected Android device's screen into a standard MediaStream.
- * Prefers hardware-accelerated H.264 video streaming over `/ws/adb-mirror` (30-60 FPS)
- * and automatically falls back to `/api/adb/live-frame` if unavailable.
+ * Uses WebCodecs hardware decoding + zero-copy MediaStreamTrackGenerator over `/ws/adb-mirror`,
+ * with automatic portrait/landscape rotation tracking and `/api/adb/live-frame` fallback.
  */
 export async function startHostAdbLiveStream(
   options: HostAdbMirrorOptions

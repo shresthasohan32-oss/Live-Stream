@@ -404,6 +404,7 @@ export const GamingView: React.FC<GamingViewProps> = ({
             onToggleDesktopTouch={onToggleDesktopTouch}
             phoneAudioActive={phoneAudioActive}
             onTogglePhoneAudio={onTogglePhoneAudio}
+            onToggleFillScreen={() => onChangeQuality({ preserveAspectRatio: !quality.preserveAspectRatio })}
             gamingMode
             keyMappings={keyMappings}
             activeKeys={activeKeys}

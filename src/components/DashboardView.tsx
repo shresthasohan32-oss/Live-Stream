@@ -49,6 +49,7 @@ interface DashboardViewProps {
   onToggleDesktopTouch?: () => void;
   phoneAudioActive?: boolean;
   onTogglePhoneAudio?: () => void;
+  onToggleFillScreen?: () => void;
 }
 
 export const DashboardView: React.FC<DashboardViewProps> = ({
@@ -78,6 +79,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   onToggleDesktopTouch,
   phoneAudioActive = false,
   onTogglePhoneAudio,
+  onToggleFillScreen,
 }) => {
   const primaryNetwork = systemStatus?.networks[0];
 
@@ -175,6 +177,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             onToggleDesktopTouch={onToggleDesktopTouch}
             phoneAudioActive={phoneAudioActive}
             onTogglePhoneAudio={onTogglePhoneAudio}
+            onToggleFillScreen={onToggleFillScreen}
             compact
           />
         </div>

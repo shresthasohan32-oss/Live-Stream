@@ -69,6 +69,7 @@ interface MirrorStageProps {
   onTogglePhoneAudio?: () => void;
   expanded?: boolean;
   onToggleExpanded?: () => void;
+  onToggleFillScreen?: () => void;
 }
 
 const MirrorStageComponent: React.FC<MirrorStageProps> = ({
@@ -109,11 +110,18 @@ const MirrorStageComponent: React.FC<MirrorStageProps> = ({
   onTogglePhoneAudio,
   expanded = false,
   onToggleExpanded,
+  onToggleFillScreen,
 }) => {
   const containerRef = useRef<HTMLDivElement>(null);
-  const pointerDownRef = useRef<{ x: number; y: number; time: number } | null>(null);
+  const pointerDownRef = useRef<{
+    x: number;
+    y: number;
+    time: number;
+    pointerId: number;
+  } | null>(null);
   const draggingKeyRef = useRef<string | null>(null);
   const rippleTimersRef = useRef<number[]>([]);
+  const lastWheelAtRef = useRef<number>(0);
 
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [dragFileOver, setDragFileOver] = useState(false);
@@ -176,24 +184,84 @@ const MirrorStageComponent: React.FC<MirrorStageProps> = ({
     const timer = window.setTimeout(() => {
       rippleTimersRef.current = rippleTimersRef.current.filter((t) => t !== timer);
       setRipples((prev) => prev.filter((r) => r.id !== id));
-    }, 360);
+    }, 320);
     rippleTimersRef.current.push(timer);
   };
 
+  /**
+   * Computes exact 0..1 coordinates inside the painted video frame itself
+   * (accounting for object-contain letterboxing or object-cover cropping),
+   * plus container-relative % coordinates for cursor ripple placement.
+   */
   const getNormalizedCoords = (clientX: number, clientY: number) => {
-    const rect = containerRef.current?.getBoundingClientRect();
-    if (!rect || rect.width === 0 || rect.height === 0) return null;
-    const nx = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
-    const ny = Math.max(0, Math.min(1, (clientY - rect.top) / rect.height));
-    return { nx, ny };
+    const containerRect = containerRef.current?.getBoundingClientRect();
+    if (!containerRect || containerRect.width === 0 || containerRect.height === 0) return null;
+
+    const cxPct = Math.max(0, Math.min(100, ((clientX - containerRect.left) / containerRect.width) * 100));
+    const cyPct = Math.max(0, Math.min(100, ((clientY - containerRect.top) / containerRect.height) * 100));
+
+    const videoEl = videoRef.current;
+    const elemRect = videoEl?.getBoundingClientRect() || containerRect;
+    const vidW = videoEl?.videoWidth || telemetry.width || 0;
+    const vidH = videoEl?.videoHeight || telemetry.height || 0;
+
+    let paintedLeft = elemRect.left;
+    let paintedTop = elemRect.top;
+    let paintedWidth = elemRect.width;
+    let paintedHeight = elemRect.height;
+
+    if (vidW > 0 && vidH > 0 && elemRect.width > 0 && elemRect.height > 0) {
+      const elemRatio = elemRect.width / elemRect.height;
+      const srcRatio = vidW / vidH;
+      if (quality.preserveAspectRatio) {
+        if (elemRatio > srcRatio) {
+          paintedWidth = elemRect.height * srcRatio;
+          paintedLeft = elemRect.left + (elemRect.width - paintedWidth) / 2;
+        } else {
+          paintedHeight = elemRect.width / srcRatio;
+          paintedTop = elemRect.top + (elemRect.height - paintedHeight) / 2;
+        }
+      } else {
+        if (elemRatio > srcRatio) {
+          paintedHeight = elemRect.width / srcRatio;
+          paintedTop = elemRect.top + (elemRect.height - paintedHeight) / 2;
+        } else {
+          paintedWidth = elemRect.height * srcRatio;
+          paintedLeft = elemRect.left + (elemRect.width - paintedWidth) / 2;
+        }
+      }
+    }
+
+    if (paintedWidth <= 0 || paintedHeight <= 0) return null;
+    const rawX = (clientX - paintedLeft) / paintedWidth;
+    const rawY = (clientY - paintedTop) / paintedHeight;
+    const insideVideo = rawX >= 0 && rawX <= 1 && rawY >= 0 && rawY <= 1;
+
+    return {
+      nx: Math.max(0, Math.min(1, rawX)),
+      ny: Math.max(0, Math.min(1, rawY)),
+      cxPct,
+      cyPct,
+      insideVideo,
+    };
   };
 
   const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (!stream || !desktopTouchEnabled || editingKeyMap || e.button !== 0) return;
+    if (!stream || !desktopTouchEnabled || editingKeyMap || !e.isPrimary || e.button !== 0) return;
     if ((e.target as HTMLElement).closest('button')) return;
     const coords = getNormalizedCoords(e.clientX, e.clientY);
-    if (!coords) return;
-    pointerDownRef.current = { x: coords.nx, y: coords.ny, time: Date.now() };
+    if (!coords || !coords.insideVideo) return;
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch {
+      // ignore if capture not supported
+    }
+    pointerDownRef.current = {
+      x: coords.nx,
+      y: coords.ny,
+      time: Date.now(),
+      pointerId: e.pointerId,
+    };
   };
 
   const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
@@ -215,27 +283,39 @@ const MirrorStageComponent: React.FC<MirrorStageProps> = ({
       return;
     }
     if (!stream || !desktopTouchEnabled || !pointerDownRef.current || editingKeyMap) return;
+    if (e.pointerId !== pointerDownRef.current.pointerId) return;
     const start = pointerDownRef.current;
     pointerDownRef.current = null;
+    try {
+      if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+        e.currentTarget.releasePointerCapture(e.pointerId);
+      }
+    } catch {
+      // ignore
+    }
+
     const end = getNormalizedCoords(e.clientX, e.clientY);
     if (!end) return;
 
     const dx = end.nx - start.x;
     const dy = end.ny - start.y;
     const dist = Math.hypot(dx, dy);
-    if (dist > 0.045) {
+    if (dist > 0.025) {
       onStageSwipe?.(start.x, start.y, end.nx, end.ny);
-      spawnRipple(end.nx * 100, end.ny * 100);
+      spawnRipple(end.cxPct, end.cyPct);
     } else {
       onStageTap?.(end.nx, end.ny);
-      spawnRipple(end.nx * 100, end.ny * 100);
+      spawnRipple(end.cxPct, end.cyPct);
     }
   };
 
   const handleWheel = (e: React.WheelEvent<HTMLDivElement>) => {
     if (!stream || !desktopTouchEnabled || !onStageSwipe) return;
     const coords = getNormalizedCoords(e.clientX, e.clientY);
-    if (!coords) return;
+    if (!coords || !coords.insideVideo) return;
+    const now = performance.now();
+    if (now - lastWheelAtRef.current < 110) return;
+    lastWheelAtRef.current = now;
     const delta = e.deltaY > 0 ? -0.18 : 0.18;
     const targetY = Math.max(0.05, Math.min(0.95, coords.ny + delta));
     onStageSwipe(coords.nx, coords.ny, coords.nx, targetY);
@@ -274,6 +354,10 @@ const MirrorStageComponent: React.FC<MirrorStageProps> = ({
     };
   })();
 
+  const isLandscapeStream = Boolean(
+    stream && telemetry.width > 0 && telemetry.height > 0 && telemetry.width > telemetry.height
+  );
+
   const wrapperStyle: React.CSSProperties | undefined = presetSize
     ? {
         maxWidth: `min(100%, ${presetSize.w}px)`,
@@ -283,14 +367,20 @@ const MirrorStageComponent: React.FC<MirrorStageProps> = ({
     : undefined;
 
   const sizeClass = isFullscreen
-    ? 'rounded-none border-0 h-screen max-w-none max-h-none'
+    ? 'fixed inset-0 w-screen h-screen rounded-none border-0 bg-black max-w-none max-h-none'
     : presetSize
       ? 'h-[82vh] max-h-[85vh] w-auto max-w-full'
-      : compact
-        ? 'min-h-[380px] lg:min-h-[460px]'
-        : expanded
-          ? 'h-[85vh] min-h-[640px]'
-          : 'h-[76vh] min-h-[580px] lg:h-[82vh]';
+      : isLandscapeStream
+        ? expanded
+          ? 'aspect-video max-h-[86vh] min-h-[420px]'
+          : compact
+            ? 'aspect-video max-h-[68vh] min-h-[320px]'
+            : 'aspect-video max-h-[80vh] min-h-[400px]'
+        : compact
+          ? 'min-h-[380px] lg:min-h-[460px]'
+          : expanded
+            ? 'h-[85vh] min-h-[640px]'
+            : 'h-[76vh] min-h-[580px] lg:h-[82vh]';
 
   const streamHasAudio = Boolean(stream && stream.getAudioTracks().length > 0);
   const soundIsOn = phoneAudioActive || (stream ? streamHasAudio && !audioMuted : !audioMuted);
@@ -312,7 +402,9 @@ const MirrorStageComponent: React.FC<MirrorStageProps> = ({
         onDragLeave={handleDragLeave}
         onDrop={handleDrop}
         style={wrapperStyle}
-        className={`relative w-full overflow-hidden rounded-xl bg-[#030711] panel-border select-none ${sizeClass} ${
+        className={`relative w-full overflow-hidden select-none touch-none ${
+          isFullscreen ? 'bg-black' : 'rounded-xl bg-[#030711] panel-border'
+        } ${sizeClass} ${
           stream ? (desktopTouchEnabled ? 'cursor-pointer' : 'cursor-default') : ''
         } ${dragFileOver ? 'ring-2 ring-[#0EA5E9]' : ''}`}
       >
@@ -587,6 +679,26 @@ const MirrorStageComponent: React.FC<MirrorStageProps> = ({
                 className="inline-flex items-center justify-center rounded-lg bg-[#111726] p-1.5 text-[#E2E8F0] panel-border transition-colors hover:bg-[#1B2438] cursor-pointer"
               >
                 {isPaused ? <Play className="h-3.5 w-3.5" /> : <Pause className="h-3.5 w-3.5" />}
+              </button>
+            )}
+
+            {onToggleFillScreen && (
+              <button
+                type="button"
+                onClick={onToggleFillScreen}
+                title={
+                  quality.preserveAspectRatio
+                    ? 'Fill entire viewport (stretch to remove black bars)'
+                    : 'Fit natural phone proportions'
+                }
+                className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                  !quality.preserveAspectRatio
+                    ? 'bg-[#0EA5E9] text-white hover:bg-[#0284C7]'
+                    : 'bg-[#111726] text-[#E2E8F0] panel-border hover:bg-[#1B2438]'
+                }`}
+              >
+                <Maximize2 className="h-3.5 w-3.5" />
+                <span>{quality.preserveAspectRatio ? 'Fill Screen' : 'Fit Ratio'}</span>
               </button>
             )}
 

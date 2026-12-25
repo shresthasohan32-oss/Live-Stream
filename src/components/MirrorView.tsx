@@ -168,6 +168,15 @@ export const MirrorView: React.FC<MirrorViewProps> = ({
 
   const streamHasAudio = Boolean(stream && stream.getAudioTracks().length > 0);
   const soundIsOn = phoneAudioActive || (stream ? streamHasAudio && !audio.muted : !audio.muted);
+  const isLandscape = Boolean(
+    stream && telemetry.width > 0 && telemetry.height > 0 && telemetry.width > telemetry.height
+  );
+
+  useEffect(() => {
+    if (isLandscape) {
+      setExpanded(true);
+    }
+  }, [isLandscape]);
 
   return (
     <div className="grid grid-cols-1 gap-6 xl:grid-cols-12 items-start">
@@ -204,6 +213,7 @@ export const MirrorView: React.FC<MirrorViewProps> = ({
           onTogglePhoneAudio={onTogglePhoneAudio || (() => onChangeAudio({ muted: !audio.muted }))}
           expanded={expanded}
           onToggleExpanded={() => setExpanded((prev) => !prev)}
+          onToggleFillScreen={() => onChangeQuality({ preserveAspectRatio: !quality.preserveAspectRatio })}
         />
 
         {/* Android Navigation & Utility Strip */}
