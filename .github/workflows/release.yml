@@ -1,4 +1,4 @@
-name: Release Desktop App
+name: Release Electron Desktop App
 
 on:
   push:
@@ -8,16 +8,20 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Optional release tag (leave empty to build artifacts only)'
+        description: 'Optional release tag (e.g. v2.0.0; leave empty to build artifacts only)'
         required: false
         type: string
 
 permissions:
   contents: write
 
+concurrency:
+  group: electron-release-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
   build:
-    name: Build Desktop App (${{ matrix.os }})
+    name: Build Electron (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -25,13 +29,13 @@ jobs:
         os: [windows-latest, macos-latest, ubuntu-latest]
 
     steps:
-      - name: Checkout code
+      - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Setup Node.js
+      - name: Setup Node.js 22
         uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          node-version: '22'
 
       - name: Sync package version to release tag
         shell: bash
@@ -40,15 +44,16 @@ jobs:
           if [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
             node scripts/set-version.mjs "$TAG"
           else
-            echo "No semver tag provided ($TAG); using existing package.json version."
+            echo "No semver tag provided ($TAG); keeping existing package.json version."
           fi
 
       - name: Install dependencies and build app bundle
+        shell: bash
         run: |
-          npm install
+          npm install --no-audit --no-fund
           npm run build
           npm run build:desktop-server
-          npm --prefix desktop install
+          npm --prefix desktop install --no-audit --no-fund
 
       - name: Build Windows installers (NSIS .exe + .msi)
         if: matrix.os == 'windows-latest'
@@ -56,15 +61,18 @@ jobs:
         run: npm --prefix desktop run dist:win
         env:
           GITHUB_REPOSITORY: ${{ github.repository }}
+          CSC_IDENTITY_AUTO_DISCOVERY: ${{ secrets.WIN_CSC_LINK != '' }}
           # Optional Windows code signing (add secrets in GitHub repo settings when ready):
           CSC_LINK: ${{ secrets.WIN_CSC_LINK }}
           CSC_KEY_PASSWORD: ${{ secrets.WIN_CSC_KEY_PASSWORD }}
 
       - name: Build macOS installers (.dmg + .zip for x64 & arm64)
         if: matrix.os == 'macos-latest'
+        shell: bash
         run: npm --prefix desktop run dist:mac
         env:
           GITHUB_REPOSITORY: ${{ github.repository }}
+          CSC_IDENTITY_AUTO_DISCOVERY: ${{ secrets.MAC_CSC_LINK != '' }}
           # Optional macOS signing & notarization (add secrets in GitHub repo settings when ready):
           CSC_LINK: ${{ secrets.MAC_CSC_LINK }}
           CSC_KEY_PASSWORD: ${{ secrets.MAC_CSC_KEY_PASSWORD }}
@@ -74,6 +82,7 @@ jobs:
 
       - name: Build Linux installers (.AppImage + .deb)
         if: matrix.os == 'ubuntu-latest'
+        shell: bash
         run: npm --prefix desktop run dist:linux
         env:
           GITHUB_REPOSITORY: ${{ github.repository }}
@@ -87,10 +96,12 @@ jobs:
             $hash = (Get-FileHash -Path $f.FullName -Algorithm SHA256).Hash.ToLower()
             "$hash  $($f.Name)"
           }
-          $lines | Set-Content -Path desktop/release/SHA256SUMS-windows.txt -Encoding UTF8
+          $lines | Set-Content -Path desktop/release/SHA256SUMS-windows.txt -Encoding utf8NoBOM
+          Get-ChildItem -Path desktop/release -File
 
       - name: Generate per-OS SHA-256 checksums (macOS & Linux)
         if: matrix.os != 'windows-latest'
+        shell: bash
         run: |
           cd desktop/release
           if [ "${{ matrix.os }}" = "macos-latest" ]; then
@@ -98,6 +109,7 @@ jobs:
           else
             sha256sum *.AppImage *.deb > SHA256SUMS-linux.txt 2>/dev/null || true
           fi
+          ls -lh
 
       - name: Upload Artifacts
         uses: actions/upload-artifact@v4
@@ -129,6 +141,7 @@ jobs:
 
       - name: Detect prerelease channel
         id: meta
+        shell: bash
         run: |
           TAG="${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}"
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
@@ -141,6 +154,7 @@ jobs:
           fi
 
       - name: Merge SHA256SUMS.txt and generate release-metadata.json
+        shell: bash
         env:
           RELEASE_TAG: ${{ steps.meta.outputs.tag }}
           RELEASE_CHANNEL: ${{ steps.meta.outputs.channel }}

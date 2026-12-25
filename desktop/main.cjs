@@ -219,11 +219,13 @@ function resolveIconPath() {
   const candidates = app.isPackaged
     ? [
         path.join(process.resourcesPath, process.platform === 'win32' ? 'icon.ico' : 'icon.png'),
+        path.join(process.resourcesPath, 'icon.png'),
         path.join(process.resourcesPath, 'icon.ico'),
       ]
     : [
-        path.join(__dirname, '..', 'favicon.ico'),
+        path.join(__dirname, 'resources', process.platform === 'win32' ? 'icon.ico' : 'icon.png'),
         path.join(__dirname, 'resources', 'icon.png'),
+        path.join(__dirname, 'resources', 'icon.ico'),
       ];
   return candidates.find((p) => fs.existsSync(p));
 }

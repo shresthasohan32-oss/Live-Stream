@@ -3,13 +3,22 @@
   "productName": "Exclusive Mirror Pro",
   "version": "2.0.0",
   "description": "Cross-platform Windows, macOS, and Linux desktop application for Exclusive Mirror Pro with automated ADB and in-app mirroring.",
+  "author": {
+    "name": "Exclusive Mirror Pro",
+    "email": "shresthasohan32@gmail.com"
+  },
+  "homepage": "https://github.com/shresthasohan32-oss/Live-Stream",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/shresthasohan32-oss/Live-Stream.git"
+  },
   "main": "main.cjs",
   "scripts": {
     "start": "electron .",
     "dist": "electron-builder -c electron-builder.config.cjs --publish never",
-    "dist:win": "electron-builder -c electron-builder.config.cjs --win nsis msi --x64 --publish never",
-    "dist:mac": "electron-builder -c electron-builder.config.cjs --mac dmg zip --x64 --arm64 --publish never",
-    "dist:linux": "electron-builder -c electron-builder.config.cjs --linux AppImage deb --x64 --publish never",
+    "dist:win": "electron-builder -c electron-builder.config.cjs --win --publish never",
+    "dist:mac": "electron-builder -c electron-builder.config.cjs --mac --publish never",
+    "dist:linux": "electron-builder -c electron-builder.config.cjs --linux --publish never",
     "dist:all": "electron-builder -c electron-builder.config.cjs -mwl --publish never"
   },
   "dependencies": {

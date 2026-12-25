@@ -1262,7 +1262,7 @@ Write-Host "Open the Exclusive Mirror Pro desktop app and click Start In-App Mir
     const direct = (process.env.GITHUB_REPOSITORY || '').trim();
     const owner = (process.env.GH_OWNER || '').trim();
     const repo = (process.env.GH_REPO || '').trim();
-    const candidate = direct || (owner && repo ? `${owner}/${repo}` : '');
+    const candidate = direct || (owner && repo ? `${owner}/${repo}` : 'shresthasohan32-oss/Live-Stream');
     if (!/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(candidate)) {
       return null;
     }

@@ -1,12 +1,13 @@
 const path = require('path');
 
 const REPO_PATTERN = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
+const DEFAULT_GITHUB_REPOSITORY = 'shresthasohan32-oss/Live-Stream';
 
 function resolveGitHubPublish() {
   const direct = (process.env.GITHUB_REPOSITORY || '').trim();
   const owner = (process.env.GH_OWNER || '').trim();
   const repo = (process.env.GH_REPO || '').trim();
-  const full = direct || (owner && repo ? `${owner}/${repo}` : '');
+  const full = direct || (owner && repo ? `${owner}/${repo}` : DEFAULT_GITHUB_REPOSITORY);
 
   if (!REPO_PATTERN.test(full)) {
     return null;
@@ -53,8 +54,12 @@ module.exports = {
       filter: ['**/*', '!server.js'],
     },
     {
-      from: path.resolve(__dirname, '../favicon.ico'),
+      from: path.resolve(__dirname, 'resources/icon.ico'),
       to: 'icon.ico',
+    },
+    {
+      from: path.resolve(__dirname, 'resources/icon.png'),
+      to: 'icon.png',
     },
     {
       from: path.resolve(__dirname, 'resources/bin'),
@@ -62,7 +67,7 @@ module.exports = {
     },
   ],
   win: {
-    icon: path.resolve(__dirname, '../favicon.ico'),
+    icon: path.resolve(__dirname, 'resources/icon.ico'),
     target: [
       { target: 'nsis', arch: ['x64'] },
       { target: 'msi', arch: ['x64'] },
@@ -87,6 +92,7 @@ module.exports = {
     shortcutName: 'Exclusive Mirror Pro',
   },
   mac: {
+    icon: path.resolve(__dirname, 'resources/icon.png'),
     category: 'public.app-category.utilities',
     hardenedRuntime: hasMacSigning,
     gatekeeperAssess: false,
@@ -98,11 +104,18 @@ module.exports = {
     artifactName: 'ExclusiveMirrorPro-${version}-mac-${arch}.${ext}',
   },
   linux: {
+    icon: path.resolve(__dirname, 'resources/icon.png'),
     category: 'Utility',
+    maintainer: 'Exclusive Mirror Pro <shresthasohan32@gmail.com>',
+    vendor: 'Exclusive Mirror Pro',
+    synopsis: 'Android-to-PC Screen Mirroring & Live Studio',
     target: [
       { target: 'AppImage', arch: ['x64'] },
       { target: 'deb', arch: ['x64'] },
     ],
     artifactName: 'ExclusiveMirrorPro-${version}-linux-${arch}.${ext}',
+  },
+  deb: {
+    packageName: 'exclusive-mirror-pro',
   },
 };
