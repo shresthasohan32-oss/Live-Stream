@@ -45,6 +45,10 @@ interface DashboardViewProps {
   onFileDrop: (files: FileList) => void;
   onStageTap: (nx: number, ny: number) => void;
   onStageSwipe: (x1: number, y1: number, x2: number, y2: number) => void;
+  desktopTouchEnabled?: boolean;
+  onToggleDesktopTouch?: () => void;
+  phoneAudioActive?: boolean;
+  onTogglePhoneAudio?: () => void;
 }
 
 export const DashboardView: React.FC<DashboardViewProps> = ({
@@ -70,6 +74,10 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   onFileDrop,
   onStageTap,
   onStageSwipe,
+  desktopTouchEnabled = true,
+  onToggleDesktopTouch,
+  phoneAudioActive = false,
+  onTogglePhoneAudio,
 }) => {
   const primaryNetwork = systemStatus?.networks[0];
 
@@ -162,7 +170,11 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             onFileDrop={onFileDrop}
             onStageTap={onStageTap}
             onStageSwipe={onStageSwipe}
-            showHud={Boolean(stream)}
+            showHud={false}
+            desktopTouchEnabled={desktopTouchEnabled}
+            onToggleDesktopTouch={onToggleDesktopTouch}
+            phoneAudioActive={phoneAudioActive}
+            onTogglePhoneAudio={onTogglePhoneAudio}
             compact
           />
         </div>

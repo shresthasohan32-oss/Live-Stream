@@ -4,10 +4,13 @@ import {
   Camera,
   Circle,
   Clipboard,
+  Expand,
   Home,
   Lock,
+  MousePointerClick,
   Power,
   Send,
+  Shrink,
   Square,
   Volume2,
   VolumeX,
@@ -59,6 +62,10 @@ interface MirrorViewProps {
   onFileDrop: (files: FileList) => void;
   onStageTap: (nx: number, ny: number) => void;
   onStageSwipe: (x1: number, y1: number, x2: number, y2: number) => void;
+  desktopTouchEnabled?: boolean;
+  onToggleDesktopTouch?: () => void;
+  phoneAudioActive?: boolean;
+  onTogglePhoneAudio?: () => void;
   effectivePlan?: PlanDefinition | null;
   onUpgradeRequired?: (prompt: UpgradePromptPayload) => void;
 }
@@ -102,11 +109,22 @@ export const MirrorView: React.FC<MirrorViewProps> = ({
   onFileDrop,
   onStageTap,
   onStageSwipe,
+  desktopTouchEnabled = true,
+  onToggleDesktopTouch,
+  phoneAudioActive = false,
+  onTogglePhoneAudio,
   effectivePlan,
   onUpgradeRequired,
 }) => {
   const [textInput, setTextInput] = useState('');
   const [audioOutputs, setAudioOutputs] = useState<MediaDeviceInfo[]>([]);
+  const [expanded, setExpanded] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem('em_mirror_expanded') === '1';
+    } catch {
+      return false;
+    }
+  });
   const [windowSize, setWindowSize] = useState<MirrorWindowDimensions>(() => {
     try {
       const raw = localStorage.getItem('em_mirror_window_size');
@@ -126,6 +144,14 @@ export const MirrorView: React.FC<MirrorViewProps> = ({
   }, [windowSize]);
 
   useEffect(() => {
+    try {
+      localStorage.setItem('em_mirror_expanded', expanded ? '1' : '0');
+    } catch {
+      // ignore
+    }
+  }, [expanded]);
+
+  useEffect(() => {
     if (!navigator.mediaDevices?.enumerateDevices) return;
     navigator.mediaDevices
       .enumerateDevices()
@@ -140,10 +166,13 @@ export const MirrorView: React.FC<MirrorViewProps> = ({
     setTextInput('');
   };
 
+  const streamHasAudio = Boolean(stream && stream.getAudioTracks().length > 0);
+  const soundIsOn = phoneAudioActive || (stream ? streamHasAudio && !audio.muted : !audio.muted);
+
   return (
     <div className="grid grid-cols-1 gap-6 xl:grid-cols-12 items-start">
       {/* Main Mirror Stage & Interactive Control Bar */}
-      <div className="xl:col-span-8 space-y-4">
+      <div className={`${expanded ? 'xl:col-span-12' : 'xl:col-span-9'} space-y-4`}>
         <MirrorStage
           stream={stream}
           videoRef={videoRef}
@@ -167,12 +196,70 @@ export const MirrorView: React.FC<MirrorViewProps> = ({
           onFileDrop={onFileDrop}
           onStageTap={onStageTap}
           onStageSwipe={onStageSwipe}
-          showHud={Boolean(stream)}
+          showHud={false}
           windowSize={windowSize}
+          desktopTouchEnabled={desktopTouchEnabled}
+          onToggleDesktopTouch={onToggleDesktopTouch}
+          phoneAudioActive={phoneAudioActive}
+          onTogglePhoneAudio={onTogglePhoneAudio || (() => onChangeAudio({ muted: !audio.muted }))}
+          expanded={expanded}
+          onToggleExpanded={() => setExpanded((prev) => !prev)}
         />
 
         {/* Android Navigation & Utility Strip */}
         <div className="rounded-xl bg-[#081322] p-4 panel-border space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-white/8">
+            <div className="flex flex-wrap items-center gap-2">
+              {onToggleDesktopTouch && (
+                <button
+                  type="button"
+                  onClick={onToggleDesktopTouch}
+                  className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-xs font-medium transition-colors whitespace-nowrap cursor-pointer ${
+                    desktopTouchEnabled
+                      ? 'bg-[#0EA5E9] text-white hover:bg-[#0284C7]'
+                      : 'bg-[#0D1D34] text-[#94A3B8] panel-border hover:bg-[#1A2233]'
+                  }`}
+                >
+                  {desktopTouchEnabled ? (
+                    <MousePointerClick className="h-3.5 w-3.5" />
+                  ) : (
+                    <Lock className="h-3.5 w-3.5" />
+                  )}
+                  Desktop Touch Control: {desktopTouchEnabled ? 'ON' : 'OFF'}
+                </button>
+              )}
+
+              <button
+                type="button"
+                onClick={onTogglePhoneAudio || (() => onChangeAudio({ muted: !audio.muted }))}
+                className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-xs font-medium transition-colors whitespace-nowrap cursor-pointer ${
+                  soundIsOn
+                    ? 'bg-emerald-600 text-white hover:bg-emerald-500'
+                    : 'bg-[#0D1D34] text-[#94A3B8] panel-border hover:bg-[#1A2233]'
+                }`}
+              >
+                {soundIsOn ? (
+                  <Volume2 className="h-3.5 w-3.5" />
+                ) : (
+                  <VolumeX className="h-3.5 w-3.5" />
+                )}
+                Phone Sound on Desktop: {soundIsOn ? 'ON' : 'OFF'}
+              </button>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setExpanded((prev) => !prev)}
+              className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-xs font-medium transition-colors whitespace-nowrap cursor-pointer ${
+                expanded
+                  ? 'bg-[#0D9488] text-white hover:bg-[#0F766E]'
+                  : 'bg-[#0D1D34] text-[#E2E8F0] panel-border hover:bg-[#1A2233]'
+              }`}
+            >
+              {expanded ? <Shrink className="h-3.5 w-3.5" /> : <Expand className="h-3.5 w-3.5" />}
+              {expanded ? 'Show Side Controls' : 'Big Screen Mode'}
+            </button>
+          </div>
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex flex-wrap items-center gap-1.5">
               {[
@@ -315,7 +402,7 @@ export const MirrorView: React.FC<MirrorViewProps> = ({
       </div>
 
       {/* Right Column: Video Quality & Audio Mixer */}
-      <div className="xl:col-span-4 space-y-5">
+      <div className={expanded ? 'xl:col-span-12 grid grid-cols-1 lg:grid-cols-2 gap-5 items-start' : 'xl:col-span-3 space-y-5'}>
         <div className="rounded-xl bg-[#081322] p-5 panel-border space-y-5">
           <div>
             <h2 className="text-sm font-semibold text-white">Video Quality Controls</h2>
@@ -564,18 +651,25 @@ export const MirrorView: React.FC<MirrorViewProps> = ({
         {/* Audio Transmission Panel */}
         <div className="rounded-xl bg-[#081322] p-5 panel-border space-y-4">
           <div className="flex items-center justify-between gap-3">
-            <h2 className="text-sm font-semibold text-white">Audio System</h2>
+            <div>
+              <h2 className="text-sm font-semibold text-white">Phone Audio Output</h2>
+              <p className="text-[11px] text-[#64748B]">
+                {phoneAudioActive
+                  ? 'Forwarding live phone audio to PC speakers'
+                  : 'Play phone sound on your desktop speakers'}
+              </p>
+            </div>
             <button
               type="button"
-              onClick={() => onChangeAudio({ muted: !audio.muted })}
-              className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium ${
-                audio.muted
-                  ? 'bg-[#2A141A] text-[#FCA5A5]'
-                  : 'bg-[#0D1D34] text-[#E2E8F0] panel-border'
+              onClick={onTogglePhoneAudio || (() => onChangeAudio({ muted: !audio.muted }))}
+              className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium cursor-pointer whitespace-nowrap ${
+                soundIsOn
+                  ? 'bg-emerald-600 text-white hover:bg-emerald-500'
+                  : 'bg-[#2A141A] text-[#FCA5A5] hover:bg-[#3A1B22]'
               }`}
             >
-              {audio.muted ? <VolumeX className="h-3.5 w-3.5" /> : <Volume2 className="h-3.5 w-3.5" />}
-              {audio.muted ? 'Muted' : 'Active'}
+              {soundIsOn ? <Volume2 className="h-3.5 w-3.5" /> : <VolumeX className="h-3.5 w-3.5" />}
+              {soundIsOn ? 'Sound ON' : 'Sound OFF'}
             </button>
           </div>
 

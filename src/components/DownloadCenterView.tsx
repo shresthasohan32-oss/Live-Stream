@@ -140,17 +140,22 @@ export const DownloadCenterView: React.FC<DownloadCenterViewProps> = ({
   }, []);
 
   const loadReleases = useCallback(
-    async (targetChannel: ReleaseChannel) => {
+    async (targetChannel: ReleaseChannel, forceRefresh = false) => {
       setLoading(true);
       setHistoryLoading(true);
       setFetchError(null);
       setHistoryError(null);
 
+      const latestQs = new URLSearchParams({ channel: targetChannel });
       const historyQs = new URLSearchParams({ channel: targetChannel });
       if (installedVersion) historyQs.set('from', installedVersion.replace(/^v/i, ''));
+      if (forceRefresh) {
+        latestQs.set('refresh', '1');
+        historyQs.set('refresh', '1');
+      }
 
       const [latestResult, historyResult] = await Promise.allSettled([
-        fetch(`/api/releases/latest?channel=${encodeURIComponent(targetChannel)}`),
+        fetch(`/api/releases/latest?${latestQs.toString()}`),
         fetch(`/api/releases/history?${historyQs.toString()}`),
       ]);
 
@@ -339,7 +344,7 @@ export const DownloadCenterView: React.FC<DownloadCenterViewProps> = ({
             </select>
             <button
               type="button"
-              onClick={() => void loadReleases(channel)}
+              onClick={() => void loadReleases(channel, true)}
               disabled={loading || historyLoading}
               className="inline-flex items-center gap-1.5 rounded-lg bg-[#0D213B] px-3 py-1.5 text-xs font-medium text-[#E2EEF9] panel-border hover:bg-[#143054] disabled:opacity-60 whitespace-nowrap cursor-pointer"
             >

@@ -12,6 +12,7 @@ export interface HostAdbMirrorOptions {
   targetFps?: number;
   maxSize?: number;
   bitrateMbps?: number;
+  lowLatencyMode?: boolean;
   onError?: (message: string) => void;
 }
 
@@ -51,7 +52,7 @@ function buildWsUrl(pathWithQuery: string): string {
 
 /**
  * Attempts real-time hardware-accelerated H.264 streaming via `/ws/adb-mirror`
- * using the browser/Electron native WebCodecs `VideoDecoder` (30-60 FPS, low latency).
+ * using the browser/Electron native WebCodecs `VideoDecoder` (up to 120 FPS, low latency).
  */
 async function startH264WebSocketStream(
   options: HostAdbMirrorOptions
@@ -61,13 +62,27 @@ async function startH264WebSocketStream(
   }
 
   const maxSize = Math.max(480, Math.min(1920, Math.round(options.maxSize || 1280)));
-  const bitrateMbps = Math.max(2, Math.min(20, Math.round(options.bitrateMbps || 8)));
-  const targetFps = Math.max(30, Math.min(60, Math.round(options.targetFps || 60)));
+  const bitrateMbps = Math.max(2, Math.min(30, Math.round(options.bitrateMbps || 8)));
+  const targetFps = Math.max(30, Math.min(120, Math.round(options.targetFps || 60)));
+  const maxQueueDepth = options.lowLatencyMode !== false ? 2 : 4;
 
   const canvas = document.createElement('canvas');
   const ctx = canvas.getContext('2d', { alpha: false, desynchronized: true });
   if (!ctx) {
     throw new Error('H264_UNAVAILABLE');
+  }
+
+  const manualStream = canvas.captureStream(0);
+  const manualTrack = manualStream.getVideoTracks()[0] as
+    | (MediaStreamTrack & { requestFrame?: () => void })
+    | undefined;
+  const canRequestFrame = Boolean(manualTrack && typeof manualTrack.requestFrame === 'function');
+  let stream: MediaStream;
+  if (canRequestFrame) {
+    stream = manualStream;
+  } else {
+    manualStream.getTracks().forEach((t) => t.stop());
+    stream = canvas.captureStream(targetFps);
   }
 
   const wsUrl = buildWsUrl(
@@ -81,9 +96,14 @@ async function startH264WebSocketStream(
   let pendingBytes = new Uint8Array(0);
   let spsNal: Uint8Array | null = null;
   let ppsNal: Uint8Array | null = null;
-  let configured = false;
-  let timestampUs = 0;
-  let frameStepUs = Math.round(1_000_000 / targetFps);
+  let configuredCodec: string | null = null;
+  let lastTimestampUs = 0;
+
+  const nextTimestampUs = () => {
+    const nowUs = Math.round(performance.now() * 1000);
+    lastTimestampUs = nowUs > lastTimestampUs ? nowUs : lastTimestampUs + 1;
+    return lastTimestampUs;
+  };
 
   const decoder = new VideoDecoder({
     output: (frame: VideoFrame) => {
@@ -99,6 +119,9 @@ async function startH264WebSocketStream(
           canvas.height = h;
         }
         ctx.drawImage(frame, 0, 0);
+        if (canRequestFrame) {
+          manualTrack?.requestFrame?.();
+        }
         if (!firstFrameResolved) {
           firstFrameResolved = true;
           resolveReady?.();
@@ -118,7 +141,6 @@ async function startH264WebSocketStream(
   });
 
   const configureFromSps = (sps: Uint8Array, startCodeLen: number) => {
-    // Derive avc1 profile/constraints/level from SPS bytes when available
     let codec = 'avc1.42001f';
     if (sps.length >= startCodeLen + 4) {
       const p = sps[startCodeLen + 1].toString(16).padStart(2, '0');
@@ -126,35 +148,35 @@ async function startH264WebSocketStream(
       const l = sps[startCodeLen + 3].toString(16).padStart(2, '0');
       codec = `avc1.${p}${c}${l}`;
     }
+    if (configuredCodec === codec) return;
     try {
       decoder.configure({
         codec,
         optimizeForLatency: true,
         hardwareAcceleration: 'prefer-hardware',
       });
+      configuredCodec = codec;
     } catch {
       decoder.configure({
         codec: 'avc1.42E01F',
         optimizeForLatency: true,
       });
+      configuredCodec = 'avc1.42E01F';
     }
-    configured = true;
   };
 
   const handleNal = (nal: NalUnit) => {
     if (stopped) return;
     if (nal.type === 7) {
-      spsNal = nal.data;
-      if (!configured) {
-        configureFromSps(spsNal, nal.startCodeOffset);
-      }
+      spsNal = nal.data.slice();
+      configureFromSps(spsNal, nal.startCodeOffset);
       return;
     }
     if (nal.type === 8) {
-      ppsNal = nal.data;
+      ppsNal = nal.data.slice();
       return;
     }
-    if (!configured) return;
+    if (!configuredCodec) return;
 
     // Access Unit Delimiter (9) / SEI (6) can be skipped safely
     if (nal.type === 9 || nal.type === 6) return;
@@ -170,25 +192,23 @@ async function startH264WebSocketStream(
         decoder.decode(
           new EncodedVideoChunk({
             type: 'key',
-            timestamp: timestampUs,
+            timestamp: nextTimestampUs(),
             data,
           })
         );
-        timestampUs += frameStepUs;
       } catch {
         // wait for next keyframe
       }
     } else if (nal.type === 1) {
-      if (decoder.decodeQueueSize > 5) return; // drop stale delta frames for low latency
+      if (decoder.decodeQueueSize > maxQueueDepth) return; // drop stale delta frames for low latency
       try {
         decoder.decode(
           new EncodedVideoChunk({
             type: 'delta',
-            timestamp: timestampUs,
+            timestamp: nextTimestampUs(),
             data: nal.data,
           })
         );
-        timestampUs += frameStepUs;
       } catch {
         // wait for next keyframe
       }
@@ -209,12 +229,15 @@ async function startH264WebSocketStream(
     while (first) {
       const next = findStartCode(pendingBytes, first.index + first.length);
       if (!next) {
-        // Keep from current start code until the next start code arrives, capped to avoid unbounded RAM growth
-        const tail = pendingBytes.slice(first.index);
-        pendingBytes = tail.length > 4 * 1024 * 1024 ? tail.slice(tail.length - 4) : tail;
+        // Single tail copy per chunk, capped to avoid unbounded RAM growth
+        const rem = pendingBytes.length - first.index;
+        pendingBytes =
+          rem > 4 * 1024 * 1024
+            ? pendingBytes.slice(pendingBytes.length - 4)
+            : pendingBytes.slice(first.index);
         return;
       }
-      const nalSlice = pendingBytes.slice(first.index, next.index);
+      const nalSlice = pendingBytes.subarray(first.index, next.index);
       if (nalSlice.length > first.length) {
         const nalType = nalSlice[first.length] & 0x1f;
         handleNal({
@@ -324,10 +347,10 @@ async function startH264WebSocketStream(
     await readyPromise;
   } catch (err) {
     stop();
+    stream.getTracks().forEach((track) => track.stop());
     throw err;
   }
 
-  const stream = canvas.captureStream(targetFps);
   const fullStop = () => {
     stop();
     stream.getTracks().forEach((track) => track.stop());

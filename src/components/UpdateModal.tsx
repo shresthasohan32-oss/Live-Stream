@@ -135,7 +135,7 @@ export const UpdateModal: React.FC<UpdateModalProps> = ({
     };
   }, [desktopBridge]);
 
-  const fetchHistory = useCallback(async (targetChannel: 'stable' | 'beta', fromVer: string) => {
+  const fetchHistory = useCallback(async (targetChannel: 'stable' | 'beta', fromVer: string, forceRefresh = false) => {
     setHistoryLoading(true);
     setHistoryError(null);
     try {
@@ -143,6 +143,7 @@ export const UpdateModal: React.FC<UpdateModalProps> = ({
         channel: targetChannel,
         from: fromVer.replace(/^v/i, ''),
       });
+      if (forceRefresh) qs.set('refresh', '1');
       const res = await fetch(`/api/releases/history?${qs.toString()}`);
       const data = (await res.json()) as HistoryApiPayload;
       if (data.repo) setRepo(data.repo);
@@ -245,8 +246,10 @@ export const UpdateModal: React.FC<UpdateModalProps> = ({
     });
   }, [desktopBridge, installedVersion, onUpdateAvailableChange]);
 
-  const checkViaReleasesApi = useCallback(async () => {
-    const res = await fetch(`/api/releases/latest?channel=${encodeURIComponent(channel)}`);
+  const checkViaReleasesApi = useCallback(async (forceRefresh = false) => {
+    const qs = new URLSearchParams({ channel });
+    if (forceRefresh) qs.set('refresh', '1');
+    const res = await fetch(`/api/releases/latest?${qs.toString()}`);
     const data = await res.json();
     if (data.repo) setRepo(data.repo);
     setReleasesUrl(data.releasesUrl || `https://github.com/${data.repo || repo}/releases`);
@@ -287,14 +290,14 @@ export const UpdateModal: React.FC<UpdateModalProps> = ({
     }
   }, [channel, installedVersion, repo, onUpdateAvailableChange]);
 
-  const handleCheck = useCallback(async () => {
+  const handleCheck = useCallback(async (forceRefresh = false) => {
     if (phase === 'downloading' || phase === 'verifying') return;
     setChecking(true);
     setDownloadStats(null);
     setPhase('idle');
     setStatusMessage('Checking GitHub Releases for updates...');
 
-    void fetchHistory(channel, installedVersion);
+    void fetchHistory(channel, installedVersion, forceRefresh);
 
     try {
       if (desktopBridge && updaterSupported) {
@@ -315,7 +318,7 @@ export const UpdateModal: React.FC<UpdateModalProps> = ({
           return;
         }
       }
-      await checkViaReleasesApi();
+      await checkViaReleasesApi(forceRefresh);
     } catch (err) {
       if (isNoUpdateMessage(err)) {
         setPhase('ok');
@@ -344,7 +347,7 @@ export const UpdateModal: React.FC<UpdateModalProps> = ({
 
   useEffect(() => {
     if (open && phase !== 'downloading' && phase !== 'verifying' && phase !== 'downloaded') {
-      void handleCheck();
+      void handleCheck(false);
     }
   }, [open, channel]);
 
@@ -606,8 +609,9 @@ export const UpdateModal: React.FC<UpdateModalProps> = ({
                       Update v{latestVersion || installedVersion} Ready to Install
                     </h3>
                     <p className="mt-1 text-xs text-emerald-100/80 leading-relaxed">
-                      The installer was downloaded and checked for integrity. Your account,
-                      subscriptions, devices, and settings stay intact during restart.
+                      The installer was downloaded and checked for integrity. Exclusive Mirror Pro will
+                      install silently and relaunch automatically—your account, devices, and settings
+                      stay intact.
                     </p>
                   </div>
 
@@ -820,7 +824,7 @@ export const UpdateModal: React.FC<UpdateModalProps> = ({
           <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
-              onClick={() => void handleCheck()}
+              onClick={() => void handleCheck(true)}
               disabled={isBusy}
               className="inline-flex items-center gap-1.5 rounded-xl bg-[#0B1C33] px-3.5 py-2 text-xs font-medium text-white border border-sky-200/15 hover:bg-[#122B4B] disabled:opacity-55 whitespace-nowrap cursor-pointer"
             >

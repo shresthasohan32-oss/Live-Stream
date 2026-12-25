@@ -2,12 +2,15 @@ name: Release Electron Desktop App
 
 on:
   push:
+    branches:
+      - main
+      - master
     tags:
       - 'v*.*.*'
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Release tag to publish for auto-update (e.g. v2.0.2; leave empty to build artifacts only)'
+        description: 'Optional release tag (e.g. v2.0.5; leave blank to auto-bump next version)'
         required: false
         type: string
 
@@ -16,25 +19,24 @@ permissions:
 
 concurrency:
   group: electron-release-${{ github.ref }}
-  cancel-in-progress: false
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
 
 jobs:
-  build:
-    name: Build Electron (${{ matrix.os }})
-    runs-on: ${{ matrix.os }}
-    env:
-      HAS_WIN_CSC_LINK: ${{ secrets.WIN_CSC_LINK != '' }}
-      HAS_MAC_CSC_LINK: ${{ secrets.MAC_CSC_LINK != '' }}
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [windows-latest, macos-latest, ubuntu-latest]
-
+  prepare:
+    name: Prepare Version & App Bundle
+    runs-on: ubuntu-latest
+    outputs:
+      skip: ${{ steps.meta.outputs.skip }}
+      tag: ${{ steps.meta.outputs.tag }}
+      version: ${{ steps.meta.outputs.version }}
+      prerelease: ${{ steps.meta.outputs.prerelease }}
+      channel: ${{ steps.meta.outputs.channel }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
         with:
           ref: ${{ github.ref }}
+          fetch-depth: 0
 
       - name: Setup Bun
         uses: oven-sh/setup-bun@v2
@@ -44,38 +46,228 @@ jobs:
         with:
           node-version: '22'
 
-      - name: Sync package version to release tag
+      - name: Resolve release tag & check skip flag
+        id: meta
         shell: bash
         env:
-          RELEASE_TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || (github.event_name == 'push' && github.ref_name || '') }}
+          EVENT_NAME: ${{ github.event_name }}
+          REF_NAME: ${{ github.ref_name }}
+          FULL_REF: ${{ github.ref }}
+          INPUT_TAG: ${{ inputs.tag }}
+          COMMIT_MSG: ${{ github.event.head_commit.message }}
         run: |
-          if [[ -z "$RELEASE_TAG" ]]; then
-            echo "No release tag provided; keeping existing package.json version."
-          elif [[ "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
-            node scripts/set-version.mjs "$RELEASE_TAG"
-          else
-            echo "::error::Release tag '$RELEASE_TAG' is not a supported semantic version."
-            exit 1
+          if [[ "$EVENT_NAME" == "push" && "$FULL_REF" != refs/tags/* ]]; then
+            if grep -qiE '\[(skip ci|skip release|no release)\]' <<<"$COMMIT_MSG"; then
+              echo "Commit requested skip; skipping automated release build."
+              echo "skip=true" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
           fi
+          echo "skip=false" >> "$GITHUB_OUTPUT"
 
-      - name: Install dependencies and build app bundle
+          git fetch --tags --force --quiet || true
+
+          RELEASE_TAG="$(node <<'NODE'
+          const { execFileSync } = require('node:child_process');
+          const fs = require('node:fs');
+
+          const eventName = process.env.EVENT_NAME;
+          const refName = (process.env.REF_NAME || '').trim();
+          const fullRef = (process.env.FULL_REF || '').trim();
+          const inputTag = (process.env.INPUT_TAG || '').trim();
+
+          const semverRx = /^v?(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?$/;
+          const parseVer = (raw) => {
+            const m = String(raw || '').trim().match(semverRx);
+            if (!m) return null;
+            return { major: Number(m[1]), minor: Number(m[2]), patch: Number(m[3]), pre: m[4] || '' };
+          };
+          const cmpBase = (a, b) =>
+            a.major - b.major || a.minor - b.minor || a.patch - b.patch;
+
+          if (eventName === 'push' && fullRef.startsWith('refs/tags/v')) {
+            if (!parseVer(refName)) {
+              console.error(`Invalid release tag: ${refName}`);
+              process.exit(1);
+            }
+            console.log(refName.startsWith('v') ? refName : `v${refName}`);
+            process.exit(0);
+          }
+
+          if (eventName === 'workflow_dispatch' && inputTag) {
+            if (!parseVer(inputTag)) {
+              console.error(`Invalid input tag: ${inputTag}`);
+              process.exit(1);
+            }
+            console.log(inputTag.startsWith('v') ? inputTag : `v${inputTag}`);
+            process.exit(0);
+          }
+
+          const existingRaw = execFileSync('git', ['tag', '--list', 'v*.*.*'], { encoding: 'utf8' })
+            .split(/\r?\n/)
+            .map((t) => t.trim())
+            .filter(Boolean);
+          const existingSet = new Set(existingRaw);
+
+          const stableTags = existingRaw
+            .map((t) => ({ tag: t, ver: parseVer(t) }))
+            .filter((x) => x.ver && !x.ver.pre)
+            .sort((a, b) => cmpBase(b.ver, a.ver));
+
+          const pkg = JSON.parse(fs.readFileSync('package.json', 'utf8'));
+          const pkgVer = parseVer(pkg.version) || { major: 1, minor: 0, patch: 0, pre: '' };
+
+          let candidate;
+          if (stableTags.length === 0) {
+            candidate = { major: pkgVer.major, minor: pkgVer.minor, patch: pkgVer.patch };
+          } else {
+            const top = stableTags[0].ver;
+            if (cmpBase(pkgVer, top) > 0 && !existingSet.has(`v${pkgVer.major}.${pkgVer.minor}.${pkgVer.patch}`)) {
+              candidate = { major: pkgVer.major, minor: pkgVer.minor, patch: pkgVer.patch };
+            } else {
+              candidate = { major: top.major, minor: top.minor, patch: top.patch + 1 };
+            }
+          }
+
+          let nextTag = `v${candidate.major}.${candidate.minor}.${candidate.patch}`;
+          while (existingSet.has(nextTag)) {
+            candidate.patch += 1;
+            nextTag = `v${candidate.major}.${candidate.minor}.${candidate.patch}`;
+          }
+          console.log(nextTag);
+          NODE
+          )"
+
+          RELEASE_VERSION="${RELEASE_TAG#v}"
+          echo "Resolved automated release tag: $RELEASE_TAG"
+          echo "tag=$RELEASE_TAG" >> "$GITHUB_OUTPUT"
+          echo "version=$RELEASE_VERSION" >> "$GITHUB_OUTPUT"
+          if [[ "$RELEASE_TAG" == *-* ]]; then
+            echo "prerelease=true" >> "$GITHUB_OUTPUT"
+            echo "channel=beta" >> "$GITHUB_OUTPUT"
+          else
+            echo "prerelease=false" >> "$GITHUB_OUTPUT"
+            echo "channel=stable" >> "$GITHUB_OUTPUT"
+          fi
+          node scripts/set-version.mjs "$RELEASE_TAG"
+
+      - name: Restore Bun cache
+        if: steps.meta.outputs.skip != 'true'
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.bun/install/cache
+            node_modules
+          key: prepare-bun-${{ hashFiles('bun.lock', 'package.json') }}
+          restore-keys: |
+            prepare-bun-
+
+      - name: Build web frontend & desktop server once
+        if: steps.meta.outputs.skip != 'true'
         shell: bash
         run: |
           bun install --frozen-lockfile
           npm run build
           npm run build:desktop-server
-          npm --prefix desktop install --no-audit --no-fund
 
-      - name: Build Windows installers (NSIS .exe + .msi)
-        if: matrix.os == 'windows-latest' && env.HAS_WIN_CSC_LINK != 'true'
+      - name: Upload shared build bundle
+        if: steps.meta.outputs.skip != 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: web-dist
+          retention-days: 1
+          if-no-files-found: error
+          path: |
+            dist
+            package.json
+            desktop/package.json
+
+  build:
+    name: Package ${{ matrix.name }}
+    needs: prepare
+    if: needs.prepare.outputs.skip != 'true'
+    runs-on: ${{ matrix.os }}
+    env:
+      HAS_WIN_CSC_LINK: ${{ secrets.WIN_CSC_LINK != '' }}
+      HAS_MAC_CSC_LINK: ${{ secrets.MAC_CSC_LINK != '' }}
+      ELECTRON_CACHE: ${{ github.workspace }}/.cache/electron
+      ELECTRON_BUILDER_CACHE: ${{ github.workspace }}/.cache/electron-builder
+      npm_config_cache: ${{ github.workspace }}/.cache/npm
+      EM_MAC_ARCH: ${{ matrix.mac_arch }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: windows-x64
+            os: windows-latest
+            platform: windows
+            script: dist:win
+            mac_arch: ''
+          - name: linux-x64
+            os: ubuntu-latest
+            platform: linux
+            script: dist:linux
+            mac_arch: ''
+          - name: macos-arm64
+            os: macos-latest
+            platform: macos-arm64
+            script: dist:mac:arm64
+            mac_arch: arm64
+          - name: macos-x64
+            os: macos-latest
+            platform: macos-x64
+            script: dist:mac:x64
+            mac_arch: x64
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref }}
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Download shared app bundle
+        uses: actions/download-artifact@v4
+        with:
+          name: web-dist
+          path: .
+
+      - name: Sync version metadata
+        shell: bash
+        run: node scripts/set-version.mjs "${{ needs.prepare.outputs.tag }}"
+
+      - name: Restore Electron & desktop build caches
+        id: desktop-cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            desktop/node_modules
+            .cache/electron
+            .cache/electron-builder
+            .cache/npm
+          key: ${{ matrix.name }}-desktop-v1-${{ hashFiles('desktop/package.json') }}
+          restore-keys: |
+            ${{ matrix.name }}-desktop-v1-
+
+      - name: Install Electron packager dependencies
+        if: steps.desktop-cache.outputs.cache-hit != 'true'
+        shell: bash
+        run: npm --prefix desktop install --no-audit --no-fund --prefer-offline
+
+      - name: Package Windows installers (NSIS .exe + .msi)
+        if: matrix.platform == 'windows' && env.HAS_WIN_CSC_LINK != 'true'
         shell: pwsh
         run: npm --prefix desktop run dist:win
         env:
           GITHUB_REPOSITORY: ${{ github.repository }}
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
 
-      - name: Build signed Windows installers (NSIS .exe + .msi)
-        if: matrix.os == 'windows-latest' && env.HAS_WIN_CSC_LINK == 'true'
+      - name: Package signed Windows installers (NSIS .exe + .msi)
+        if: matrix.platform == 'windows' && env.HAS_WIN_CSC_LINK == 'true'
         shell: pwsh
         run: npm --prefix desktop run dist:win
         env:
@@ -84,18 +276,18 @@ jobs:
           CSC_LINK: ${{ secrets.WIN_CSC_LINK }}
           CSC_KEY_PASSWORD: ${{ secrets.WIN_CSC_KEY_PASSWORD }}
 
-      - name: Build unsigned macOS installers (.dmg + .zip for x64 & arm64)
-        if: matrix.os == 'macos-latest' && env.HAS_MAC_CSC_LINK != 'true'
+      - name: Package unsigned macOS (${{ matrix.mac_arch }})
+        if: startsWith(matrix.platform, 'macos-') && env.HAS_MAC_CSC_LINK != 'true'
         shell: bash
-        run: npm --prefix desktop run dist:mac
+        run: npm --prefix desktop run ${{ matrix.script }}
         env:
           GITHUB_REPOSITORY: ${{ github.repository }}
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
 
-      - name: Build signed macOS installers (.dmg + .zip for x64 & arm64)
-        if: matrix.os == 'macos-latest' && env.HAS_MAC_CSC_LINK == 'true'
+      - name: Package signed macOS (${{ matrix.mac_arch }})
+        if: startsWith(matrix.platform, 'macos-') && env.HAS_MAC_CSC_LINK == 'true'
         shell: bash
-        run: npm --prefix desktop run dist:mac
+        run: npm --prefix desktop run ${{ matrix.script }}
         env:
           GITHUB_REPOSITORY: ${{ github.repository }}
           CSC_IDENTITY_AUTO_DISCOVERY: 'true'
@@ -105,40 +297,50 @@ jobs:
           APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
 
-      - name: Build Linux installers (.AppImage + .deb)
-        if: matrix.os == 'ubuntu-latest'
+      - name: Package Linux installers (.AppImage + .deb)
+        if: matrix.platform == 'linux'
         shell: bash
         run: npm --prefix desktop run dist:linux
         env:
           GITHUB_REPOSITORY: ${{ github.repository }}
 
-      - name: Generate per-OS SHA-256 checksums
+      - name: Tag per-arch macOS updater manifest & compute SHA-256 checksums
         shell: bash
         env:
-          BUILD_PLATFORM: ${{ runner.os }}
+          TARGET_PLATFORM: ${{ matrix.platform }}
+          MAC_ARCH: ${{ matrix.mac_arch }}
         run: |
           node <<'NODE'
           const crypto = require('node:crypto');
           const fs = require('node:fs');
           const path = require('node:path');
 
-          const platform = process.env.BUILD_PLATFORM.toLowerCase();
+          const releaseDir = path.join('desktop', 'release');
+          const targetPlatform = process.env.TARGET_PLATFORM;
+          const macArch = process.env.MAC_ARCH;
+
+          if (targetPlatform.startsWith('macos-') && macArch) {
+            const macYml = path.join(releaseDir, 'latest-mac.yml');
+            if (fs.existsSync(macYml)) {
+              fs.renameSync(macYml, path.join(releaseDir, `latest-mac-${macArch}.yml`));
+            }
+          }
+
           const expectedExtensions = {
             windows: ['.exe', '.msi'],
-            macos: ['.dmg', '.zip'],
+            'macos-arm64': ['.dmg', '.zip'],
+            'macos-x64': ['.dmg', '.zip'],
             linux: ['.AppImage', '.deb'],
-          }[platform];
-          if (!expectedExtensions) throw new Error(`Unsupported runner OS: ${platform}`);
+          }[targetPlatform];
+          if (!expectedExtensions) throw new Error(`Unsupported target platform: ${targetPlatform}`);
 
-          const releaseDir = path.join('desktop', 'release');
           const names = fs.readdirSync(releaseDir).filter((name) =>
-            expectedExtensions.some((extension) => name.endsWith(extension)),
+            expectedExtensions.some((ext) => name.endsWith(ext))
           );
-          const expectedPerExtension = platform === 'macos' ? 2 : 1;
-          for (const extension of expectedExtensions) {
-            const count = names.filter((name) => name.endsWith(extension)).length;
-            if (count !== expectedPerExtension) {
-              throw new Error(`Expected ${expectedPerExtension} ${extension} installer(s), found ${count}`);
+          for (const ext of expectedExtensions) {
+            const count = names.filter((n) => n.endsWith(ext)).length;
+            if (count !== 1) {
+              throw new Error(`Expected 1 ${ext} installer for ${targetPlatform}, found ${count}`);
             }
           }
 
@@ -147,8 +349,8 @@ jobs:
             return `${crypto.createHash('sha256').update(contents).digest('hex')}  ${name}`;
           });
           fs.writeFileSync(
-            path.join(releaseDir, `SHA256SUMS-${platform}.txt`),
-            `${lines.join('\n')}\n`,
+            path.join(releaseDir, `SHA256SUMS-${targetPlatform}.txt`),
+            `${lines.join('\n')}\n`
           );
           console.log(lines.join('\n'));
           NODE
@@ -156,7 +358,8 @@ jobs:
       - name: Upload Artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: release-artifacts-${{ matrix.os }}
+          name: release-artifacts-${{ matrix.name }}
+          retention-days: 1
           if-no-files-found: error
           path: |
             desktop/release/*.exe
@@ -171,29 +374,10 @@ jobs:
 
   publish:
     name: Publish GitHub Release
-    needs: build
-    if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.tag != '')
+    needs: [prepare, build]
+    if: needs.prepare.outputs.skip != 'true'
     runs-on: ubuntu-latest
     steps:
-      - name: Detect prerelease channel
-        id: meta
-        shell: bash
-        env:
-          RELEASE_TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
-        run: |
-          if [[ ! "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
-            echo "::error::Release tag '$RELEASE_TAG' is not a supported semantic version."
-            exit 1
-          fi
-          echo "tag=$RELEASE_TAG" >> "$GITHUB_OUTPUT"
-          if [[ "$RELEASE_TAG" == *-* ]]; then
-            echo "prerelease=true" >> "$GITHUB_OUTPUT"
-            echo "channel=beta" >> "$GITHUB_OUTPUT"
-          else
-            echo "prerelease=false" >> "$GITHUB_OUTPUT"
-            echo "channel=stable" >> "$GITHUB_OUTPUT"
-          fi
-
       - name: Checkout source ref
         uses: actions/checkout@v4
         with:
@@ -209,24 +393,57 @@ jobs:
         uses: actions/download-artifact@v4
         with:
           path: downloaded-artifacts
+          pattern: release-artifacts-*
           merge-multiple: true
 
-      - name: Merge SHA256SUMS.txt and generate release-metadata.json
+      - name: Merge updater manifests, SHA256SUMS.txt & release-metadata.json
         shell: bash
         env:
-          RELEASE_TAG: ${{ steps.meta.outputs.tag }}
-          RELEASE_CHANNEL: ${{ steps.meta.outputs.channel }}
-          RELEASE_PRERELEASE: ${{ steps.meta.outputs.prerelease }}
+          RELEASE_TAG: ${{ needs.prepare.outputs.tag }}
+          RELEASE_CHANNEL: ${{ needs.prepare.outputs.channel }}
+          RELEASE_PRERELEASE: ${{ needs.prepare.outputs.prerelease }}
           RELEASE_REPO: ${{ github.repository }}
         run: |
           node <<'NODE'
           const fs = require('node:fs');
           const path = require('node:path');
-          const crypto = require('node:crypto');
 
           const releaseDir = 'downloaded-artifacts';
+
+          // Merge latest-mac-x64.yml and latest-mac-arm64.yml into unified latest-mac.yml
+          const macManifests = ['latest-mac-x64.yml', 'latest-mac-arm64.yml']
+            .map((f) => path.join(releaseDir, f))
+            .filter((p) => fs.existsSync(p));
+          if (macManifests.length > 0) {
+            const fileEntries = [];
+            let primaryHeader = '';
+            let primaryFooter = '';
+            for (const mf of macManifests) {
+              const raw = fs.readFileSync(mf, 'utf8');
+              const filesIdx = raw.indexOf('\nfiles:\n');
+              const afterFiles = filesIdx >= 0 ? raw.slice(filesIdx + 7) : '';
+              const nextTopMatch = afterFiles.match(/^[A-Za-z0-9_]+:/m);
+              const filesBlock = nextTopMatch
+                ? afterFiles.slice(0, nextTopMatch.index).trimEnd()
+                : afterFiles.trimEnd();
+              const footerBlock = nextTopMatch ? afterFiles.slice(nextTopMatch.index).trim() : '';
+              if (!primaryHeader && filesIdx >= 0) {
+                primaryHeader = raw.slice(0, filesIdx + 7);
+                primaryFooter = footerBlock;
+              }
+              if (filesBlock.trim()) {
+                fileEntries.push(filesBlock);
+              }
+              fs.unlinkSync(mf);
+            }
+            if (primaryHeader && fileEntries.length > 0) {
+              const combined = `${primaryHeader}${fileEntries.join('\n')}\n${primaryFooter}\n`;
+              fs.writeFileSync(path.join(releaseDir, 'latest-mac.yml'), combined, 'utf8');
+            }
+          }
+
           const names = fs.readdirSync(releaseDir).filter((name) =>
-            /\.(exe|msi|dmg|zip|AppImage|deb)$/i.test(name),
+            /\.(exe|msi|dmg|zip|AppImage|deb)$/i.test(name)
           );
           const expectedCounts = {
             '.exe': 1,
@@ -237,7 +454,7 @@ jobs:
             '.deb': 1,
           };
           if (names.length !== 8) {
-            throw new Error(`Expected 8 installer assets, found ${names.length}`);
+            throw new Error(`Expected 8 installer assets, found ${names.length}: ${names.join(', ')}`);
           }
           for (const [extension, expected] of Object.entries(expectedCounts)) {
             const actual = names.filter((name) => name.endsWith(extension)).length;
@@ -246,14 +463,16 @@ jobs:
             }
           }
 
-          const checksumFiles = fs.readdirSync(releaseDir)
-            .filter((name) => /^SHA256SUMS-(windows|macos|linux)\.txt$/.test(name));
-          if (checksumFiles.length !== 3) {
-            throw new Error(`Expected checksums from all 3 platforms, found ${checksumFiles.length}`);
+          const checksumFiles = fs
+            .readdirSync(releaseDir)
+            .filter((name) => /^SHA256SUMS-(windows|macos-arm64|macos-x64|linux)\.txt$/.test(name));
+          if (checksumFiles.length !== 4) {
+            throw new Error(`Expected checksums from all 4 build jobs, found ${checksumFiles.length}`);
           }
           const checksums = new Map();
           for (const checksumFile of checksumFiles) {
-            const lines = fs.readFileSync(path.join(releaseDir, checksumFile), 'utf8')
+            const lines = fs
+              .readFileSync(path.join(releaseDir, checksumFile), 'utf8')
               .trim()
               .split(/\r?\n/);
             for (const line of lines) {
@@ -302,27 +521,27 @@ jobs:
           fs.writeFileSync(
             path.join(releaseDir, 'release-metadata.json'),
             `${JSON.stringify(metadata, null, 2)}\n`,
-            'utf8',
+            'utf8'
           );
           NODE
 
       - name: Generate categorized release notes from git commits
         shell: bash
         env:
-          RELEASE_TAG: ${{ steps.meta.outputs.tag }}
+          RELEASE_TAG: ${{ needs.prepare.outputs.tag }}
           RELEASE_REPO: ${{ github.repository }}
         run: node scripts/generate-release-notes.mjs "$RELEASE_TAG" release-notes/RELEASE_NOTES.md
 
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ steps.meta.outputs.tag }}
+          tag_name: ${{ needs.prepare.outputs.tag }}
           target_commitish: ${{ github.sha }}
           body_path: release-notes/RELEASE_NOTES.md
           files: |
             downloaded-artifacts/*
           draft: false
-          prerelease: ${{ steps.meta.outputs.prerelease == 'true' }}
+          prerelease: ${{ needs.prepare.outputs.prerelease == 'true' }}
           generate_release_notes: false
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

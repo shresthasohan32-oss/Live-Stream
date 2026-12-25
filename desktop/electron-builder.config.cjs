@@ -29,6 +29,10 @@ const hasMacSigning = Boolean(
     process.env.APPLE_APP_SPECIFIC_PASSWORD &&
     process.env.APPLE_TEAM_ID
 );
+const macArches =
+  process.env.EM_MAC_ARCH === 'arm64' || process.env.EM_MAC_ARCH === 'x64'
+    ? [process.env.EM_MAC_ARCH]
+    : ['x64', 'arm64'];
 
 /** @type {import('electron-builder').Configuration} */
 module.exports = {
@@ -76,9 +80,10 @@ module.exports = {
     artifactName: 'ExclusiveMirrorPro-${version}-win-${arch}.${ext}',
   },
   nsis: {
-    oneClick: false,
+    oneClick: true,
     perMachine: false,
-    allowToChangeInstallationDirectory: true,
+    allowElevation: true,
+    runAfterFinish: true,
     createDesktopShortcut: true,
     createStartMenuShortcut: true,
     deleteAppDataOnUninstall: false,
@@ -99,8 +104,8 @@ module.exports = {
     gatekeeperAssess: false,
     notarize: hasMacSigning,
     target: [
-      { target: 'dmg', arch: ['x64', 'arm64'] },
-      { target: 'zip', arch: ['x64', 'arm64'] },
+      { target: 'dmg', arch: macArches },
+      { target: 'zip', arch: macArches },
     ],
     artifactName: 'ExclusiveMirrorPro-${version}-mac-${arch}.${ext}',
   },

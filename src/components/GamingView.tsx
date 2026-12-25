@@ -43,6 +43,10 @@ interface GamingViewProps {
   onTogglePauseRecord: () => void;
   onStageTap: (nx: number, ny: number) => void;
   onStageSwipe: (x1: number, y1: number, x2: number, y2: number) => void;
+  desktopTouchEnabled?: boolean;
+  onToggleDesktopTouch?: () => void;
+  phoneAudioActive?: boolean;
+  onTogglePhoneAudio?: () => void;
   onNotify: (msg: string, tone?: 'info' | 'success' | 'error') => void;
   activeAdbSerial?: string | null;
   authFetch?: (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
@@ -71,12 +75,15 @@ export const GamingView: React.FC<GamingViewProps> = ({
   onTogglePauseRecord,
   onStageTap,
   onStageSwipe,
+  desktopTouchEnabled = true,
+  onToggleDesktopTouch,
+  phoneAudioActive = false,
+  onTogglePhoneAudio,
   onNotify,
   activeAdbSerial,
   authFetch,
 }) => {
   const [editing, setEditing] = useState(true);
-  const [showHud, setShowHud] = useState(true);
   const [selectedKeyId, setSelectedKeyId] = useState<string | null>(keyMappings[0]?.id ?? null);
   const [activeKeys, setActiveKeys] = useState<Set<string>>(new Set());
 
@@ -245,13 +252,6 @@ export const GamingView: React.FC<GamingViewProps> = ({
           >
             {editing ? 'Editing Keymap' : 'Edit Keymap'}
           </button>
-          <button
-            type="button"
-            onClick={() => setShowHud((v) => !v)}
-            className="rounded-lg bg-[#0D1D34] px-3.5 py-2 text-xs font-medium text-[#E2E8F0] panel-border hover:bg-[#132A48] whitespace-nowrap"
-          >
-            {showHud ? 'Hide HUD' : 'Show HUD'}
-          </button>
         </div>
       </div>
 
@@ -379,7 +379,7 @@ export const GamingView: React.FC<GamingViewProps> = ({
       </div>
 
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-12 items-start">
-        <div className="xl:col-span-8">
+        <div className="xl:col-span-9">
           <MirrorStage
             stream={stream}
             videoRef={videoRef}
@@ -399,7 +399,11 @@ export const GamingView: React.FC<GamingViewProps> = ({
             onTogglePauseRecord={onTogglePauseRecord}
             onStageTap={onStageTap}
             onStageSwipe={onStageSwipe}
-            showHud={showHud}
+            showHud={false}
+            desktopTouchEnabled={desktopTouchEnabled}
+            onToggleDesktopTouch={onToggleDesktopTouch}
+            phoneAudioActive={phoneAudioActive}
+            onTogglePhoneAudio={onTogglePhoneAudio}
             gamingMode
             keyMappings={keyMappings}
             activeKeys={activeKeys}
@@ -411,7 +415,7 @@ export const GamingView: React.FC<GamingViewProps> = ({
         </div>
 
         {/* Keymap Editor Column */}
-        <div className="xl:col-span-4 rounded-xl bg-[#081322] p-5 panel-border space-y-5">
+        <div className="xl:col-span-3 rounded-xl bg-[#081322] p-5 panel-border space-y-5">
           <div className="flex items-center justify-between gap-2">
             <h3 className="text-sm font-semibold text-white">Keyboard Bindings</h3>
             <button

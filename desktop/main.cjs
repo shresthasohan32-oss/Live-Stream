@@ -391,6 +391,7 @@ async function startBackend() {
 
   const adbBin = resolveBinary('adb');
   const ffmpegBin = resolveBinary('ffmpeg');
+  const scrcpyBin = resolveBinary('scrcpy');
   const configuredRepo = resolveConfiguredRepo();
 
   fs.mkdirSync(USER_DATA_STORE_DIR, { recursive: true });
@@ -412,6 +413,7 @@ async function startBackend() {
       ...(configuredRepo ? { GITHUB_REPOSITORY: configuredRepo } : {}),
       ...(fs.existsSync(adbBin) ? { EM_ADB_BIN: adbBin } : {}),
       ...(fs.existsSync(ffmpegBin) ? { EM_FFMPEG_BIN: ffmpegBin } : {}),
+      ...(fs.existsSync(scrcpyBin) ? { EM_SCRCPY_BIN: scrcpyBin } : {}),
     },
     stdio: ['ignore', 'ignore', 'pipe'],
     windowsHide: true,
@@ -490,6 +492,10 @@ function configureAutoUpdater() {
   autoUpdater.autoInstallOnAppQuit = true;
   autoUpdater.channel = desktopSettings.updateChannel === 'beta' ? 'beta' : 'latest';
   autoUpdater.allowPrerelease = desktopSettings.updateChannel === 'beta';
+  autoUpdater.requestHeaders = {
+    'Cache-Control': 'no-cache, no-store, max-age=0',
+    Pragma: 'no-cache',
+  };
 
   autoUpdater.on('checking-for-update', () => {
     sendUpdateStatus({ status: 'checking' });
@@ -687,6 +693,10 @@ handleTrusted('em:check-for-updates', async () => {
     return { ok: false, unconfigured: true, error };
   }
   try {
+    autoUpdater.requestHeaders = {
+      'Cache-Control': 'no-cache, no-store, max-age=0',
+      Pragma: 'no-cache',
+    };
     const result = await autoUpdater.checkForUpdates();
     return {
       ok: true,
@@ -737,8 +747,14 @@ handleTrusted('em:install-update', () => {
   }
   try {
     isQuitting = true;
+    if (adbWatchTimer) {
+      clearInterval(adbWatchTimer);
+      adbWatchTimer = null;
+    }
     stopBackend();
-    autoUpdater.quitAndInstall(false, true);
+    setTimeout(() => {
+      autoUpdater.quitAndInstall(true, true);
+    }, 150);
     return { ok: true };
   } catch (err) {
     isQuitting = false;
@@ -776,9 +792,10 @@ handleTrusted('em:open-external', async (_event, rawUrl) => {
 });
 
 handleTrusted('em:get-desktop-info', async () => {
-  const [adb, ffmpeg] = await Promise.all([
+  const [adb, ffmpeg, scrcpy] = await Promise.all([
     checkBinary('adb', ['version']),
     checkBinary('ffmpeg', ['-version']),
+    checkBinary('scrcpy', ['--version']),
   ]);
   return {
     platform: process.platform,
@@ -791,11 +808,7 @@ handleTrusted('em:get-desktop-info', async () => {
     userDataDir: USER_DATA_STORE_DIR,
     bundledBinDir: resolveBundledBinRoot(),
     adb,
-    scrcpy: {
-      available: true,
-      path: 'in-app',
-      version: 'Native In-App Mirror Engine (Direct3D 11 / WebGL)',
-    },
+    scrcpy,
     ffmpeg,
   };
 });
@@ -910,7 +923,7 @@ handleTrusted('em:adb-disconnect', async (_event, endpoint = '') => {
 handleTrusted('em:install-dependencies', async () => {
   if (process.platform === 'win32') {
     const results = [];
-    for (const pkg of ['Google.PlatformTools', 'Gyan.FFmpeg']) {
+    for (const pkg of ['Google.PlatformTools', 'Gyan.FFmpeg', 'Genymobile.scrcpy']) {
       try {
         await execFileAsync(
           'winget',
@@ -928,11 +941,11 @@ handleTrusted('em:install-dependencies', async () => {
 
   if (process.platform === 'darwin') {
     try {
-      await execFileAsync('/opt/homebrew/bin/brew', ['install', 'android-platform-tools', 'ffmpeg'], {
+      await execFileAsync('/opt/homebrew/bin/brew', ['install', 'android-platform-tools', 'ffmpeg', 'scrcpy'], {
         timeout: 180000,
       });
       await startAdbServer();
-      return { ok: true, message: 'Installed ADB and FFmpeg via Homebrew.' };
+      return { ok: true, message: 'Installed ADB, FFmpeg, and scrcpy via Homebrew.' };
     } catch (err) {
       return {
         ok: false,
@@ -943,7 +956,7 @@ handleTrusted('em:install-dependencies', async () => {
 
   return {
     ok: false,
-    error: 'Install adb via your package manager (e.g. apt install adb) or bundle binaries in desktop/resources/bin/linux-x64.',
+    error: 'Install adb and scrcpy via your package manager (e.g. apt install adb scrcpy) or bundle binaries in desktop/resources/bin/linux-x64.',
   };
 });
 

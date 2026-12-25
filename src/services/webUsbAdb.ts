@@ -395,7 +395,21 @@ export async function startWebUsbLiveStream(
 
   await captureOneFrame();
 
-  const stream = canvas.captureStream(Math.max(15, Math.min(60, targetFps)));
+  const manualStream = canvas.captureStream(0);
+  const manualTrack = manualStream.getVideoTracks()[0] as
+    | (MediaStreamTrack & { requestFrame?: () => void })
+    | undefined;
+  const canRequestFrame = Boolean(manualTrack && typeof manualTrack.requestFrame === 'function');
+  const stream = canRequestFrame
+    ? manualStream
+    : (() => {
+        manualStream.getTracks().forEach((t) => t.stop());
+        return canvas.captureStream(Math.max(15, Math.min(120, targetFps)));
+      })();
+
+  if (canRequestFrame) {
+    manualTrack?.requestFrame?.();
+  }
   let stopped = false;
 
   const loop = async () => {
@@ -403,12 +417,15 @@ export async function startWebUsbLiveStream(
       const started = performance.now();
       try {
         await captureOneFrame();
+        if (canRequestFrame) {
+          manualTrack?.requestFrame?.();
+        }
       } catch {
         stopped = true;
         break;
       }
       const elapsed = performance.now() - started;
-      const minInterval = 1000 / Math.max(10, Math.min(60, targetFps));
+      const minInterval = 1000 / Math.max(10, Math.min(120, targetFps));
       const waitMs = Math.max(0, minInterval - elapsed);
       if (waitMs > 1) {
         await new Promise((resolve) => window.setTimeout(resolve, waitMs));

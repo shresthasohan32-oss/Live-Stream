@@ -28,9 +28,9 @@ function parseCookies(header: string | undefined): Record<string, string> {
   return out;
 }
 
-function even(n: number): number {
-  const v = Math.max(240, Math.round(n));
-  return v % 2 === 0 ? v : v - 1;
+function align8(n: number): number {
+  const v = Math.max(240, Math.round(n / 8) * 8);
+  return v;
 }
 
 function computeTargetSize(maxSize: number, aspectW = 9, aspectH = 20): string | null {
@@ -38,12 +38,12 @@ function computeTargetSize(maxSize: number, aspectW = 9, aspectH = 20): string |
   const clamped = Math.max(480, Math.min(1920, Math.round(maxSize)));
   const isPortrait = aspectH >= aspectW;
   if (isPortrait) {
-    const h = even(clamped);
-    const w = even((h * aspectW) / aspectH);
+    const h = align8(clamped);
+    const w = align8((h * aspectW) / aspectH);
     return `${w}x${h}`;
   }
-  const w = even(clamped);
-  const h = even((w * aspectH) / aspectW);
+  const w = align8(clamped);
+  const h = align8((w * aspectH) / aspectW);
   return `${w}x${h}`;
 }
 
@@ -115,7 +115,7 @@ export function attachAdbMirrorWebSocket(server: http.Server, deps: AdbStreamWsD
     }
 
     const maxSizeParam = Number(urlObj.searchParams.get('maxSize')) || 1280;
-    const bitrateMbps = Math.max(2, Math.min(20, Number(urlObj.searchParams.get('bitrate')) || 8));
+    const bitrateMbps = Math.max(2, Math.min(30, Number(urlObj.searchParams.get('bitrate')) || 8));
     const bitrateBps = Math.round(bitrateMbps * 1_000_000);
     const widthHint = Number(urlObj.searchParams.get('w')) || 0;
     const heightHint = Number(urlObj.searchParams.get('h')) || 0;
@@ -189,7 +189,7 @@ export function attachAdbMirrorWebSocket(server: http.Server, deps: AdbStreamWsD
         const timer = setTimeout(() => {
           try { proc.kill('SIGTERM'); } catch { /* ignore */ }
           resolve();
-        }, 1200);
+        }, 800);
         proc.stdout?.on('data', (chunk: Buffer) => {
           out += chunk.toString('utf8');
         });
@@ -264,8 +264,8 @@ export function attachAdbMirrorWebSocket(server: http.Server, deps: AdbStreamWsD
           sentAnyBytes = true;
           sendReadyMeta();
         }
-        // Apply backpressure so slow consumers don't build multi-second lag
-        if (ws.bufferedAmount > 1_000_000) return;
+        // Guard only against multi-megabyte socket stalls so Full HD keyframes stay intact
+        if (ws.bufferedAmount > 4_000_000) return;
         ws.send(chunk, { binary: true });
       });
 

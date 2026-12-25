@@ -98,7 +98,7 @@ import {
 import emblemImg from './assets/images/exclusive_mirror_emblem_1797998586654.jpg';
 
 const DEFAULT_QUALITY: VideoQualitySettings = {
-  resolution: '1440p',
+  resolution: '1080p',
   fps: 60,
   bitrateMbps: 20,
   customBitrate: false,
@@ -397,6 +397,30 @@ export default function App() {
   const [webUsbConnection, setWebUsbConnection] = useState<WebUsbDeviceDetails | null>(null);
   const webUsbMirrorHandleRef = useRef<WebUsbMirrorHandle | null>(null);
   const hostAdbMirrorHandleRef = useRef<HostAdbMirrorHandle | null>(null);
+  const [desktopTouchEnabled, setDesktopTouchEnabled] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem('em_desktop_touch') !== '0';
+    } catch {
+      return true;
+    }
+  });
+  const [adbAudioActive, setAdbAudioActive] = useState<boolean>(false);
+  const adbAudioActiveRef = useRef<boolean>(false);
+  const mirrorSessionIdRef = useRef<number>(0);
+  const audioMutedRef = useRef<boolean>(audio.muted);
+  useEffect(() => {
+    audioMutedRef.current = audio.muted;
+  }, [audio.muted]);
+  useEffect(() => {
+    adbAudioActiveRef.current = adbAudioActive;
+  }, [adbAudioActive]);
+  useEffect(() => {
+    try {
+      localStorage.setItem('em_desktop_touch', desktopTouchEnabled ? '1' : '0');
+    } catch {
+      // ignore
+    }
+  }, [desktopTouchEnabled]);
   const [updateModalOpen, setUpdateModalOpen] = useState(false);
   const [updateModalTab, setUpdateModalTab] = useState<'overview' | 'history'>('overview');
   const [availableUpdateVersion, setAvailableUpdateVersion] = useState<string | null>(null);
@@ -697,7 +721,7 @@ export default function App() {
       smoothedDelta = smoothedDelta * 0.85 + frameDelta * 0.15;
 
       let audioLevel = 0;
-      if (analyser && freqData) {
+      if (analyser && freqData && !audioMutedRef.current) {
         analyser.getByteFrequencyData(freqData);
         let sum = 0;
         for (let i = 0; i < freqData.length; i++) sum += freqData[i];
@@ -721,23 +745,42 @@ export default function App() {
 
         const w = video.videoWidth || 0;
         const h = video.videoHeight || 0;
+        const nextFps = Math.max(0, fps);
+        const nextAvgFps = Math.max(0, avgFps);
         const estMbps = quality.bitrateMbps * (fps > 0 && quality.fps > 0 ? Math.min(1.15, fps / quality.fps) : 1);
+        const hasAudio = audioTracks.length > 0;
 
-        setTelemetry((prev) => ({
-          ...prev,
-          active: true,
-          width: w,
-          height: h,
-          currentFps: Math.max(0, fps),
-          averageFps: Math.max(0, avgFps),
-          droppedFrames: dropped,
-          totalFrames: total,
-          frameTimeMs: smoothedDelta,
-          estimatedBitrateMbps: Math.max(0, estMbps),
-          audioActive: audioTracks.length > 0,
-          audioLevel,
-        }));
-      } else if (analyser && now - lastAudioPush >= 65) {
+        setTelemetry((prev) => {
+          if (
+            prev.active &&
+            prev.width === w &&
+            prev.height === h &&
+            prev.currentFps === nextFps &&
+            prev.averageFps === nextAvgFps &&
+            prev.droppedFrames === dropped &&
+            prev.totalFrames === total &&
+            Math.abs(prev.frameTimeMs - smoothedDelta) < 0.25 &&
+            prev.audioActive === hasAudio &&
+            Math.abs(prev.audioLevel - audioLevel) < 0.02
+          ) {
+            return prev;
+          }
+          return {
+            ...prev,
+            active: true,
+            width: w,
+            height: h,
+            currentFps: nextFps,
+            averageFps: nextAvgFps,
+            droppedFrames: dropped,
+            totalFrames: total,
+            frameTimeMs: smoothedDelta,
+            estimatedBitrateMbps: Math.max(0, estMbps),
+            audioActive: hasAudio,
+            audioLevel,
+          };
+        });
+      } else if (analyser && !audioMutedRef.current && now - lastAudioPush >= 65) {
         lastAudioPush = now;
         setTelemetry((prev) =>
           Math.abs(prev.audioLevel - audioLevel) >= 0.02 ? { ...prev, audioLevel } : prev
@@ -776,7 +819,53 @@ export default function App() {
     setIsPaused(false);
   }, []);
 
+  const setHostPhoneAudio = useCallback(
+    async (enabled: boolean, serial: string | null, silentOnMissing = false) => {
+      if (!enabled) {
+        setAdbAudioActive(false);
+        try {
+          await authFetch('/api/adb/audio/stop', { method: 'POST' });
+        } catch {
+          // ignore cleanup errors
+        }
+        return false;
+      }
+      if (!serial) {
+        setAdbAudioActive(false);
+        if (!silentOnMissing) {
+          notify('Connect your Android phone first to play phone audio on desktop.', 'info');
+        }
+        return false;
+      }
+      try {
+        const res = await authFetch('/api/adb/audio/start', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ serial }),
+        });
+        const data = (await res.json().catch(() => ({}))) as { ok?: boolean; error?: string; code?: string };
+        if (!res.ok || !data.ok) {
+          setAdbAudioActive(false);
+          if (!(res.status === 409 && silentOnMissing)) {
+            notify(data.error || 'Could not enable phone audio on desktop.', 'error');
+          }
+          return false;
+        }
+        setAdbAudioActive(true);
+        return true;
+      } catch {
+        setAdbAudioActive(false);
+        if (!silentOnMissing) {
+          notify('Unable to reach phone audio service.', 'error');
+        }
+        return false;
+      }
+    },
+    [authFetch, notify]
+  );
+
   const stopMirror = useCallback(() => {
+    mirrorSessionIdRef.current += 1;
     stopRecording();
     if (webUsbMirrorHandleRef.current) {
       webUsbMirrorHandleRef.current.stop();
@@ -786,12 +875,15 @@ export default function App() {
       hostAdbMirrorHandleRef.current.stop();
       hostAdbMirrorHandleRef.current = null;
     }
+    if (adbAudioActiveRef.current) {
+      void setHostPhoneAudio(false, null, true);
+    }
     if (stream) {
       stream.getTracks().forEach((t) => t.stop());
     }
     setStream(null);
     notify('Screen mirroring stopped.', 'info');
-  }, [stream, stopRecording, notify]);
+  }, [stream, stopRecording, setHostPhoneAudio, notify]);
 
   const handleConnectWebUsb = useCallback(async (): Promise<WebUsbDeviceDetails | null> => {
     if (webUsbConnection) {
@@ -875,7 +967,7 @@ export default function App() {
     if (stream) {
       stream.getTracks().forEach((t) => t.stop());
     }
-    const handle = await startWebUsbLiveStream(target.adb, Math.min(60, quality.fps));
+    const handle = await startWebUsbLiveStream(target.adb, Math.max(30, Math.min(120, quality.fps)));
     webUsbMirrorHandleRef.current = handle;
     setStream(handle.stream);
     setTelemetry((prev) => ({
@@ -956,6 +1048,7 @@ export default function App() {
             hostAdbMirrorHandleRef.current.stop();
             hostAdbMirrorHandleRef.current = null;
           }
+          void setHostPhoneAudio(false, null, true);
           setStream((prevStream) => {
             if (prevStream && prevStream !== remoteStream) {
               prevStream.getTracks().forEach((t) => t.stop());
@@ -998,6 +1091,7 @@ export default function App() {
       companionBridgeRef.current?.close();
       webUsbMirrorHandleRef.current?.stop();
       hostAdbMirrorHandleRef.current?.stop();
+      fetch('/api/adb/audio/stop', { method: 'POST', keepalive: true, credentials: 'include' }).catch(() => {});
     };
   }, []);
 
@@ -1030,6 +1124,9 @@ export default function App() {
       if (hostAdbMirrorHandleRef.current) {
         hostAdbMirrorHandleRef.current.stop();
         hostAdbMirrorHandleRef.current = null;
+      }
+      if (adbAudioActive) {
+        void setHostPhoneAudio(false, null, true);
       }
       if (webUsbMirrorHandleRef.current) {
         webUsbMirrorHandleRef.current.stop();
@@ -1064,6 +1161,7 @@ export default function App() {
 
   const startHostAdbMirror = useCallback(
     async (serial: string) => {
+      const sessionId = ++mirrorSessionIdRef.current;
       stopRecording();
       if (webUsbMirrorHandleRef.current) {
         webUsbMirrorHandleRef.current.stop();
@@ -1081,25 +1179,32 @@ export default function App() {
       try {
         const maxSizeMap: Record<string, number> = {
           '720p': 1280,
-          '1080p': 1600,
-          '1440p': 1600,
+          '1080p': 1920,
+          '1440p': 1920,
           '2160p': 1920,
-          auto: 1280,
+          auto: 1920,
         };
-        const maxSize = maxSizeMap[quality.resolution] || 1280;
+        const maxSize = maxSizeMap[quality.resolution] || 1920;
         const handle = await startHostAdbLiveStream({
           serial,
           authFetch,
-          targetFps: Math.min(60, Math.max(30, quality.fps)),
+          targetFps: Math.max(30, Math.min(120, quality.fps)),
           maxSize,
-          bitrateMbps: Math.max(4, Math.min(16, quality.bitrateMbps)),
+          bitrateMbps: Math.max(4, Math.min(30, quality.bitrateMbps)),
+          lowLatencyMode: quality.lowLatencyMode,
           onError: (msg) => {
+            if (mirrorSessionIdRef.current !== sessionId) return;
             hostAdbMirrorHandleRef.current = null;
+            void setHostPhoneAudio(false, null, true);
             setStream(null);
             setTelemetry((prev) => ({ ...prev, active: false, lastError: msg }));
             notify(`Mirror stopped: ${msg}`, 'error');
           },
         });
+        if (mirrorSessionIdRef.current !== sessionId) {
+          handle.stop();
+          return;
+        }
         hostAdbMirrorHandleRef.current = handle;
         setStream(handle.stream);
         const modeTag = handle.mode === 'h264-ws' ? 'In-App H.264' : 'In-App ADB';
@@ -1113,8 +1218,12 @@ export default function App() {
           captureStartedAt: Date.now(),
           lastError: null,
         }));
+        if (!audioMutedRef.current) {
+          void setHostPhoneAudio(true, serial, true);
+        }
         notify(`Live mirroring started (${label}).`, 'success');
       } catch (err) {
+        if (mirrorSessionIdRef.current !== sessionId) return;
         const msg =
           err instanceof Error
             ? err.message
@@ -1123,7 +1232,7 @@ export default function App() {
         notify(msg, 'error');
       }
     },
-    [authFetch, quality.fps, quality.resolution, quality.bitrateMbps, stream, stopRecording, activeDevice?.name, notify]
+    [authFetch, quality.fps, quality.resolution, quality.bitrateMbps, quality.lowLatencyMode, stream, stopRecording, activeDevice?.name, setHostPhoneAudio, notify]
   );
 
   const startMirror = useCallback(async () => {
@@ -1359,17 +1468,51 @@ export default function App() {
     [webUsbConnection, activeAdbSerial, authFetch, notify]
   );
 
+  const toggleDesktopTouch = useCallback(() => {
+    setDesktopTouchEnabled((prev) => {
+      const next = !prev;
+      notify(
+        next ? 'Desktop touch control is ON.' : 'Desktop touch control is OFF (view-only).',
+        'info'
+      );
+      return next;
+    });
+  }, [notify]);
+
+  const togglePhoneAudio = useCallback(async () => {
+    const isAdbVideoOnly = Boolean(
+      stream && activeAdbSerial && !webUsbConnection && stream.getAudioTracks().length === 0
+    );
+    const currentlyOn = isAdbVideoOnly ? adbAudioActiveRef.current : !audio.muted;
+    const nextEnabled = !currentlyOn;
+    setAudio((prev) => ({ ...prev, muted: !nextEnabled }));
+    if (activeAdbSerial && !webUsbConnection) {
+      const ok = await setHostPhoneAudio(nextEnabled, activeAdbSerial, false);
+      if (ok && nextEnabled) {
+        notify('Phone sound is now playing on your desktop.', 'success');
+      } else if (!nextEnabled) {
+        notify('Phone sound muted on desktop.', 'info');
+      } else {
+        setAudio((prev) => ({ ...prev, muted: true }));
+      }
+    } else {
+      notify(nextEnabled ? 'Desktop sound output ON.' : 'Desktop sound output OFF.', 'info');
+    }
+  }, [stream, audio.muted, activeAdbSerial, webUsbConnection, setHostPhoneAudio, notify]);
+
   const handleStageTap = useCallback(
     (nx: number, ny: number) => {
+      if (!desktopTouchEnabled) return;
       const targetW = telemetry.width || 1080;
       const targetH = telemetry.height || 2400;
       sendAdbInput({ type: 'tap', x: Math.round(nx * targetW), y: Math.round(ny * targetH) }, true);
     },
-    [sendAdbInput, telemetry.width, telemetry.height]
+    [desktopTouchEnabled, sendAdbInput, telemetry.width, telemetry.height]
   );
 
   const handleStageSwipe = useCallback(
     (x1: number, y1: number, x2: number, y2: number) => {
+      if (!desktopTouchEnabled) return;
       const targetW = telemetry.width || 1080;
       const targetH = telemetry.height || 2400;
       sendAdbInput(
@@ -1384,7 +1527,7 @@ export default function App() {
         true
       );
     },
-    [sendAdbInput, telemetry.width, telemetry.height]
+    [desktopTouchEnabled, sendAdbInput, telemetry.width, telemetry.height]
   );
 
   const handleClipboardSync = useCallback(async () => {
@@ -1549,6 +1692,10 @@ export default function App() {
             onFileDrop={handleStageDrop}
             onStageTap={handleStageTap}
             onStageSwipe={handleStageSwipe}
+            desktopTouchEnabled={desktopTouchEnabled}
+            onToggleDesktopTouch={toggleDesktopTouch}
+            phoneAudioActive={adbAudioActive}
+            onTogglePhoneAudio={togglePhoneAudio}
           />
         );
       case 'connect':
@@ -1635,6 +1782,10 @@ export default function App() {
             onFileDrop={handleStageDrop}
             onStageTap={handleStageTap}
             onStageSwipe={handleStageSwipe}
+            desktopTouchEnabled={desktopTouchEnabled}
+            onToggleDesktopTouch={toggleDesktopTouch}
+            phoneAudioActive={adbAudioActive}
+            onTogglePhoneAudio={togglePhoneAudio}
             effectivePlan={effectivePlan}
             onUpgradeRequired={setUpgradePrompt}
           />
@@ -1698,6 +1849,10 @@ export default function App() {
             onTogglePauseRecord={togglePauseRecord}
             onStageTap={handleStageTap}
             onStageSwipe={handleStageSwipe}
+            desktopTouchEnabled={desktopTouchEnabled}
+            onToggleDesktopTouch={toggleDesktopTouch}
+            phoneAudioActive={adbAudioActive}
+            onTogglePhoneAudio={togglePhoneAudio}
             onNotify={notify}
             activeAdbSerial={activeAdbSerial}
             authFetch={authFetch}

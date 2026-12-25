@@ -215,7 +215,11 @@ export const MobileCompanionView: React.FC<MobileCompanionViewProps> = ({ code }
         }
         try {
           media = await navigator.mediaDevices.getDisplayMedia({
-            video: { frameRate: { ideal: 60 } },
+            video: {
+              width: { ideal: 1920 },
+              height: { ideal: 1080 },
+              frameRate: { ideal: 60 },
+            },
             audio: true,
           });
         } catch (err) {
@@ -227,7 +231,11 @@ export const MobileCompanionView: React.FC<MobileCompanionViewProps> = ({ code }
           }
           // Retry video-only only if system audio capture itself is unsupported
           media = await navigator.mediaDevices.getDisplayMedia({
-            video: { frameRate: { ideal: 60 } },
+            video: {
+              width: { ideal: 1920 },
+              height: { ideal: 1080 },
+              frameRate: { ideal: 60 },
+            },
             audio: false,
           });
         }
@@ -286,7 +294,7 @@ export const MobileCompanionView: React.FC<MobileCompanionViewProps> = ({ code }
             const params = sender.getParameters();
             params.degradationPreference = 'maintain-framerate';
             if (params.encodings && params.encodings.length > 0) {
-              params.encodings[0].maxBitrate = 6_000_000;
+              params.encodings[0].maxBitrate = 12_000_000;
             }
             sender.setParameters(params).catch(() => {});
           } catch {

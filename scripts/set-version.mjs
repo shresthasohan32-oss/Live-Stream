@@ -26,3 +26,16 @@ for (const filePath of targets) {
   fs.writeFileSync(filePath, `${JSON.stringify(pkg, null, 2)}\n`, 'utf-8');
   console.log(`${path.relative(rootDir, filePath)}: ${previous} -> ${rawArg}`);
 }
+
+const diagPath = path.join(rootDir, 'src', 'lib', 'appDiagnostics.ts');
+if (fs.existsSync(diagPath)) {
+  const diagRaw = fs.readFileSync(diagPath, 'utf-8');
+  const updated = diagRaw.replace(
+    /export const APP_FALLBACK_VERSION = '[^']*';/,
+    `export const APP_FALLBACK_VERSION = '${rawArg}';`
+  );
+  if (updated !== diagRaw) {
+    fs.writeFileSync(diagPath, updated, 'utf-8');
+    console.log(`${path.relative(rootDir, diagPath)}: synced APP_FALLBACK_VERSION -> ${rawArg}`);
+  }
+}

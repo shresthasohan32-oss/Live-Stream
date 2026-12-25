@@ -34,7 +34,7 @@ interface CacheEntry {
   payload: unknown;
 }
 
-const HISTORY_CACHE_TTL_MS = 5 * 60 * 1000;
+const HISTORY_CACHE_TTL_MS = 15 * 1000;
 const COMPARE_CACHE_TTL_MS = 10 * 60 * 1000;
 
 const historyCache = new Map<string, CacheEntry>();
@@ -124,10 +124,11 @@ export function registerReleaseHistoryRoutes(
       return;
     }
 
+    const forceRefresh = req.query.refresh === '1';
     const fromTag = fromRaw && isValidTag(fromRaw) ? normalizeTag(fromRaw) : '';
     const cacheKey = `${repo}:${includeBeta ? 'beta' : 'stable'}:${fromTag}`;
     const cached = historyCache.get(cacheKey);
-    if (cached && Date.now() - cached.fetchedAt < HISTORY_CACHE_TTL_MS) {
+    if (!forceRefresh && cached && Date.now() - cached.fetchedAt < HISTORY_CACHE_TTL_MS) {
       res.json(cached.payload);
       return;
     }

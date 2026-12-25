@@ -5,7 +5,7 @@ import path from 'path';
 import fs from 'fs';
 import os from 'os';
 import crypto from 'crypto';
-import { execFile } from 'child_process';
+import { execFile, spawn, type ChildProcess } from 'child_process';
 import { promisify } from 'util';
 import multer from 'multer';
 import { fileURLToPath } from 'url';
@@ -141,11 +141,13 @@ const ALLOWED_KEYEVENTS = new Map<string, string>([
   ['ESCAPE', 'KEYCODE_ESCAPE'],
 ]);
 
-function resolveToolBinary(name: 'adb' | 'ffmpeg'): string {
+function resolveToolBinary(name: 'adb' | 'ffmpeg' | 'scrcpy'): string {
   const envKey =
     name === 'adb'
       ? process.env.EM_ADB_BIN
-      : process.env.EM_FFMPEG_BIN;
+      : name === 'ffmpeg'
+        ? process.env.EM_FFMPEG_BIN
+        : process.env.EM_SCRCPY_BIN;
   if (envKey && fs.existsSync(envKey)) return envKey;
 
   const exe = process.platform === 'win32' ? `${name}.exe` : name;
@@ -207,6 +209,61 @@ async function checkAdb(force = false): Promise<{ available: boolean; version: s
     return value;
   }
 }
+
+let cachedScrcpyCheck: {
+  at: number;
+  value: { available: boolean; version: string | null; path: string | null };
+} | null = null;
+
+async function checkScrcpy(force = false): Promise<{ available: boolean; version: string | null; path: string | null }> {
+  if (!force && cachedScrcpyCheck && Date.now() - cachedScrcpyCheck.at < 30_000) {
+    return cachedScrcpyCheck.value;
+  }
+  const bin = resolveToolBinary('scrcpy');
+  try {
+    const { stdout, stderr } = await execFileAsync(bin, ['--version'], { timeout: 2500, windowsHide: true });
+    const firstLine = (stdout || stderr || '').split(/\r?\n/)[0]?.trim() || 'scrcpy detected';
+    const value = { available: true, version: firstLine, path: bin };
+    cachedScrcpyCheck = { at: Date.now(), value };
+    return value;
+  } catch {
+    const value = { available: false, version: null, path: null };
+    cachedScrcpyCheck = { at: Date.now(), value };
+    return value;
+  }
+}
+
+let adbAudioProc: ChildProcess | null = null;
+let adbAudioSerial: string | null = null;
+
+function stopAdbAudioProcess(): boolean {
+  const proc = adbAudioProc;
+  adbAudioProc = null;
+  adbAudioSerial = null;
+  if (!proc) return false;
+  try {
+    proc.stderr?.removeAllListeners();
+    proc.removeAllListeners();
+    if (!proc.killed) {
+      proc.kill('SIGTERM');
+      const timer = setTimeout(() => {
+        try {
+          if (proc.exitCode === null) proc.kill('SIGKILL');
+        } catch {
+          // ignore
+        }
+      }, 400);
+      if (typeof timer.unref === 'function') timer.unref();
+    }
+  } catch {
+    // ignore
+  }
+  return true;
+}
+
+process.once('exit', () => {
+  stopAdbAudioProcess();
+});
 
 function cpuSnapshot() {
   const cpus = os.cpus();
@@ -657,9 +714,10 @@ async function startServer() {
   // Desktop Engine Diagnostics & Automated ADB / Mirror Engine Management
   // ------------------------------------------------------------------
   app.get('/api/desktop/status', requireAuth, async (_req, res) => {
-    const [adb, ffmpegAvailable] = await Promise.all([
+    const [adb, ffmpegAvailable, scrcpy] = await Promise.all([
       checkAdb(),
       checkFfmpeg(),
+      checkScrcpy(),
     ]);
     let connectedDevicesCount = 0;
     let authorizedDevicesCount = 0;
@@ -686,9 +744,9 @@ async function startServer() {
       adbAvailable: adb.available,
       adbVersion: adb.version,
       adbPath: adb.path,
-      scrcpyAvailable: false,
-      scrcpyVersion: null,
-      scrcpyPath: null,
+      scrcpyAvailable: scrcpy.available,
+      scrcpyVersion: scrcpy.version,
+      scrcpyPath: scrcpy.path,
       mirrorEngineAvailable: true,
       mirrorEngineVersion: 'Exclusive Mirror In-App Engine v2.0 (Direct3D 11 / WebGL)',
       ffmpegAvailable,
@@ -751,6 +809,113 @@ async function startServer() {
       inApp: true,
       message: 'Native in-app mirror session initialized inside Exclusive Mirror.',
     });
+  });
+
+  // Phone system audio forwarding over ADB (Android 11+ via scrcpy audio pipeline -> desktop speakers)
+  app.get('/api/adb/audio/status', requireAuth, async (_req, res) => {
+    const scrcpy = await checkScrcpy();
+    res.json({
+      active: Boolean(adbAudioProc && adbAudioProc.exitCode === null),
+      serial: adbAudioSerial,
+      scrcpyAvailable: scrcpy.available,
+    });
+  });
+
+  app.post('/api/adb/audio/start', requireAuth, async (req, res) => {
+    const serial = typeof req.body?.serial === 'string' ? req.body.serial.trim() : '';
+    if (!serial || !SERIAL_REGEX.test(serial)) {
+      res.status(400).json({ ok: false, error: 'Select a valid Android device.' });
+      return;
+    }
+
+    const scrcpy = await checkScrcpy(true);
+    if (!scrcpy.available) {
+      res.status(409).json({
+        ok: false,
+        code: 'SCRCPY_MISSING',
+        error: 'Phone audio forwarding requires scrcpy on your PC. Click "Install Missing Tools" in Settings or use Wireless QR audio.',
+      });
+      return;
+    }
+
+    if (adbAudioProc && adbAudioProc.exitCode === null && adbAudioSerial === serial) {
+      res.json({ ok: true, active: true, serial });
+      return;
+    }
+
+    stopAdbAudioProcess();
+
+    const scrcpyBin = resolveToolBinary('scrcpy');
+    const adbBin = resolveToolBinary('adb');
+    const env = { ...process.env };
+    if (adbBin && adbBin !== 'adb' && fs.existsSync(adbBin)) {
+      env.ADB = adbBin;
+    }
+
+    let stderrBuf = '';
+    const proc = spawn(
+      scrcpyBin,
+      ['-s', serial, '--no-video', '--no-window', '--no-control', '--audio-buffer=30'],
+      {
+        windowsHide: true,
+        stdio: ['ignore', 'ignore', 'pipe'],
+        env,
+      }
+    );
+    adbAudioProc = proc;
+    adbAudioSerial = serial;
+
+    proc.stderr?.on('data', (chunk: Buffer) => {
+      if (stderrBuf.length < 1024) {
+        stderrBuf += chunk.toString('utf8');
+      }
+    });
+
+    await new Promise<void>((resolve) => {
+      let settled = false;
+      const done = () => {
+        if (!settled) {
+          settled = true;
+          resolve();
+        }
+      };
+      const timer = setTimeout(done, 700);
+      proc.once('exit', () => {
+        clearTimeout(timer);
+        done();
+      });
+      proc.once('error', () => {
+        clearTimeout(timer);
+        done();
+      });
+    });
+
+    if (proc.exitCode !== null || adbAudioProc !== proc) {
+      if (adbAudioProc === proc) {
+        adbAudioProc = null;
+        adbAudioSerial = null;
+      }
+      const lower = stderrBuf.toLowerCase();
+      const friendly = lower.includes('android 11') || lower.includes('audio')
+        ? 'Phone audio forwarding requires Android 11+ or an unlocked screen with audio capture allowed.'
+        : stderrBuf.trim().split(/\r?\n/).slice(-1)[0] || 'Could not start phone audio forwarding on this device.';
+      res.status(422).json({ ok: false, active: false, error: friendly });
+      return;
+    }
+
+    proc.on('exit', () => {
+      if (adbAudioProc === proc) {
+        adbAudioProc = null;
+        adbAudioSerial = null;
+      }
+    });
+
+    res.json({ ok: true, active: true, serial });
+  });
+
+  app.post('/api/adb/audio/stop', requireAuth, (_req, res) => {
+    stopAdbAudioProcess();
+    res.json({ ok: true, active: false });
   });
 
   async function checkFfmpeg(): Promise<boolean> {
@@ -1356,8 +1521,9 @@ Write-Host "Open the Exclusive Mirror Pro desktop app and click Start In-App Mir
       return;
     }
 
+    const forceRefresh = req.query.refresh === '1';
     const cacheKey = `${repo}:${includeBeta ? 'beta' : 'stable'}`;
-    if (releaseCache.key === cacheKey && Date.now() - releaseCache.fetchedAt < 5 * 60 * 1000) {
+    if (!forceRefresh && releaseCache.key === cacheKey && Date.now() - releaseCache.fetchedAt < 15 * 1000) {
       res.json(releaseCache.payload);
       return;
     }
@@ -1366,6 +1532,7 @@ Write-Host "Open the Exclusive Mirror Pro desktop app and click Start In-App Mir
       const headers: Record<string, string> = {
         Accept: 'application/vnd.github+json',
         'User-Agent': 'Exclusive-Mirror-Pro-Server',
+        ...(forceRefresh ? { 'Cache-Control': 'no-cache', Pragma: 'no-cache' } : {}),
       };
       const apiUrl = includeBeta
         ? `https://api.github.com/repos/${repo}/releases?per_page=10`
