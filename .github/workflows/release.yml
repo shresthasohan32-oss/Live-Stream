@@ -19,7 +19,7 @@ permissions:
 
 concurrency:
   group: electron-release-${{ github.ref }}
-  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
+  cancel-in-progress: false
 
 jobs:
   prepare:
