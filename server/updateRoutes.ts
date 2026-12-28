@@ -369,14 +369,7 @@ export function registerUpdateRoutes(app: express.Express, deps: UpdateRoutesDep
     const repo = resolveGitHubRepo();
     if (repo) {
       const gh = await fetchGitHubFallbackLatest(repo, channel === 'beta');
-      if (!gh.ok) {
-        res.status(503).json({
-          ok: false,
-          error: gh.error || 'Official update server fallback temporarily unavailable.',
-        });
-        return;
-      }
-      if (!gh.empty && gh.version && isValidSemver(gh.version)) {
+      if (gh.ok && !gh.empty && gh.version && isValidSemver(gh.version)) {
         const updateAvailable = compareSemver(gh.version, installedVersion) > 0;
         const assets = gh.assets || [];
         const matched = assets.find((a) => a.platformKey === platformKey) || assets[0] || null;

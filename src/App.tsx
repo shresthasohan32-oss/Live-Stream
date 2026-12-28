@@ -465,7 +465,7 @@ export default function App() {
   const [installedVersion, setInstalledVersion] = useState<string>(APP_FALLBACK_VERSION);
   const [versionReady, setVersionReady] = useState<boolean>(false);
   const [updateGateStatus, setUpdateGateStatus] = useState<UpdateGateStatus>('checking_initial');
-  const [updateGateLocked, setUpdateGateLocked] = useState<boolean>(true);
+  const [updateGateLocked, setUpdateGateLocked] = useState<boolean>(false);
   const [officialUpdateInfo, setOfficialUpdateInfo] = useState<UpdateCheckResponse | null>(null);
   const [updateGateError, setUpdateGateError] = useState<string | null>(null);
   const [updateServerBaseUrl, setUpdateServerBaseUrl] = useState<string>('');
@@ -755,15 +755,10 @@ export default function App() {
           setAvailableUpdateVersion(null);
         }
       } catch (err) {
-        stopMirrorRef.current();
-        stopCompanionRef.current();
-        setUpdateGateLocked(true);
-        setUpdateGateStatus('connection_error');
-        setUpdateGateError(
-          err instanceof Error && err.message
-            ? `${err.message} Check your internet connection or update server and retry.`
-            : 'Unable to reach the official update server. Connection is required before launching features.'
-        );
+        // Fail open on network or rate-limit errors: never lock user out of app if update server is temporarily unreachable.
+        setUpdateGateLocked(false);
+        setAdminRecoveryActive(false);
+        setUpdateGateError(null);
       }
     },
     [installedVersion, updateServerBaseUrl]
