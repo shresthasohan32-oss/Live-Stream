@@ -10,7 +10,14 @@ import firebaseConfig from '../../firebase-applet-config.json';
 
 export const GOOGLE_SCOPES = ['https://www.googleapis.com/auth/gmail.send'] as const;
 
-const app = getApps().length > 0 ? getApp() : initializeApp(firebaseConfig);
+const browserFirebaseConfig = {
+  ...firebaseConfig,
+  apiKey: import.meta.env.VITE_FIREBASE_API_KEY || firebaseConfig.apiKey,
+};
+const app =
+  getApps().length > 0
+    ? getApp()
+    : initializeApp(browserFirebaseConfig);
 const auth = getAuth(app);
 
 const provider = new GoogleAuthProvider();
