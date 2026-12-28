@@ -1,4 +1,4 @@
-export const APP_FALLBACK_VERSION = '2.0.7';
+export const APP_FALLBACK_VERSION = '2.0.8';
 
 const LAST_SEEN_VERSION_KEY = 'em_last_seen_version';
 const LAST_STARTUP_KEY = 'em_last_startup_metric';
