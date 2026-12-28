@@ -168,8 +168,8 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
         feature: 'Custom Profile Themes',
         requiredPlan: 'STANDARD',
         requiredPlanName: 'STANDARD',
-        requiredPriceNpr: 500,
-        message: 'Custom profile theme accents require the STANDARD plan (NPR 500/mo) or higher.',
+        requiredPriceNpr: 200,
+        message: 'Custom profile theme accents require the STANDARD plan (NPR 200/mo) or higher.',
       });
       return;
     }

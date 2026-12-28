@@ -12,6 +12,14 @@ export interface DesktopUpdaterSupport {
   reason: string;
 }
 
+export interface DesktopPostRestartVerification {
+  verified: boolean;
+  version: string;
+  previousVersion?: string | null;
+  expectedVersion?: string;
+  error?: string;
+}
+
 export interface DesktopVersionInfo {
   ok: boolean;
   version: string;
@@ -19,6 +27,8 @@ export interface DesktopVersionInfo {
   updaterConfigured: boolean;
   updaterSupport?: DesktopUpdaterSupport;
   repository: string | null;
+  updateServerUrl?: string;
+  postRestartVerification?: DesktopPostRestartVerification | null;
   platform: string;
   arch: string;
 }
@@ -31,6 +41,8 @@ export interface DesktopSettingsPayload {
   updaterConfigured: boolean;
   updaterSupport?: DesktopUpdaterSupport;
   repository: string | null;
+  updateServerUrl?: string;
+  postRestartVerification?: DesktopPostRestartVerification | null;
 }
 
 export interface DesktopInfoPayload {
@@ -118,8 +130,24 @@ export interface DesktopBridge {
     error?: string;
   }>;
   downloadUpdate?: () => Promise<{ ok: boolean; unconfigured?: boolean; error?: string }>;
+  downloadOfficialUpdate?: (payload: {
+    version: string;
+    downloadUrl: string;
+    fileName: string;
+    expectedSha256: string;
+    ed25519Signature: string;
+    publicKeyPem: string;
+  }) => Promise<{
+    ok: boolean;
+    version?: string;
+    fileName?: string;
+    sizeBytes?: number;
+    sha256?: string;
+    error?: string;
+  }>;
   setUpdateChannel?: (channel: 'stable' | 'beta') => Promise<{ ok: boolean; channel?: string }>;
   installUpdate: () => Promise<{ ok: boolean; error?: string }>;
+  installOfficialUpdate?: (payload?: { targetVersion?: string }) => Promise<{ ok: boolean; installing?: boolean; error?: string }>;
   retryBackend?: () => Promise<{ ok: boolean; error?: string }>;
   openExternal?: (url: string) => Promise<{ ok: boolean; error?: string }>;
   getCaptureSources?: () => Promise<{
@@ -128,6 +156,19 @@ export interface DesktopBridge {
     error?: string;
   }>;
   setCaptureSource?: (sourceId: string | null) => Promise<{ ok: boolean; sourceId?: string | null; error?: string }>;
+  getNetworkInterfaces?: () => Promise<{
+    ok: boolean;
+    interfaces: Array<{
+      name: string;
+      address: string;
+      netmask: string;
+      cidr: string | null;
+      mac: string;
+      kind: 'wifi' | 'ethernet' | 'tether' | 'vpn' | 'virtual' | 'loopback' | 'unknown';
+      isPrivateLan: boolean;
+      isRoutableLan: boolean;
+    }>;
+  }>;
   onUpdateStatus: (callback: (payload: UpdateStatusPayload) => void) => () => void;
   onDevicesChanged: (callback: (lines: string[]) => void) => () => void;
 }

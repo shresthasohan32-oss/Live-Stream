@@ -14,6 +14,11 @@ import { registerLiveStudioRoutes } from './server/liveRoutes.ts';
 import { registerCompanionRoutesAndWs } from './server/companionSignaling.ts';
 import { attachAdbMirrorWebSocket } from './server/adbStreamWs.ts';
 import { registerReleaseHistoryRoutes } from './server/releaseRoutes.ts';
+import {
+  createVersionEnforcementMiddleware,
+  registerUpdateRoutes,
+} from './server/updateRoutes.ts';
+import { discoverNetworkInterfaces } from './server/networkDiscovery.ts';
 import { DATA_DIR } from './server/dataPaths.ts';
 import {
   REMEMBER_COOKIE_NAME,
@@ -440,6 +445,32 @@ async function startServer() {
     const host = req.headers['x-forwarded-host'] || req.headers.host || `127.0.0.1:${PORT}`;
     return `${String(proto).split(',')[0].trim()}://${String(host).split(',')[0].trim()}`;
   }
+
+  function resolveGitHubRepo(): string | null {
+    const direct = (process.env.GITHUB_REPOSITORY || '').trim();
+    const owner = (process.env.GH_OWNER || '').trim();
+    const repo = (process.env.GH_REPO || '').trim();
+    const candidate = direct || (owner && repo ? `${owner}/${repo}` : 'shresthasohan32-oss/Live-Stream');
+    if (!/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(candidate)) {
+      return null;
+    }
+    return candidate;
+  }
+
+  function resolveAuthUserFromRequest(req: express.Request): PublicUser | null {
+    const { token } = extractAuthToken(req);
+    return getSessionUser(token)?.user || null;
+  }
+
+  // Enforce mandatory Stable version compliance across protected feature API routes
+  app.use(createVersionEnforcementMiddleware());
+
+  registerUpdateRoutes(app, {
+    requireAdmin,
+    resolveAuthUserFromRequest,
+    getAppBaseUrl,
+    resolveGitHubRepo,
+  });
 
   registerAdvancedRoutes(app, {
     requireAuth,
@@ -942,28 +973,17 @@ async function startServer() {
       const usedMem = totalMem - freeMem;
       const cpus = os.cpus();
 
-      const ifaces = os.networkInterfaces();
-      const rawNetworks: Array<{ name: string; address: string; cidr: string | null; internal: boolean }> = [];
-      for (const [name, list] of Object.entries(ifaces)) {
-        if (!list) continue;
-        // Skip clearly virtual loopback / Bluetooth PAN / Hyper-V switch names if redundant
-        if (/loopback/i.test(name)) continue;
-        for (const item of list) {
-          if (item.family !== 'IPv4' || item.internal) continue;
-          const ip = item.address;
-          // Exclude APIPA link-local (169.254.x.x), loopback (127.x.x.x), and CGNAT/unspecified
-          if (ip.startsWith('169.254.') || ip.startsWith('127.') || ip === '0.0.0.0') continue;
-          rawNetworks.push({
-            name,
-            address: ip,
-            cidr: item.cidr || null,
-            internal: item.internal,
-          });
-        }
-      }
-      const lanScore = (addr: string) =>
-        addr.startsWith('192.168.') ? 3 : addr.startsWith('10.') ? 2 : /^172\.(1[6-9]|2\d|3[01])\./.test(addr) ? 1 : 0;
-      const networks = rawNetworks.sort((a, b) => lanScore(b.address) - lanScore(a.address));
+      const netSnapshot = discoverNetworkInterfaces();
+      const networks = netSnapshot.interfaces.map((iface) => ({
+        name: iface.name,
+        address: iface.address,
+        cidr: iface.cidr,
+        internal: false,
+        kind: iface.kind,
+        isPrivateLan: iface.isPrivateLan,
+        isRoutableLan: iface.isRoutableLan,
+        subnetPrefix: iface.subnetPrefix,
+      }));
 
       res.json({
         timestamp: new Date().toISOString(),
@@ -983,6 +1003,9 @@ async function startServer() {
           usagePercent: Math.round((usedMem / totalMem) * 1000) / 10,
         },
         networks,
+        networkDiagnostic: netSnapshot.diagnostic,
+        networkRemediation: netSnapshot.remediationSteps,
+        hasActiveLan: netSnapshot.hasActiveLan,
         adb,
         gpuNote: 'Discrete GPU utilization is exposed only by native Windows DXGI/NVML counters.',
       });
@@ -1491,17 +1514,6 @@ Write-Host "Open the Exclusive Mirror Pro desktop app and click Start In-App Mir
     fetchedAt: 0,
     payload: {},
   };
-
-  function resolveGitHubRepo(): string | null {
-    const direct = (process.env.GITHUB_REPOSITORY || '').trim();
-    const owner = (process.env.GH_OWNER || '').trim();
-    const repo = (process.env.GH_REPO || '').trim();
-    const candidate = direct || (owner && repo ? `${owner}/${repo}` : 'shresthasohan32-oss/Live-Stream');
-    if (!/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(candidate)) {
-      return null;
-    }
-    return candidate;
-  }
 
   registerReleaseHistoryRoutes(app, resolveGitHubRepo);
 

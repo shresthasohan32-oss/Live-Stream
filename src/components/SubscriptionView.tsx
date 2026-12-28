@@ -55,35 +55,13 @@ const FALLBACK_METHODS: PaymentMethodOption[] = [
   {
     id: 'esewa',
     label: 'eSewa',
-    subtitle: 'Digital Wallet QR',
-    merchantName: 'Susma Kumari Shrestha',
-    accountId: '9804202225',
-    qrImageUrl: '/assets/aistudio/IMG-20261223-WA0002_ba09a5fa.jpg',
+    subtitle: 'eSewa QR',
+    merchantName: '',
+    accountId: '',
+    qrImageUrl: '/assets/esewa-qr-only.png',
     apiConfigured: false,
     mode: 'static_qr',
-    instructions: 'Scan with the eSewa app and enter your Order ID in remarks.',
-  },
-  {
-    id: 'khalti',
-    label: 'Khalti',
-    subtitle: 'Khalti by IME QR',
-    merchantName: 'Sohan shrestha',
-    accountId: '9804202225',
-    qrImageUrl: '/assets/aistudio/IMG-20261223-WA0001_d30c46e5.jpg',
-    apiConfigured: false,
-    mode: 'static_qr',
-    instructions: 'Scan with the Khalti app and enter your Order ID in remarks.',
-  },
-  {
-    id: 'bank',
-    label: 'Bank',
-    subtitle: 'Prime Commercial Bank',
-    merchantName: 'Prime Commercial Bank Ltd.',
-    accountId: 'Mobile Banking QR',
-    qrImageUrl: '/assets/aistudio/IMG-20261223-WA0003_7816ceaf.jpg',
-    apiConfigured: false,
-    mode: 'static_qr',
-    instructions: 'Scan with any NepalPay or mobile banking app and enter your Order ID in remarks.',
+    instructions: '',
   },
 ];
 
@@ -453,7 +431,7 @@ export const SubscriptionView: React.FC<SubscriptionViewProps> = ({
         payment,
         plan: data.plan as PlanDefinition,
         method,
-        esewaForm: null,
+        esewaForm: data.esewaForm || null,
       });
       setNowTs(Date.now());
     } catch {
@@ -627,7 +605,7 @@ export const SubscriptionView: React.FC<SubscriptionViewProps> = ({
             <p className="mt-0.5 text-xs text-[#94A3B8]">
               {subscription?.expiresAt
                 ? `Active through ${new Date(subscription.expiresAt).toLocaleDateString()}`
-                : 'Free plan. Upgrade anytime using eSewa, Khalti, or Bank QR.'}
+                : 'Free plan. Upgrade anytime using eSewa QR.'}
             </p>
           </div>
         </div>
@@ -767,37 +745,14 @@ export const SubscriptionView: React.FC<SubscriptionViewProps> = ({
         })}
       </div>
 
-      {/* Accepted QR Payment Methods Showcase (All 3 Uploaded QR Photos) */}
-      <div className="rounded-xl bg-[#081322] p-5 panel-border space-y-4">
-        <div className="flex items-center gap-2">
-          <QrCode className="h-4 w-4 text-emerald-400" />
-          <h3 className="text-sm font-semibold text-white">Accepted Payment QRs (NPR)</h3>
-        </div>
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-          {paymentMethods.map((m) => (
-            <div
-              key={m.id}
-              className="rounded-xl bg-[#050B16] p-3.5 panel-border flex items-center gap-3.5"
-            >
-              <img
-                src={m.qrImageUrl}
-                alt={`${m.label} QR code`}
-                className="h-20 w-20 rounded-lg border border-white/10 object-cover bg-white shrink-0"
-              />
-              <div className="min-w-0 space-y-1 text-xs">
-                <div className="flex items-center gap-1.5">
-                  {m.id === 'bank' ? (
-                    <Building2 className="h-3.5 w-3.5 text-sky-400 shrink-0" />
-                  ) : (
-                    <Wallet className={`h-3.5 w-3.5 shrink-0 ${m.id === 'khalti' ? 'text-sky-400' : 'text-emerald-400'}`} />
-                  )}
-                  <span className="font-semibold text-white">{m.label}</span>
-                </div>
-                <p className="text-[#CBD5E1] truncate">{m.merchantName}</p>
-                <p className="font-mono text-[11px] text-[#94A3B8] truncate">{m.accountId}</p>
-              </div>
-            </div>
-          ))}
+      {/* eSewa QR Showcase (Pure QR Only) */}
+      <div className="rounded-xl bg-[#081322] p-5 panel-border flex justify-center">
+        <div className="rounded-xl bg-white p-3 border border-white/10">
+          <img
+            src="/assets/esewa-qr-only.png"
+            alt="eSewa QR"
+            className="h-44 w-44 object-contain block"
+          />
         </div>
       </div>
 
@@ -903,46 +858,14 @@ export const SubscriptionView: React.FC<SubscriptionViewProps> = ({
 
             {!activeOrder ? (
               <div className="space-y-4 text-xs">
-                {/* 3 Payment Method Selector */}
-                <div className="grid grid-cols-3 gap-2.5">
-                  {paymentMethods.map((m) => {
-                    const active = selectedProvider === m.id;
-                    return (
-                      <button
-                        key={m.id}
-                        type="button"
-                        onClick={() => {
-                          setSelectedProvider(m.id);
-                          setCheckoutError(null);
-                        }}
-                        className={`rounded-xl p-3 text-left transition cursor-pointer ${
-                          active
-                            ? m.id === 'khalti'
-                              ? 'bg-sky-500/15 border border-sky-400/50 text-white'
-                              : m.id === 'bank'
-                                ? 'bg-sky-500/15 border border-sky-500/50 text-white'
-                                : 'bg-emerald-500/15 border border-emerald-500/50 text-white'
-                            : 'bg-[#050B16] panel-border text-[#94A3B8] hover:text-white'
-                        }`}
-                      >
-                        <p className="font-semibold text-sm">{m.label}</p>
-                        <p className="text-[11px] opacity-80 truncate">{m.subtitle}</p>
-                      </button>
-                    );
-                  })}
-                </div>
-
-                {/* Selected QR Preview */}
-                <div className="flex flex-wrap items-center gap-4 rounded-xl bg-[#050B16] p-4 panel-border">
-                  <img
-                    src={previewMethod.qrImageUrl}
-                    alt={`${previewMethod.label} QR`}
-                    className="h-24 w-24 rounded-lg border border-white/10 object-cover bg-white shrink-0"
-                  />
-                  <div className="space-y-1 min-w-0 flex-1">
-                    <p className="font-semibold text-white text-sm">{previewMethod.label} QR</p>
-                    <p className="text-[#CBD5E1]">{previewMethod.merchantName}</p>
-                    <p className="font-mono text-[#94A3B8]">{previewMethod.accountId}</p>
+                {/* Pure Cropped eSewa QR Only */}
+                <div className="flex justify-center rounded-xl bg-[#050B16] p-4 panel-border">
+                  <div className="rounded-xl bg-white p-2.5 border border-white/10">
+                    <img
+                      src="/assets/esewa-qr-only.png"
+                      alt="eSewa QR"
+                      className="h-44 w-44 object-contain block"
+                    />
                   </div>
                 </div>
 
@@ -1006,19 +929,14 @@ export const SubscriptionView: React.FC<SubscriptionViewProps> = ({
               </div>
             ) : (
               <div className="grid grid-cols-1 md:grid-cols-12 gap-5 text-xs">
-                {/* Left: Full QR Image */}
-                <div className="md:col-span-5 flex flex-col items-center gap-3 rounded-xl bg-[#050B16] p-4 panel-border">
-                  <div className="w-full rounded-xl overflow-hidden border border-white/10 bg-white">
+                {/* Left: Pure Cropped eSewa QR Only */}
+                <div className="md:col-span-5 flex flex-col items-center justify-center rounded-xl bg-[#050B16] p-4 panel-border">
+                  <div className="w-full max-w-[260px] rounded-xl overflow-hidden border border-white/10 bg-white p-2">
                     <img
-                      src={activeOrder.method.qrImageUrl}
-                      alt={`${activeOrder.method.label} QR code`}
+                      src="/assets/esewa-qr-only.png"
+                      alt="eSewa QR"
                       className="w-full h-auto object-contain block"
                     />
-                  </div>
-                  <div className="w-full text-center space-y-0.5">
-                    <p className="font-semibold text-white">{activeOrder.method.merchantName}</p>
-                    <p className="font-mono text-[#94A3B8]">{activeOrder.method.accountId}</p>
-                    <p className="text-[11px] text-[#64748B]">{activeOrder.method.instructions}</p>
                   </div>
                 </div>
 

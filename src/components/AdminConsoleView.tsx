@@ -7,6 +7,7 @@ import {
   Gift,
   LifeBuoy,
   Loader2,
+  RefreshCw,
   RotateCcw,
   Search,
   Settings2,
@@ -17,6 +18,7 @@ import {
   Users,
   X,
 } from 'lucide-react';
+import { AdminUpdatesPanel } from './AdminUpdatesPanel';
 import type {
   AuthUser,
   PaymentRecord,
@@ -39,7 +41,8 @@ type AdminTab =
   | 'promos'
   | 'support'
   | 'logs'
-  | 'security';
+  | 'security'
+  | 'updates';
 
 interface AdminUserRow extends AuthUser {
   subscription: UserSubscription;
@@ -49,6 +52,7 @@ interface AdminConsoleViewProps {
   authFetch: (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
   onNotify: (msg: string, tone?: 'info' | 'success' | 'error') => void;
   onPolicyUpdated: () => Promise<void>;
+  initialTab?: AdminTab;
 }
 
 const PAYMENT_FILTER_OPTIONS: Array<'all' | PaymentStatus> = [
@@ -74,8 +78,15 @@ export const AdminConsoleView: React.FC<AdminConsoleViewProps> = ({
   authFetch,
   onNotify,
   onPolicyUpdated,
+  initialTab,
 }) => {
-  const [tab, setTab] = useState<AdminTab>('overview');
+  const [tab, setTab] = useState<AdminTab>(initialTab ?? 'overview');
+
+  useEffect(() => {
+    if (initialTab) {
+      setTab(initialTab);
+    }
+  }, [initialTab]);
   const [loading, setLoading] = useState(true);
   const [stats, setStats] = useState<Record<string, number>>({});
   const [policy, setPolicy] = useState({
@@ -373,6 +384,7 @@ export const AdminConsoleView: React.FC<AdminConsoleViewProps> = ({
     { id: 'support', label: 'Support', icon: <LifeBuoy className="h-3.5 w-3.5" /> },
     { id: 'logs', label: 'Audit Logs', icon: <FileText className="h-3.5 w-3.5" /> },
     { id: 'security', label: 'Security', icon: <Shield className="h-3.5 w-3.5" /> },
+    { id: 'updates', label: 'Updates & Releases', icon: <RefreshCw className="h-3.5 w-3.5" /> },
   ];
 
   return (
@@ -935,6 +947,14 @@ export const AdminConsoleView: React.FC<AdminConsoleViewProps> = ({
                 />
               </label>
             </div>
+          )}
+
+          {tab === 'updates' && (
+            <AdminUpdatesPanel
+              authFetch={authFetch}
+              onNotify={onNotify}
+              onPolicyUpdated={onPolicyUpdated}
+            />
           )}
         </>
       )}

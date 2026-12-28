@@ -2,6 +2,8 @@ const { app, BrowserWindow, desktopCapturer, ipcMain, session, shell } = require
 const { autoUpdater } = require('electron-updater');
 const path = require('path');
 const fs = require('fs');
+const os = require('os');
+const crypto = require('crypto');
 const net = require('net');
 const { spawn, execFile } = require('child_process');
 const { promisify } = require('util');
@@ -10,8 +12,12 @@ const execFileAsync = promisify(execFile);
 
 const TOOLS_DIR = path.join(app.getPath('userData'), 'tools');
 const USER_DATA_STORE_DIR = path.join(app.getPath('userData'), 'data');
+const UPDATE_STAGING_DIR = path.join(app.getPath('userData'), 'update-staging');
+const UPDATE_STATE_PATH = path.join(app.getPath('userData'), 'update-install-state.json');
 const SETTINGS_PATH = path.join(app.getPath('userData'), 'desktop-settings.json');
 const REPO_PATTERN = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
+let pendingVerifiedInstaller = null;
+let postRestartVerificationResult = null;
 
 let mainWindow = null;
 let splashWindow = null;
@@ -486,6 +492,119 @@ function sendUpdateStatus(payload) {
   }
 }
 
+function isLoopbackHost(hostname) {
+  const h = String(hostname || '').toLowerCase();
+  return h === 'localhost' || h === '127.0.0.1' || h === '::1' || h === '[::1]';
+}
+
+function resolveOfficialUpdateServerUrl() {
+  const envUrl = (process.env.UPDATE_SERVER_URL || process.env.EM_UPDATE_SERVER_URL || '').trim().replace(/\/+$/, '');
+  if (envUrl) {
+    try {
+      const parsed = new URL(envUrl);
+      if (parsed.protocol === 'https:' || isLoopbackHost(parsed.hostname)) {
+        return parsed.toString().replace(/\/+$/, '');
+      }
+    } catch {
+      // Ignore malformed override
+    }
+  }
+  return appUrl;
+}
+
+function resolveSafeOfficialDownloadUrl(rawUrl) {
+  const officialBase = resolveOfficialUpdateServerUrl();
+  if (!rawUrl || typeof rawUrl !== 'string') return null;
+  try {
+    const resolved = rawUrl.startsWith('/') ? new URL(rawUrl, officialBase) : new URL(rawUrl);
+    if (resolved.protocol !== 'https:' && !isLoopbackHost(resolved.hostname)) {
+      return null;
+    }
+    const baseOrigin = new URL(officialBase).origin;
+    const isGitHubRelease = resolved.hostname === 'github.com' || resolved.hostname.endsWith('.githubusercontent.com');
+    if (resolved.origin !== baseOrigin && !isGitHubRelease) {
+      return null;
+    }
+    return resolved.toString();
+  } catch {
+    return null;
+  }
+}
+
+function readUpdateInstallState() {
+  try {
+    if (!fs.existsSync(UPDATE_STATE_PATH)) return null;
+    return JSON.parse(fs.readFileSync(UPDATE_STATE_PATH, 'utf8'));
+  } catch {
+    return null;
+  }
+}
+
+function writeUpdateInstallState(state) {
+  try {
+    fs.mkdirSync(path.dirname(UPDATE_STATE_PATH), { recursive: true });
+    fs.writeFileSync(UPDATE_STATE_PATH, JSON.stringify(state, null, 2), 'utf8');
+  } catch {
+    // ignore state write error
+  }
+}
+
+function clearUpdateInstallState() {
+  try {
+    if (fs.existsSync(UPDATE_STATE_PATH)) fs.unlinkSync(UPDATE_STATE_PATH);
+  } catch {
+    // ignore
+  }
+}
+
+function evaluatePostUpdateLaunchVerification() {
+  const state = readUpdateInstallState();
+  if (!state || !state.pendingTargetVersion) return null;
+  const installed = String(app.getVersion() || '').replace(/^v/i, '');
+  const target = String(state.pendingTargetVersion || '').replace(/^v/i, '');
+  clearUpdateInstallState();
+  if (state.stagedPath && fs.existsSync(state.stagedPath)) {
+    try {
+      fs.unlinkSync(state.stagedPath);
+    } catch {
+      // ignore cleanup
+    }
+  }
+  if (installed === target) {
+    return { verified: true, version: installed, previousVersion: state.previousVersion || null };
+  }
+  return {
+    verified: false,
+    version: installed,
+    expectedVersion: target,
+    error: `Expected v${target} after restart, but v${installed} is still running. Previous build remains intact—retry installation.`,
+  };
+}
+
+async function computeFileSha256(filePath) {
+  return new Promise((resolve, reject) => {
+    const hash = crypto.createHash('sha256');
+    const stream = fs.createReadStream(filePath);
+    stream.on('data', (chunk) => hash.update(chunk));
+    stream.on('end', () => resolve(hash.digest('hex')));
+    stream.on('error', reject);
+  });
+}
+
+function verifyEd25519DigestSignature(sha256Hex, signatureBase64, publicKeyPem) {
+  try {
+    const pubKey = crypto.createPublicKey(publicKeyPem);
+    return crypto.verify(
+      null,
+      Buffer.from(sha256Hex.toLowerCase(), 'utf8'),
+      pubKey,
+      Buffer.from(signatureBase64, 'base64')
+    );
+  } catch {
+    return false;
+  }
+}
+
 function configureAutoUpdater() {
   // Notify-first policy: background checks detect updates without silently downloading installers.
   autoUpdater.autoDownload = false;
@@ -650,6 +769,8 @@ handleTrusted('em:get-app-version', () => ({
   updaterConfigured: isUpdaterConfigured(),
   updaterSupport: getUpdaterSupport(),
   repository: resolveConfiguredRepo(),
+  updateServerUrl: resolveOfficialUpdateServerUrl(),
+  postRestartVerification: postRestartVerificationResult,
   platform: process.platform,
   arch: process.arch,
 }));
@@ -661,6 +782,8 @@ handleTrusted('em:get-desktop-settings', () => ({
   updaterConfigured: isUpdaterConfigured(),
   updaterSupport: getUpdaterSupport(),
   repository: resolveConfiguredRepo(),
+  updateServerUrl: resolveOfficialUpdateServerUrl(),
+  postRestartVerification: postRestartVerificationResult,
 }));
 
 handleTrusted('em:set-auto-updates', (_event, enabled) => {
@@ -759,6 +882,237 @@ handleTrusted('em:install-update', () => {
   } catch (err) {
     isQuitting = false;
     return { ok: false, error: err instanceof Error ? err.message : 'Install failed.' };
+  }
+});
+
+handleTrusted('em:download-official-update', async (_event, payload = {}) => {
+  const version = typeof payload.version === 'string' ? payload.version.replace(/^v/i, '').trim() : '';
+  const safeUrl = resolveSafeOfficialDownloadUrl(payload.downloadUrl);
+  const rawName = typeof payload.fileName === 'string' ? path.basename(payload.fileName) : `Exclusive-Mirror-${version || 'update'}.bin`;
+  const safeName = rawName.replace(/[^a-zA-Z0-9._\-]/g, '_') || 'update-installer.bin';
+  const expectedSha256 = typeof payload.expectedSha256 === 'string' ? payload.expectedSha256.trim().toLowerCase() : '';
+  const ed25519Signature = typeof payload.ed25519Signature === 'string' ? payload.ed25519Signature.trim() : '';
+  const publicKeyPem = typeof payload.publicKeyPem === 'string' ? payload.publicKeyPem.trim() : '';
+
+  if (!safeUrl) {
+    const err = 'Rejected update package: download URL must use HTTPS and originate from the official update server.';
+    sendUpdateStatus({ status: 'error', error: err });
+    return { ok: false, error: err };
+  }
+  if (!expectedSha256 || !ed25519Signature || !publicKeyPem) {
+    const err = 'Rejected update package: missing SHA-256 digest or Ed25519 digital signature.';
+    sendUpdateStatus({ status: 'error', error: err });
+    return { ok: false, error: err };
+  }
+
+  fs.mkdirSync(UPDATE_STAGING_DIR, { recursive: true });
+  const partPath = path.join(UPDATE_STAGING_DIR, `${safeName}.${Date.now()}.part`);
+  const verifiedPath = path.join(UPDATE_STAGING_DIR, safeName);
+  pendingVerifiedInstaller = null;
+
+  try {
+    const response = await fetch(safeUrl, {
+      cache: 'no-store',
+      headers: { 'Cache-Control': 'no-cache' },
+    });
+    if (!response.ok || !response.body) {
+      throw new Error(`Official update server returned HTTP ${response.status}.`);
+    }
+
+    const total = Number(response.headers.get('content-length')) || 0;
+    const hash = crypto.createHash('sha256');
+    const outStream = fs.createWriteStream(partPath);
+    const reader = response.body.getReader();
+
+    let transferred = 0;
+    const startedAt = Date.now();
+    let lastEmitAt = 0;
+
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (value && value.byteLength > 0) {
+        const buf = Buffer.from(value);
+        hash.update(buf);
+        outStream.write(buf);
+        transferred += buf.byteLength;
+        const now = Date.now();
+        if (now - lastEmitAt >= 90) {
+          lastEmitAt = now;
+          const elapsedSec = Math.max(0.1, (now - startedAt) / 1000);
+          const percent = total > 0 ? Math.min(99, Math.round((transferred / total) * 100)) : 50;
+          sendUpdateStatus({
+            status: 'progress',
+            progress: {
+              percent,
+              transferred,
+              total,
+              bytesPerSecond: Math.round(transferred / elapsedSec),
+            },
+          });
+        }
+      }
+    }
+
+    await new Promise((resolve, reject) => {
+      outStream.on('finish', resolve);
+      outStream.on('error', reject);
+      outStream.end();
+    });
+
+    sendUpdateStatus({ status: 'verifying' });
+    const actualSha256 = hash.digest('hex').toLowerCase();
+    const shaMatch = actualSha256 === expectedSha256;
+    const sigOk = verifyEd25519DigestSignature(actualSha256, ed25519Signature, publicKeyPem);
+
+    if (!shaMatch || !sigOk) {
+      try {
+        if (fs.existsSync(partPath)) fs.unlinkSync(partPath);
+      } catch {
+        // ignore cleanup
+      }
+      const reason = !shaMatch
+        ? 'SHA-256 integrity mismatch: update package corrupted or modified. Rolled back safely.'
+        : 'Ed25519 digital signature invalid: unauthorized package rejected.';
+      sendUpdateStatus({ status: 'error', error: reason });
+      return { ok: false, error: reason };
+    }
+
+    if (fs.existsSync(verifiedPath)) {
+      fs.unlinkSync(verifiedPath);
+    }
+    fs.renameSync(partPath, verifiedPath);
+
+    pendingVerifiedInstaller = {
+      version,
+      filePath: verifiedPath,
+      fileName: safeName,
+      sizeBytes: transferred,
+      sha256: actualSha256,
+      ed25519Signature,
+      publicKeyPem,
+    };
+
+    sendUpdateStatus({
+      status: 'downloaded',
+      info: {
+        version,
+        fileName: safeName,
+        sizeBytes: transferred,
+      },
+    });
+    return {
+      ok: true,
+      version,
+      fileName: safeName,
+      sizeBytes: transferred,
+      sha256: actualSha256,
+    };
+  } catch (err) {
+    try {
+      if (fs.existsSync(partPath)) fs.unlinkSync(partPath);
+    } catch {
+      // ignore cleanup
+    }
+    const msg = err instanceof Error ? err.message : 'Official update download failed.';
+    sendUpdateStatus({ status: 'error', error: msg });
+    return { ok: false, error: msg };
+  }
+});
+
+handleTrusted('em:install-official-update', async (_event, payload = {}) => {
+  const candidate = pendingVerifiedInstaller;
+  if (!candidate || !fs.existsSync(candidate.filePath)) {
+    return { ok: false, error: 'No verified update package is staged. Download the update again.' };
+  }
+
+  try {
+    const actualSha = await computeFileSha256(candidate.filePath);
+    const sigValid = verifyEd25519DigestSignature(
+      actualSha,
+      candidate.ed25519Signature,
+      candidate.publicKeyPem
+    );
+    if (actualSha.toLowerCase() !== candidate.sha256.toLowerCase() || !sigValid) {
+      try {
+        fs.unlinkSync(candidate.filePath);
+      } catch {
+        // ignore
+      }
+      pendingVerifiedInstaller = null;
+      return {
+        ok: false,
+        error: 'Staged installer failed pre-install verification and was removed safely.',
+      };
+    }
+
+    const targetVersion = String(payload.targetVersion || candidate.version || '').replace(/^v/i, '');
+    writeUpdateInstallState({
+      pendingTargetVersion: targetVersion,
+      previousVersion: app.getVersion(),
+      stagedPath: candidate.filePath,
+      attemptedAt: new Date().toISOString(),
+    });
+
+    isQuitting = true;
+    if (adbWatchTimer) {
+      clearInterval(adbWatchTimer);
+      adbWatchTimer = null;
+    }
+    stopBackend();
+
+    const lower = candidate.fileName.toLowerCase();
+    if (process.platform === 'win32') {
+      if (lower.endsWith('.msi')) {
+        spawn('msiexec', ['/i', candidate.filePath, '/passive', '/norestart'], {
+          detached: true,
+          stdio: 'ignore',
+        }).unref();
+      } else if (lower.endsWith('.exe')) {
+        spawn(candidate.filePath, ['/S'], {
+          detached: true,
+          stdio: 'ignore',
+        }).unref();
+      } else {
+        await shell.openPath(candidate.filePath);
+      }
+      setTimeout(() => {
+        app.relaunch();
+        app.exit(0);
+      }, 450);
+      return { ok: true, installing: true };
+    }
+
+    if (process.platform === 'linux' && lower.endsWith('.appimage') && process.env.APPIMAGE) {
+      fs.chmodSync(candidate.filePath, 0o755);
+      const targetAppImage = process.env.APPIMAGE;
+      const backupPath = `${targetAppImage}.bak`;
+      try {
+        if (fs.existsSync(targetAppImage)) fs.copyFileSync(targetAppImage, backupPath);
+        fs.copyFileSync(candidate.filePath, targetAppImage);
+        fs.chmodSync(targetAppImage, 0o755);
+      } catch (swapErr) {
+        if (fs.existsSync(backupPath)) fs.copyFileSync(backupPath, targetAppImage);
+        throw swapErr;
+      }
+      app.relaunch();
+      app.exit(0);
+      return { ok: true, installing: true };
+    }
+
+    await shell.openPath(candidate.filePath);
+    setTimeout(() => {
+      app.relaunch();
+      app.exit(0);
+    }, 500);
+    return { ok: true, installing: true };
+  } catch (err) {
+    isQuitting = false;
+    clearUpdateInstallState();
+    return {
+      ok: false,
+      error: err instanceof Error ? err.message : 'Installation failed. User settings preserved and rolled back cleanly.',
+    };
   }
 });
 
@@ -993,20 +1347,155 @@ handleTrusted('em:set-capture-source', (_event, sourceId) => {
   return { ok: true, sourceId: selectedDisplaySourceId };
 });
 
-handleTrusted('em:launch-scrcpy', async () => ({
-  ok: true,
-  message: 'In-app mirror session launched inside Exclusive Mirror Pro.',
-}));
+let activeNativeScrcpyProc = null;
+
+handleTrusted('em:launch-scrcpy', async (_event, options = {}) => {
+  const scrcpyBin = resolveBinary('scrcpy');
+  const adbBin = resolveBinary('adb');
+  const serial = typeof options?.serial === 'string' ? options.serial.trim() : '';
+  if (serial && !/^[A-Za-z0-9.:_\-]{3,128}$/.test(serial)) {
+    return { ok: false, error: 'Invalid device serial.' };
+  }
+  const hasScrcpy = fs.existsSync(scrcpyBin) || (await checkBinary('scrcpy', ['--version'])).available;
+  if (!hasScrcpy) {
+    return {
+      ok: false,
+      code: 'SCRCPY_MISSING',
+      error: 'Native scrcpy is not installed yet. Click "Install Missing Tools" in Settings to enable 60–120 FPS hardware mirroring.',
+    };
+  }
+
+  if (activeNativeScrcpyProc && activeNativeScrcpyProc.exitCode === null) {
+    try {
+      activeNativeScrcpyProc.kill('SIGTERM');
+    } catch {
+      // ignore
+    }
+    activeNativeScrcpyProc = null;
+  }
+
+  const maxSize = Math.max(480, Math.min(3840, Number(options?.maxSize) || 1920));
+  const maxFps = Math.max(15, Math.min(120, Number(options?.fps) || 60));
+  const bitrateMbps = Math.max(1, Math.min(80, Number(options?.bitrateMbps) || 12));
+  const codec = options?.codec === 'h265' || options?.codec === 'hevc' ? 'h265' : 'h264';
+  const audioEnabled = options?.audio !== false;
+  const audioBufferMs = Math.max(15, Math.min(100, Number(options?.audioBufferMs) || 20));
+  const videoBufferMs = Math.max(0, Math.min(60, Number(options?.videoBufferMs) || 0));
+
+  const args = [
+    ...(serial ? ['-s', serial] : []),
+    `--video-codec=${codec}`,
+    `--max-size=${maxSize}`,
+    `--max-fps=${maxFps}`,
+    `--video-bit-rate=${bitrateMbps}M`,
+    `--video-buffer=${videoBufferMs}`,
+    '--stay-awake',
+    '--window-title=Exclusive Mirror Native Engine (60+ FPS)',
+    ...(process.platform === 'win32' ? ['--render-driver=direct3d'] : []),
+    ...(audioEnabled ? [`--audio-buffer=${audioBufferMs}`] : ['--no-audio']),
+    ...(options?.turnScreenOff ? ['--turn-screen-off'] : []),
+  ];
+
+  const env = { ...process.env };
+  if (adbBin && adbBin !== 'adb' && fs.existsSync(adbBin)) {
+    env.ADB = adbBin;
+  }
+
+  try {
+    const proc = spawn(scrcpyBin, args, {
+      windowsHide: false,
+      stdio: ['ignore', 'ignore', 'pipe'],
+      env,
+    });
+    activeNativeScrcpyProc = proc;
+    let errBuf = '';
+    proc.stderr?.on('data', (chunk) => {
+      if (errBuf.length < 1024) errBuf += chunk.toString('utf8');
+    });
+    proc.on('exit', () => {
+      if (activeNativeScrcpyProc === proc) activeNativeScrcpyProc = null;
+    });
+
+    await new Promise((resolve) => {
+      const t = setTimeout(resolve, 450);
+      proc.once('exit', () => {
+        clearTimeout(t);
+        resolve();
+      });
+      proc.once('error', () => {
+        clearTimeout(t);
+        resolve();
+      });
+    });
+
+    if (proc.exitCode !== null && proc.exitCode !== 0) {
+      return {
+        ok: false,
+        error: errBuf.trim().split(/\r?\n/).slice(-1)[0] || 'Native scrcpy exited unexpectedly.',
+      };
+    }
+
+    return {
+      ok: true,
+      pid: proc.pid,
+      args,
+      message: `Native scrcpy engine started (${codec.toUpperCase()} · ${maxSize}px · ${maxFps} FPS · ${bitrateMbps}M).`,
+    };
+  } catch (err) {
+    return {
+      ok: false,
+      error: err instanceof Error ? err.message : 'Unable to launch native scrcpy.',
+    };
+  }
+});
+
+handleTrusted('em:stop-scrcpy', async () => {
+  if (activeNativeScrcpyProc && activeNativeScrcpyProc.exitCode === null) {
+    try {
+      activeNativeScrcpyProc.kill('SIGTERM');
+    } catch {
+      // ignore
+    }
+    activeNativeScrcpyProc = null;
+    return { ok: true, stopped: true };
+  }
+  return { ok: true, stopped: false };
+});
+
+handleTrusted('em:network-interfaces', async () => {
+  const raw = os.networkInterfaces();
+  const list = [];
+  for (const [name, entries] of Object.entries(raw)) {
+    if (!entries) continue;
+    for (const item of entries) {
+      if (item.family !== 'IPv4' || item.internal) continue;
+      if (!item.address || item.address.startsWith('127.') || item.address.startsWith('169.254.')) continue;
+      const lower = name.toLowerCase();
+      const kind = /wi-?fi|wlan|wireless/i.test(lower)
+        ? 'wifi'
+        : /eth|enp|eno|ens|ethernet/i.test(lower)
+          ? 'ethernet'
+          : /tun|tap|wg|vpn|tailscale|zerotier/i.test(lower)
+            ? 'vpn'
+            : /hyper-v|wsl|veth|docker|vmnet|vbox|virtual/i.test(lower)
+              ? 'virtual'
+              : 'unknown';
+      list.push({ name, address: item.address, netmask: item.netmask, cidr: item.cidr || null, kind });
+    }
+  }
+  return { ok: true, interfaces: list };
+});
 
 app.whenReady().then(async () => {
+  const ALLOWED_PERMS = ['usb', 'hid', 'bluetooth', 'media', 'display-capture', 'clipboard-read'];
   session.defaultSession.setPermissionCheckHandler((_webContents, permission) => {
-    return ['usb', 'hid', 'media', 'display-capture', 'clipboard-read'].includes(permission);
+    return ALLOWED_PERMS.includes(permission);
   });
   session.defaultSession.setPermissionRequestHandler((_webContents, permission, callback) => {
-    callback(['usb', 'hid', 'media', 'display-capture', 'clipboard-read'].includes(permission));
+    callback(ALLOWED_PERMS.includes(permission));
   });
   session.defaultSession.setDevicePermissionHandler((details) => {
-    return details.deviceType === 'usb' || details.deviceType === 'hid';
+    return details.deviceType === 'usb' || details.deviceType === 'hid' || details.deviceType === 'bluetooth';
   });
   if (typeof session.defaultSession.setDisplayMediaRequestHandler === 'function') {
     session.defaultSession.setDisplayMediaRequestHandler(
@@ -1040,6 +1529,8 @@ app.whenReady().then(async () => {
 
   fs.mkdirSync(TOOLS_DIR, { recursive: true });
   fs.mkdirSync(USER_DATA_STORE_DIR, { recursive: true });
+  fs.mkdirSync(UPDATE_STAGING_DIR, { recursive: true });
+  postRestartVerificationResult = evaluatePostUpdateLaunchVerification();
   createSplashWindow();
   await startAdbServer();
   await createWindow();

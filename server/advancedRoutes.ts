@@ -57,6 +57,7 @@ import {
   findRequiredPlanForFeature,
   getEffectiveEntitlements,
   getEsewaGatewayStatus,
+  getEsewaServerCredentials,
   getKhaltiGatewayStatus,
   getOrCreateEsewaOrder,
   getPaymentById,
@@ -88,6 +89,7 @@ import {
   updatePlanDefinition,
   updateSupportTicket,
   upsertPromo,
+  verifyEsewaCallbackSignature,
   type PlanEntitlements,
   type PlanId,
 } from './platformStore.ts';
@@ -226,8 +228,8 @@ export function registerAdvancedRoutes(app: express.Express, deps: RouteDeps): v
       res.status(400).json({ error: 'Name must contain letters only (at least 2 letters, no numbers or symbols).' });
       return;
     }
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-      res.status(400).json({ error: 'Enter a valid email address (@gmail.com recommended).' });
+    if (!/^[a-z0-9._%+-]+@gmail\.com$/i.test(email)) {
+      res.status(400).json({ error: 'Please use a valid @gmail.com email address.' });
       return;
     }
     if (password.length < 8 || password.length > 128) {
@@ -235,11 +237,11 @@ export function registerAdvancedRoutes(app: express.Express, deps: RouteDeps): v
       return;
     }
     if (findUserByIdentifier(email)) {
-      res.status(409).json({ error: 'An account with this email already exists.' });
+      res.status(409).json({ error: 'An account with this Gmail address already exists.' });
       return;
     }
     if (findUserByIdentifier(username)) {
-      res.status(409).json({ error: 'This username is already taken.' });
+      res.status(409).json({ error: 'This username is already taken. Please choose another.' });
       return;
     }
 
@@ -636,7 +638,7 @@ export function registerAdvancedRoutes(app: express.Express, deps: RouteDeps): v
         res,
         'STANDARD',
         'Custom Profile Themes',
-        'Custom profile themes require the STANDARD plan (NPR 500/mo) or higher.'
+        'Custom profile themes require the STANDARD plan (NPR 200/mo) or higher.'
       );
       return;
     }
@@ -972,6 +974,41 @@ export function registerAdvancedRoutes(app: express.Express, deps: RouteDeps): v
     });
   });
 
+  const buildSignedEsewaForm = (
+    payment: ReturnType<typeof getPaymentById>,
+    esewa: ReturnType<typeof getEsewaGatewayStatus>,
+    baseUrl: string
+  ): { formUrl: string; fields: Record<string, string> } | null => {
+    if (!payment || payment.provider !== 'esewa' || !esewa.apiConfigured) return null;
+    if (payment.totalNpr <= 0 || (payment.status !== 'pending' && payment.status !== 'processing')) {
+      return null;
+    }
+    const creds = getEsewaServerCredentials();
+    if (!creds.productCode || !creds.secretKey) return null;
+    const signature = signEsewaPayload(
+      payment.totalNpr,
+      payment.externalRef,
+      creds.productCode,
+      creds.secretKey
+    );
+    return {
+      formUrl: esewa.formUrl,
+      fields: {
+        amount: String(payment.totalNpr),
+        tax_amount: '0',
+        total_amount: String(payment.totalNpr),
+        transaction_uuid: payment.externalRef,
+        product_code: creds.productCode,
+        product_service_charge: '0',
+        product_delivery_charge: '0',
+        success_url: `${baseUrl}/?payment=esewa_return`,
+        failure_url: `${baseUrl}/?payment=esewa_failed&order=${encodeURIComponent(payment.externalRef)}`,
+        signed_field_names: 'total_amount,transaction_uuid,product_code',
+        signature,
+      },
+    };
+  };
+
   app.get('/api/payments/esewa/order/:id', requireAuth, (req: AuthedReq, res) => {
     const user = req.authUser!;
     const payment = getPaymentById(String(req.params.id));
@@ -979,11 +1016,14 @@ export function registerAdvancedRoutes(app: express.Express, deps: RouteDeps): v
       res.status(404).json({ error: 'Payment order not found.' });
       return;
     }
+    const esewa = getEsewaGatewayStatus();
+    const baseUrl = getAppBaseUrl(req);
     res.json({
       payment,
       plan: getPlanById(payment.planId),
-      esewa: getEsewaGatewayStatus(),
+      esewa,
       paymentMethods: getPaymentMethods(),
+      esewaForm: buildSignedEsewaForm(payment, esewa, baseUrl),
     });
   });
 
@@ -993,13 +1033,13 @@ export function registerAdvancedRoutes(app: express.Express, deps: RouteDeps): v
     const providerRaw = String(req.body?.provider || 'esewa').trim().toLowerCase();
     const promoRaw = typeof req.body?.promoCode === 'string' ? req.body.promoCode : '';
 
-    if (!['esewa', 'khalti', 'bank'].includes(providerRaw)) {
+    if (providerRaw !== 'esewa') {
       res.status(400).json({
-        error: 'Select eSewa, Khalti, or Bank QR.',
+        error: 'Only eSewa QR is accepted.',
       });
       return;
     }
-    const provider = normalizePaymentProvider(providerRaw);
+    const provider = normalizePaymentProvider('esewa');
 
     if (!['STANDARD', 'PRO', 'PRO_MAX'].includes(planId)) {
       res.status(400).json({ error: 'Select a paid plan (STANDARD, PRO, or PRO MAX).' });
@@ -1045,29 +1085,7 @@ export function registerAdvancedRoutes(app: express.Express, deps: RouteDeps): v
     }
 
     const baseUrl = getAppBaseUrl(req);
-    let esewaForm: { formUrl: string; fields: Record<string, string> } | null = null;
-
-    if (provider === 'esewa' && esewa.apiConfigured) {
-      const productCode = (process.env.ESEWA_PRODUCT_CODE || '').trim();
-      const secretKey = (process.env.ESEWA_SECRET_KEY || '').trim();
-      const signature = signEsewaPayload(payment.totalNpr, payment.externalRef, productCode, secretKey);
-      esewaForm = {
-        formUrl: esewa.formUrl,
-        fields: {
-          amount: String(payment.totalNpr),
-          tax_amount: '0',
-          total_amount: String(payment.totalNpr),
-          transaction_uuid: payment.externalRef,
-          product_code: productCode,
-          product_service_charge: '0',
-          product_delivery_charge: '0',
-          success_url: `${baseUrl}/?payment=esewa_return`,
-          failure_url: `${baseUrl}/?payment=esewa_failed&order=${encodeURIComponent(payment.externalRef)}`,
-          signed_field_names: 'total_amount,transaction_uuid,product_code',
-          signature,
-        },
-      };
-    }
+    const esewaForm = buildSignedEsewaForm(payment, esewa, baseUrl);
 
     appendAuditLog(
       'payment',
@@ -1090,6 +1108,8 @@ export function registerAdvancedRoutes(app: express.Express, deps: RouteDeps): v
   app.post('/api/payments/esewa/verify', requireAuth, async (req: AuthedReq, res) => {
     const user = req.authUser!;
     const rawData = typeof req.body?.data === 'string' ? req.body.data : '';
+    const creds = getEsewaServerCredentials();
+    let decodedCallback: Record<string, unknown> | null = null;
     let transactionUuid =
       typeof req.body?.transactionUuid === 'string'
         ? req.body.transactionUuid.trim()
@@ -1099,10 +1119,17 @@ export function registerAdvancedRoutes(app: express.Express, deps: RouteDeps): v
 
     if (rawData) {
       try {
-        const decoded = JSON.parse(Buffer.from(rawData, 'base64').toString('utf8')) as {
-          transaction_uuid?: string;
-        };
-        if (decoded.transaction_uuid) transactionUuid = String(decoded.transaction_uuid).trim();
+        decodedCallback = JSON.parse(Buffer.from(rawData, 'base64').toString('utf8')) as Record<
+          string,
+          unknown
+        >;
+        if (!decodedCallback || typeof decodedCallback !== 'object') {
+          res.status(400).json({ error: 'Malformed eSewa callback payload.' });
+          return;
+        }
+        if (decodedCallback.transaction_uuid) {
+          transactionUuid = String(decodedCallback.transaction_uuid).trim();
+        }
       } catch {
         res.status(400).json({ error: 'Malformed eSewa callback payload.' });
         return;
@@ -1118,6 +1145,78 @@ export function registerAdvancedRoutes(app: express.Express, deps: RouteDeps): v
     if (!payment || (payment.userId !== user.id && user.role !== 'admin')) {
       res.status(404).json({ error: 'Matching eSewa payment order not found for this account.' });
       return;
+    }
+
+    if (decodedCallback) {
+      if (!creds.secretKey || !verifyEsewaCallbackSignature(decodedCallback, creds.secretKey)) {
+        appendVerificationLog({
+          paymentId: payment.id,
+          orderRef: payment.externalRef,
+          userId: user.id,
+          event: 'verify_failed',
+          status: 'error',
+          message: `Rejected forged or tampered eSewa callback signature for ${payment.invoiceNumber}.`,
+          details: { hasSignature: Boolean(decodedCallback.signature) },
+        });
+        res.status(400).json({
+          verified: false,
+          error: 'Invalid eSewa callback signature. Payment was NOT activated.',
+        });
+        return;
+      }
+
+      if (
+        decodedCallback.product_code &&
+        String(decodedCallback.product_code).trim() !== creds.productCode
+      ) {
+        appendVerificationLog({
+          paymentId: payment.id,
+          orderRef: payment.externalRef,
+          userId: user.id,
+          event: 'verify_failed',
+          status: 'error',
+          message: `Rejected eSewa callback product_code mismatch on ${payment.invoiceNumber}.`,
+          details: { productCode: decodedCallback.product_code },
+        });
+        res.status(400).json({
+          verified: false,
+          error: 'eSewa callback merchant product code mismatch.',
+        });
+        return;
+      }
+
+      if (
+        decodedCallback.status &&
+        String(decodedCallback.status).trim().toUpperCase() !== 'COMPLETE'
+      ) {
+        res.status(400).json({
+          verified: false,
+          error: `eSewa callback reported status "${String(decodedCallback.status)}".`,
+        });
+        return;
+      }
+
+      if (decodedCallback.total_amount !== undefined) {
+        const cbAmount = Math.round(
+          Number(String(decodedCallback.total_amount).replace(/,/g, ''))
+        );
+        if (!Number.isFinite(cbAmount) || cbAmount !== payment.totalNpr) {
+          appendVerificationLog({
+            paymentId: payment.id,
+            orderRef: payment.externalRef,
+            userId: user.id,
+            event: 'amount_mismatch',
+            status: 'error',
+            message: `Callback amount mismatch on ${payment.invoiceNumber}: expected NPR ${payment.totalNpr}, got NPR ${cbAmount}.`,
+            details: decodedCallback,
+          });
+          res.status(400).json({
+            verified: false,
+            error: `Payment amount mismatch (expected NPR ${payment.totalNpr}, received NPR ${cbAmount}).`,
+          });
+          return;
+        }
+      }
     }
 
     if (payment.status === 'successful') {
@@ -1176,23 +1275,43 @@ export function registerAdvancedRoutes(app: express.Express, deps: RouteDeps): v
       details: { env: esewa.env },
     });
 
-    const productCode = (process.env.ESEWA_PRODUCT_CODE || '').trim();
     const statusUrl = new URL(esewa.statusUrl);
-    statusUrl.searchParams.set('product_code', productCode);
+    statusUrl.searchParams.set('product_code', creds.productCode);
     statusUrl.searchParams.set('total_amount', String(payment.totalNpr));
     statusUrl.searchParams.set('transaction_uuid', payment.externalRef);
 
     try {
       const checkRes = await fetch(statusUrl.toString());
+      if (!checkRes.ok) {
+        setPaymentStatus(
+          payment.id,
+          'pending',
+          'awaiting_payment',
+          `eSewa Status Check API returned HTTP ${checkRes.status}.`
+        );
+        res.status(502).json({
+          verified: false,
+          error: `eSewa verification endpoint returned HTTP ${checkRes.status}. Please retry shortly.`,
+        });
+        return;
+      }
       const checkData = (await checkRes.json()) as {
         status?: string;
         total_amount?: string | number;
         transaction_code?: string;
+        transaction_uuid?: string;
+        product_code?: string;
       };
       const verifiedAmount = Math.round(Number(String(checkData.total_amount || 0).replace(/,/g, '')));
       const statusUpper = String(checkData.status || '').toUpperCase();
+      const uuidMatches =
+        !checkData.transaction_uuid ||
+        String(checkData.transaction_uuid).trim() === payment.externalRef;
+      const productMatches =
+        !checkData.product_code ||
+        String(checkData.product_code).trim() === creds.productCode;
 
-      if (statusUpper === 'COMPLETE') {
+      if (statusUpper === 'COMPLETE' && uuidMatches && productMatches) {
         if (verifiedAmount !== payment.totalNpr) {
           appendVerificationLog({
             paymentId: payment.id,
@@ -1217,7 +1336,12 @@ export function registerAdvancedRoutes(app: express.Express, deps: RouteDeps): v
         }
 
         const done = finalizeEsewaPayment(payment.id, 'successful', {
-          providerTxnId: checkData.transaction_code || payment.externalRef,
+          providerTxnId:
+            checkData.transaction_code ||
+            (typeof decodedCallback?.transaction_code === 'string'
+              ? decodedCallback.transaction_code
+              : null) ||
+            payment.externalRef,
           note: 'Authoritatively verified server-to-server via eSewa Status Check API.',
           snapshot: checkData as Record<string, unknown>,
         });
@@ -1239,6 +1363,17 @@ export function registerAdvancedRoutes(app: express.Express, deps: RouteDeps): v
           payment: done.payment,
           subscription: done.subscription,
           effectivePlan: getEffectiveEntitlements(payment.userId, user.role).plan,
+        });
+      } else if (!uuidMatches || !productMatches) {
+        const failed = finalizeEsewaPayment(payment.id, 'failed', {
+          note: 'Order ID or product code mismatch from eSewa verification response.',
+          snapshot: checkData as Record<string, unknown>,
+        });
+        res.status(400).json({
+          verified: false,
+          status: 'failed',
+          error: 'eSewa order identity mismatch detected. Subscription was NOT activated.',
+          payment: failed.payment,
         });
       } else if (statusUpper === 'PENDING' || statusUpper === 'AMBIGUOUS') {
         const current = setPaymentStatus(
@@ -1346,9 +1481,9 @@ export function registerAdvancedRoutes(app: express.Express, deps: RouteDeps): v
     // 1. Automatic eSewa ePay v2 server-to-server verification
     const esewa = getEsewaGatewayStatus();
     if (payment.provider === 'esewa' && esewa.apiConfigured) {
-      const productCode = (process.env.ESEWA_PRODUCT_CODE || '').trim();
+      const creds = getEsewaServerCredentials();
       const statusUrl = new URL(esewa.statusUrl);
-      statusUrl.searchParams.set('product_code', productCode);
+      statusUrl.searchParams.set('product_code', creds.productCode);
       statusUrl.searchParams.set('total_amount', String(payment.totalNpr));
       statusUrl.searchParams.set('transaction_uuid', payment.externalRef);
 
@@ -1359,11 +1494,19 @@ export function registerAdvancedRoutes(app: express.Express, deps: RouteDeps): v
             status?: string;
             total_amount?: string | number;
             transaction_code?: string;
+            transaction_uuid?: string;
+            product_code?: string;
           };
           const verifiedAmount = Math.round(Number(String(checkData.total_amount || 0).replace(/,/g, '')));
           const statusUpper = String(checkData.status || '').toUpperCase();
+          const uuidMatches =
+            !checkData.transaction_uuid ||
+            String(checkData.transaction_uuid).trim() === payment.externalRef;
+          const productMatches =
+            !checkData.product_code ||
+            String(checkData.product_code).trim() === creds.productCode;
 
-          if (statusUpper === 'COMPLETE' && verifiedAmount === payment.totalNpr) {
+          if (statusUpper === 'COMPLETE' && uuidMatches && productMatches && verifiedAmount === payment.totalNpr) {
             const done = finalizeEsewaPayment(payment.id, 'successful', {
               providerTxnId: checkData.transaction_code || payment.externalRef,
               note: 'Automatically detected and verified via eSewa Status Check API.',
@@ -1464,16 +1607,16 @@ export function registerAdvancedRoutes(app: express.Express, deps: RouteDeps): v
       res.status(400).json({ error: 'Enter your transaction reference code.' });
       return;
     }
-    const updated = recordManualReferenceNote(payment.id, refNote);
-    if (!updated) {
-      res.status(409).json({ error: 'This order cannot be updated.' });
+    const out = recordManualReferenceNote(payment.id, refNote);
+    if (!out.payment || out.error) {
+      res.status(out.duplicate ? 409 : 400).json({ error: out.error || 'This order cannot be updated.' });
       return;
     }
     res.json({
       ok: true,
       activated: false,
-      payment: updated,
-      message: 'Reference saved. Your plan activates once payment is confirmed.',
+      payment: out.payment,
+      message: 'Reference saved. Your plan activates once payment verification succeeds.',
     });
   });
 

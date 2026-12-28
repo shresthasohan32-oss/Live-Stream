@@ -19,9 +19,10 @@ import {
 import { getDesktopBridge } from '../services/desktopBridge';
 import { toFriendlyMessage } from '../lib/friendlyMessage';
 import {
+  ALL_RELEASE_CATEGORY_KEYS,
   formatBytes,
   formatReleaseDate,
-  parseReleaseNotes,
+  parseReleaseNotesWithCatalog,
   type ReleaseCategoryKey,
 } from '../lib/releaseNotesParser';
 import {
@@ -110,7 +111,7 @@ export const DownloadCenterView: React.FC<DownloadCenterViewProps> = ({
   const [historyError, setHistoryError] = useState<string | null>(null);
   const [expandedHistoryTag, setExpandedHistoryTag] = useState<string | null>(null);
   const [expandedCats, setExpandedCats] = useState<Set<ReleaseCategoryKey>>(
-    () => new Set(['features', 'performance', 'fixes'])
+    () => new Set<ReleaseCategoryKey>(ALL_RELEASE_CATEGORY_KEYS)
   );
 
   useEffect(() => {
@@ -250,7 +251,7 @@ export const DownloadCenterView: React.FC<DownloadCenterViewProps> = ({
 
   const parsedLatest = useMemo(() => {
     const body = releaseData?.release?.body || '';
-    const parsed = parseReleaseNotes(body);
+    const parsed = parseReleaseNotesWithCatalog(body);
     return {
       categories: parsed.categories,
       changelogUrl: safeGitHubHref(parsed.changelogUrl) || releasesPageUrl,

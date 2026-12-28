@@ -2,7 +2,6 @@ import React from 'react';
 import {
   Camera,
   Circle,
-  Gamepad2,
   Link2,
   RefreshCw,
   Upload,
@@ -326,14 +325,6 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               >
                 <Circle className={`h-3.5 w-3.5 ${isRecording ? 'fill-[#DC2626] text-[#DC2626]' : 'text-[#F87171]'}`} />
                 {isRecording ? 'Stop Rec' : 'Record'}
-              </button>
-              <button
-                type="button"
-                onClick={() => onNavigate('gaming')}
-                className="flex items-center gap-2 rounded-lg bg-[#0D1D34] px-3 py-2.5 text-xs font-medium text-[#E2E8F0] panel-border transition-colors hover:bg-[#192133] whitespace-nowrap"
-              >
-                <Gamepad2 className="h-3.5 w-3.5 text-[#5EEAD4]" />
-                Gaming Mode
               </button>
               <button
                 type="button"

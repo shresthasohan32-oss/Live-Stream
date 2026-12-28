@@ -413,8 +413,8 @@ export const AuthGate: React.FC<AuthGateProps> = ({
         setError('Name must contain letters only (no numbers or symbols).');
         return;
       }
-      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
-        setError('Enter a valid email address (@gmail.com recommended).');
+      if (!/^[a-z0-9._%+-]+@gmail\.com$/i.test(cleanEmail)) {
+        setError('Please use a valid @gmail.com email address.');
         return;
       }
       if (password !== confirmPassword) {
@@ -430,14 +430,17 @@ export const AuthGate: React.FC<AuthGateProps> = ({
     setSubmitting(true);
     try {
       if (mode === 'bootstrap') {
+        const cleanUser = username.trim();
+        const cleanName = displayName.trim().replace(/\s+/g, ' ');
+        const cleanEmail = email.trim().toLowerCase();
         const res = await fetch('/api/auth/bootstrap', {
           method: 'POST',
           credentials: 'include',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
-            username: username.trim(),
-            email: email.trim(),
-            displayName: displayName.trim() || username.trim(),
+            username: cleanUser,
+            email: cleanEmail,
+            displayName: cleanName || undefined,
             password,
             rememberMe,
           }),
@@ -707,10 +710,10 @@ export const AuthGate: React.FC<AuthGateProps> = ({
                   <div>
                     <div className="flex items-center justify-between gap-2 mb-1.5">
                       <label className="text-[11px] font-semibold uppercase tracking-[0.08em] text-slate-200/85">
-                        Email Address
+                        Gmail Address
                       </label>
                       <span className="text-[10px] font-medium text-[#34D399]">
-                        @gmail.com recommended
+                        @gmail.com required
                       </span>
                     </div>
                     <input

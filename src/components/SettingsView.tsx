@@ -283,6 +283,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
   const maxSizeMap: Record<ResolutionPreset, number> = {
     auto: 0,
+    original: 0,
+    '360p': 640,
+    '480p': 848,
     '720p': 1280,
     '1080p': 1920,
     '1440p': 2560,
@@ -382,7 +385,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 <option value="dashboard">Dashboard</option>
                 <option value="connect">Connect Device</option>
                 <option value="mirror">Screen Mirroring</option>
-                <option value="gaming">Gaming Mode</option>
                 <option value="recording">Screen Recording</option>
                 <option value="transfer">File Transfer</option>
               </select>
@@ -517,17 +519,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   onChangeQuality({ hardwareAcceleration: e.target.checked })
                 }
                 className="h-4 w-4 rounded accent-[#0EA5E9]"
-              />
-            </label>
-            <label className="flex items-center justify-between gap-3 text-[#CBD5E1] cursor-pointer">
-              <span>Reduce animations during Gaming Mode</span>
-              <input
-                type="checkbox"
-                checked={preferences.reduceAnimationsInGaming}
-                onChange={(e) =>
-                  onChangePreferences({ reduceAnimationsInGaming: e.target.checked })
-                }
-                className="h-4 w-4 rounded accent-[#0D9488]"
               />
             </label>
           </div>

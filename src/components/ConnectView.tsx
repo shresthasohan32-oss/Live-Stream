@@ -36,6 +36,12 @@ import type {
   CompanionConnectionPhase,
   CompanionPhoneInfo,
 } from '../services/webrtcCompanion';
+import {
+  formatConnectionStateLabel,
+  sharedConnectionManager,
+  type ManagedDeviceSession,
+  type WebRtcLiveMetrics,
+} from '../services/connectionManager';
 import type {
   AdbDeviceSummary,
   ConnectionMethod,
@@ -156,8 +162,90 @@ export const ConnectView: React.FC<ConnectViewProps> = ({
     Array<{ name: string; id: string; batteryLevel: number | null }>
   >([]);
   const [btScanning, setBtScanning] = useState(false);
+  const [btAvailability, setBtAvailability] = useState<'checking' | 'available' | 'unavailable' | 'unsupported'>('checking');
+  const [btLastError, setBtLastError] = useState<string | null>(null);
   const [editingNameId, setEditingNameId] = useState<string | null>(null);
   const [editingNameVal, setEditingNameVal] = useState('');
+
+  // Shared connection manager + live WebRTC metrics + reachability probe
+  const [activeManagedSession, setActiveManagedSession] = useState<ManagedDeviceSession | null>(null);
+  const [liveMetrics, setLiveMetrics] = useState<WebRtcLiveMetrics | null>(null);
+  const [reachabilityBusy, setReachabilityBusy] = useState(false);
+  const [refreshingNet, setRefreshingNet] = useState(false);
+  const [localNetSnapshot, setLocalNetSnapshot] = useState<{
+    interfaces: Array<{ name: string; address: string; kind?: string }>;
+    hasActiveLan: boolean;
+    isCloudSandbox?: boolean;
+    diagnostic: string;
+    remediationSteps: string[];
+  } | null>(null);
+  const [reachabilityResult, setReachabilityResult] = useState<{
+    targetIp: string;
+    port: number | null;
+    sameSubnet: boolean;
+    tcpReachable: boolean | null;
+    rttMs: number | null;
+    message: string;
+  } | null>(null);
+
+  useEffect(() => {
+    return sharedConnectionManager.subscribe(({ activeSession, metrics }) => {
+      setActiveManagedSession(activeSession);
+      setLiveMetrics(metrics);
+    });
+  }, []);
+
+  useEffect(() => {
+    const nav = navigator as Navigator & {
+      bluetooth?: { getAvailability?: () => Promise<boolean> };
+    };
+    if (!nav.bluetooth) {
+      setBtAvailability('unsupported');
+      return;
+    }
+    if (typeof nav.bluetooth.getAvailability !== 'function') {
+      setBtAvailability('available');
+      return;
+    }
+    nav.bluetooth
+      .getAvailability()
+      .then((ok) => setBtAvailability(ok ? 'available' : 'unavailable'))
+      .catch(() => setBtAvailability('available'));
+  }, []);
+
+  useEffect(() => {
+    if (webUsbConnection) {
+      sharedConnectionManager.upsertSession({
+        deviceId: `usb:${webUsbConnection.serial}`,
+        name: webUsbConnection.name,
+        transport: 'usb',
+        endpoint: webUsbConnection.serial,
+        state: isStreamActive ? 'streaming' : 'connected',
+        authorized: true,
+      });
+    }
+  }, [webUsbConnection, isStreamActive]);
+
+  useEffect(() => {
+    adbDevices.forEach((dev) => {
+      const state =
+        dev.state === 'device'
+          ? isStreamActive && activeDeviceId === `adb-${dev.serial}`
+            ? 'streaming'
+            : 'connected'
+          : dev.state === 'unauthorized'
+            ? 'permission_denied'
+            : 'disconnected';
+      sharedConnectionManager.upsertSession({
+        deviceId: `adb:${dev.serial}`,
+        name: dev.model,
+        transport: dev.transport === 'usb' ? 'usb' : 'wireless-adb',
+        endpoint: dev.serial,
+        state,
+        authorized: dev.state === 'device',
+      });
+    });
+  }, [adbDevices, isStreamActive, activeDeviceId]);
 
   const loadEngineStatus = useCallback(async () => {
     try {
@@ -304,9 +392,88 @@ export const ConnectView: React.FC<ConnectViewProps> = ({
     }
   };
 
+  const handleRefreshNetworkInterfaces = async () => {
+    setRefreshingNet(true);
+    try {
+      if (desktopBridge?.getNetworkInterfaces) {
+        const res = await desktopBridge.getNetworkInterfaces();
+        if (res && Array.isArray(res.interfaces) && res.interfaces.length > 0) {
+          setLocalNetSnapshot({
+            interfaces: res.interfaces.map((i: { name: string; address: string; kind?: string }) => ({
+              name: i.name,
+              address: i.address,
+              kind: i.kind,
+            })),
+            hasActiveLan: true,
+            isCloudSandbox: false,
+            diagnostic: `Detected ${res.interfaces.length} local network interface(s) via desktop host.`,
+            remediationSteps: [],
+          });
+          onNotify('Local network interfaces refreshed.', 'success');
+          return;
+        }
+      }
+      const res = await authFetch('/api/network/interfaces');
+      const data = await res.json();
+      if (res.ok) {
+        setLocalNetSnapshot({
+          interfaces: Array.isArray(data.interfaces) ? data.interfaces : [],
+          hasActiveLan: Boolean(data.hasActiveLan),
+          isCloudSandbox: Boolean(data.isCloudSandbox),
+          diagnostic: data.diagnostic || '',
+          remediationSteps: Array.isArray(data.remediationSteps) ? data.remediationSteps : [],
+        });
+        onNotify(data.hasActiveLan ? 'LAN interfaces updated.' : 'No local LAN adapter detected on this host.', 'info');
+      }
+    } catch {
+      onNotify('Could not refresh network interfaces.', 'error');
+    } finally {
+      setRefreshingNet(false);
+    }
+  };
+
+  const handleCheckReachability = async (rawHost: string, rawPort?: string) => {
+    const targetIp = rawHost.trim();
+    if (!targetIp) {
+      onNotify('Enter the phone IP address shown in Wi-Fi or Wireless debugging first.', 'error');
+      return;
+    }
+    const parsedPort = rawPort && rawPort.trim() ? Number(rawPort.trim()) : undefined;
+    setReachabilityBusy(true);
+    setReachabilityResult(null);
+    try {
+      const res = await authFetch('/api/network/verify-reachability', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          targetIp,
+          ...(parsedPort && Number.isFinite(parsedPort) ? { port: parsedPort } : {}),
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        onNotify(data.error || 'Reachability check failed.', 'error');
+        return;
+      }
+      setReachabilityResult(data);
+      onNotify(
+        data.message || 'Reachability check complete.',
+        data.tcpReachable === true || (data.sameSubnet && data.tcpReachable === null)
+          ? 'success'
+          : 'info'
+      );
+    } catch {
+      onNotify('Unable to contact backend network verifier.', 'error');
+    } finally {
+      setReachabilityBusy(false);
+    }
+  };
+
   const handleWebBluetoothScan = async () => {
+    setBtLastError(null);
     const nav = navigator as Navigator & {
       bluetooth?: {
+        getAvailability?: () => Promise<boolean>;
         requestDevice: (opts: {
           acceptAllDevices: boolean;
           optionalServices?: string[];
@@ -327,13 +494,47 @@ export const ConnectView: React.FC<ConnectViewProps> = ({
       };
     };
     if (!nav.bluetooth) {
-      onNotify(
-        'Web Bluetooth requires Chrome, Edge, or Desktop App. You can also start Wi-Fi QR pairing directly.',
-        'error'
-      );
+      const msg =
+        'Web Bluetooth is unavailable in this browser. Use Chrome, Edge, or the installed Desktop app — or launch Wi-Fi QR handoff directly.';
+      setBtAvailability('unsupported');
+      setBtLastError(msg);
+      sharedConnectionManager.upsertSession({
+        deviceId: 'bluetooth:discovery',
+        name: 'Bluetooth Adapter',
+        transport: 'bluetooth',
+        state: 'connection_failed',
+        lastError: msg,
+      });
+      onNotify(msg, 'error');
       return;
     }
+    if (typeof nav.bluetooth.getAvailability === 'function') {
+      const available = await nav.bluetooth.getAvailability().catch(() => true);
+      if (!available) {
+        const msg =
+          'No active Bluetooth adapter detected. Turn on Bluetooth in Windows/OS settings and retry, or use Wi-Fi QR handoff.';
+        setBtAvailability('unavailable');
+        setBtLastError(msg);
+        sharedConnectionManager.upsertSession({
+          deviceId: 'bluetooth:discovery',
+          name: 'Bluetooth Adapter',
+          transport: 'bluetooth',
+          state: 'connection_failed',
+          lastError: msg,
+        });
+        onNotify(msg, 'error');
+        return;
+      }
+      setBtAvailability('available');
+    }
+
     setBtScanning(true);
+    sharedConnectionManager.upsertSession({
+      deviceId: 'bluetooth:discovery',
+      name: 'Bluetooth Discovery',
+      transport: 'bluetooth',
+      state: 'searching',
+    });
     try {
       const device = await nav.bluetooth.requestDevice({
         acceptAllDevices: true,
@@ -343,7 +544,12 @@ export const ConnectView: React.FC<ConnectViewProps> = ({
       let batteryLevel: number | null = null;
       if (device.gatt) {
         try {
-          const server = await device.gatt.connect();
+          const server = await Promise.race([
+            device.gatt.connect(),
+            new Promise<never>((_, reject) =>
+              window.setTimeout(() => reject(new Error('GATT_TIMEOUT')), 3500)
+            ),
+          ]);
           try {
             const batSvc = await server.getPrimaryService('battery_service');
             const batChar = await batSvc.getCharacteristic('battery_level');
@@ -355,7 +561,7 @@ export const ConnectView: React.FC<ConnectViewProps> = ({
             server.disconnect();
           }
         } catch {
-          // Classic BT phone discovered without GATT battery profile
+          // Classic BT phone or GATT timeout
         }
       }
 
@@ -364,6 +570,14 @@ export const ConnectView: React.FC<ConnectViewProps> = ({
           ? prev
           : [...prev, { name: label, id: device.id, batteryLevel }]
       );
+      sharedConnectionManager.upsertSession({
+        deviceId: `bt:${device.id}`,
+        name: label,
+        transport: 'bluetooth',
+        endpoint: device.id.slice(0, 14),
+        state: 'device_detected',
+        authorized: true,
+      });
       onAddTrustedDevice({
         id: `bt-${device.id}`,
         name: label,
@@ -378,12 +592,37 @@ export const ConnectView: React.FC<ConnectViewProps> = ({
         trusted: true,
       });
       onNotify(
-        `Discovered ${label}. Tap "Start Wireless Mirror" to pair & mirror via Wi-Fi.`,
+        `Discovered ${label}. Tap "Start Wireless Mirror" to hand off high-speed video to Wi-Fi WebRTC.`,
         'success'
       );
     } catch (err) {
-      if (err instanceof DOMException && err.name === 'NotFoundError') return;
-      onNotify(err instanceof Error ? err.message : 'Bluetooth scan cancelled.', 'error');
+      if (err instanceof DOMException && err.name === 'NotFoundError') {
+        sharedConnectionManager.transitionState('bluetooth:discovery', 'disconnected');
+        return;
+      }
+      if (err instanceof DOMException && err.name === 'NotAllowedError') {
+        const msg = 'Bluetooth permission denied. Allow Bluetooth access in your browser/OS settings.';
+        setBtLastError(msg);
+        sharedConnectionManager.upsertSession({
+          deviceId: 'bluetooth:discovery',
+          name: 'Bluetooth Discovery',
+          transport: 'bluetooth',
+          state: 'permission_denied',
+          lastError: msg,
+        });
+        onNotify(msg, 'error');
+        return;
+      }
+      const msg = err instanceof Error ? err.message : 'Bluetooth scan cancelled.';
+      setBtLastError(msg);
+      sharedConnectionManager.upsertSession({
+        deviceId: 'bluetooth:discovery',
+        name: 'Bluetooth Discovery',
+        transport: 'bluetooth',
+        state: 'connection_failed',
+        lastError: msg,
+      });
+      onNotify(msg, 'error');
     } finally {
       setBtScanning(false);
     }
@@ -679,7 +918,7 @@ export const ConnectView: React.FC<ConnectViewProps> = ({
     companionPhase === 'streaming'
       ? 'Streaming live'
       : companionPhase === 'negotiating'
-        ? 'Phone paired · Connecting video…'
+        ? 'Phone paired · waiting for video stream from phone'
         : companionPhase === 'waiting'
           ? 'Waiting for phone to scan QR'
           : companionPhase === 'connecting'
@@ -722,6 +961,51 @@ export const ConnectView: React.FC<ConnectViewProps> = ({
           Auto-reconnect trusted devices
         </label>
       </div>
+
+      {/* Shared Connection Manager Status & Live WebRTC Metrics */}
+      {(activeManagedSession || liveMetrics?.active) && (
+        <div className="rounded-xl bg-[#081322] px-4 py-3 panel-border flex flex-wrap items-center justify-between gap-3 text-xs">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <span
+              className={`h-2 w-2 rounded-full shrink-0 ${
+                activeManagedSession?.state === 'streaming'
+                  ? 'bg-[#4ADE80]'
+                  : activeManagedSession?.state === 'connected' || activeManagedSession?.state === 'device_detected'
+                    ? 'bg-[#38BDF8]'
+                    : activeManagedSession?.state === 'connection_failed' || activeManagedSession?.state === 'permission_denied'
+                      ? 'bg-[#F87171]'
+                      : 'bg-[#FBBF24]'
+              }`}
+            />
+            <span className="font-medium text-white truncate">
+              {activeManagedSession ? formatConnectionStateLabel(activeManagedSession.state) : 'Disconnected'}
+            </span>
+            {activeManagedSession && (
+              <span className="text-[#94A3B8] truncate">
+                {activeManagedSession.name} · {activeManagedSession.transport.toUpperCase()}
+                {activeManagedSession.endpoint ? ` · ${activeManagedSession.endpoint}` : ''}
+              </span>
+            )}
+            {activeManagedSession?.lastError && (
+              <span className="text-[#FCA5A5] truncate max-w-[320px]">
+                {activeManagedSession.lastError}
+              </span>
+            )}
+          </div>
+          {liveMetrics?.active && (
+            <div className="flex flex-wrap items-center gap-3 font-mono tabular-nums text-[11px] text-[#CBD5E1]">
+              <span>{liveMetrics.width}×{liveMetrics.height}</span>
+              <span>{liveMetrics.fps} FPS</span>
+              <span>{liveMetrics.bitrateMbps} Mbps</span>
+              <span>RTT {liveMetrics.latencyMs !== null ? `${liveMetrics.latencyMs} ms` : '—'}</span>
+              <span>Loss {liveMetrics.packetLossPercent}%</span>
+              <span>Jitter {liveMetrics.jitterMs} ms</span>
+              <span>{liveMetrics.codec} · {liveMetrics.candidateType}</span>
+              <span className="capitalize text-[#38BDF8]">{liveMetrics.networkQuality}</span>
+            </div>
+          )}
+        </div>
+      )}
 
       {/* Method Detail Panels */}
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-12">
@@ -1036,27 +1320,73 @@ export const ConnectView: React.FC<ConnectViewProps> = ({
 
               {/* Active LAN Interfaces (169.254.x.x link-local filtered out) */}
               <div className="rounded-lg bg-[#060F1E] p-4 panel-border text-xs space-y-2">
-                <p className="font-medium text-white">Active LAN IPv4 Interfaces</p>
-                {activeLanInterfaces.length ? (
-                  activeLanInterfaces.map((net) => (
-                    <div key={`${net.name}-${net.address}`} className="flex items-center justify-between gap-3">
-                      <span className="text-[#94A3B8]">{net.name}</span>
-                      <div className="flex items-center gap-2 font-mono tabular-nums text-[#E2E8F0]">
-                        <span>{net.address}</span>
-                        <button
-                          type="button"
-                          onClick={() => copyText(net.address)}
-                          className="text-[#64748B] hover:text-white"
-                          title="Copy IP"
+                <div className="flex items-center justify-between gap-3">
+                  <p className="font-medium text-white">Active LAN IPv4 Interfaces</p>
+                  <button
+                    type="button"
+                    disabled={refreshingNet}
+                    onClick={handleRefreshNetworkInterfaces}
+                    className="inline-flex items-center gap-1 rounded-md bg-[#0D1D34] px-2.5 py-1 text-[11px] font-medium text-[#CBD5E1] panel-border hover:text-white hover:bg-[#142947] disabled:opacity-50"
+                  >
+                    <RefreshCw className={`h-3 w-3 ${refreshingNet ? 'animate-spin' : ''}`} />
+                    {refreshingNet ? 'Scanning…' : 'Refresh'}
+                  </button>
+                </div>
+                {(() => {
+                  const shownIfaces = localNetSnapshot ? localNetSnapshot.interfaces : activeLanInterfaces;
+                  const shownDiag = localNetSnapshot ? localNetSnapshot.diagnostic : systemStatus?.networkDiagnostic;
+                  const shownHasLan = localNetSnapshot ? localNetSnapshot.hasActiveLan : Boolean(systemStatus?.hasActiveLan);
+                  const shownSteps = localNetSnapshot ? localNetSnapshot.remediationSteps : systemStatus?.networkRemediation || [];
+                  return (
+                    <>
+                      {shownIfaces.length ? (
+                        shownIfaces.map((net) => (
+                          <div key={`${net.name}-${net.address}`} className="flex items-center justify-between gap-3">
+                            <span className="text-[#94A3B8]">
+                              {net.name}
+                              {net.kind ? (
+                                <span className="ml-2 uppercase text-[10px] font-mono text-[#38BDF8]">
+                                  {net.kind}
+                                </span>
+                              ) : null}
+                            </span>
+                            <div className="flex items-center gap-2 font-mono tabular-nums text-[#E2E8F0]">
+                              <span>{net.address}</span>
+                              <button
+                                type="button"
+                                onClick={() => copyText(net.address)}
+                                className="text-[#64748B] hover:text-white"
+                                title="Copy IP"
+                              >
+                                <Copy className="h-3.5 w-3.5" />
+                              </button>
+                            </div>
+                          </div>
+                        ))
+                      ) : (
+                        <p className="text-[#64748B]">
+                          No active LAN IPv4 interface detected (virtual 169.254.x.x adapters hidden).
+                        </p>
+                      )}
+                      {shownDiag && (
+                        <p
+                          className={`pt-2 border-t border-white/8 text-[11px] leading-relaxed ${
+                            shownHasLan ? 'text-[#94A3B8]' : 'text-[#FBBF24]'
+                          }`}
                         >
-                          <Copy className="h-3.5 w-3.5" />
-                        </button>
-                      </div>
-                    </div>
-                  ))
-                ) : (
-                  <p className="text-[#64748B]">No active LAN IPv4 interface detected (virtual 169.254.x.x adapters hidden).</p>
-                )}
+                          {shownDiag}
+                        </p>
+                      )}
+                      {shownSteps.length > 0 && (
+                        <ul className="space-y-1 pl-4 list-disc text-[11px] text-[#CBD5E1]">
+                          {shownSteps.map((step) => (
+                            <li key={step}>{step}</li>
+                          ))}
+                        </ul>
+                      )}
+                    </>
+                  );
+                })()}
                 {capabilities?.networkEffectiveType && (
                   <div className="flex items-center justify-between gap-3 pt-2 border-t border-white/8">
                     <span className="text-[#94A3B8]">Link Quality</span>
@@ -1153,7 +1483,7 @@ export const ConnectView: React.FC<ConnectViewProps> = ({
                     type="text"
                     value={wifiHost}
                     onChange={(e) => setWifiHost(e.target.value)}
-                    placeholder="192.168.1.42"
+                    placeholder="Phone IP from Wi-Fi settings"
                     className="w-full rounded-lg bg-[#060F1E] px-3.5 py-2.5 text-sm font-mono text-white placeholder-[#475569] panel-border focus:border-[#0EA5E9] focus:outline-none"
                   />
                 </div>
@@ -1163,7 +1493,7 @@ export const ConnectView: React.FC<ConnectViewProps> = ({
                     type="text"
                     value={wifiPort}
                     onChange={(e) => setWifiPort(e.target.value)}
-                    placeholder="5555"
+                    placeholder="ADB TCP port"
                     className="w-full rounded-lg bg-[#060F1E] px-3.5 py-2.5 text-sm font-mono tabular-nums text-white placeholder-[#475569] panel-border focus:border-[#0EA5E9] focus:outline-none"
                   />
                 </div>
@@ -1175,7 +1505,27 @@ export const ConnectView: React.FC<ConnectViewProps> = ({
                   >
                     {connectingWifi ? 'Connecting…' : 'Connect over Wi-Fi ADB'}
                   </button>
+                  <button
+                    type="button"
+                    disabled={reachabilityBusy || !wifiHost.trim()}
+                    onClick={() => handleCheckReachability(wifiHost, wifiPort)}
+                    className="rounded-lg bg-[#060F1E] px-4 py-2.5 text-xs font-medium text-[#38BDF8] panel-border hover:bg-[#0D1D34] disabled:opacity-50"
+                  >
+                    {reachabilityBusy ? 'Checking…' : 'Check Reachability'}
+                  </button>
                 </div>
+                {reachabilityResult && (
+                  <p
+                    className={`sm:col-span-3 text-[11px] leading-relaxed ${
+                      reachabilityResult.tcpReachable === true ||
+                      (reachabilityResult.sameSubnet && reachabilityResult.tcpReachable === null)
+                        ? 'text-[#4ADE80]'
+                        : 'text-[#FBBF24]'
+                    }`}
+                  >
+                    {reachabilityResult.message}
+                  </p>
+                )}
               </form>
             </div>
           )}
@@ -1198,7 +1548,7 @@ export const ConnectView: React.FC<ConnectViewProps> = ({
                       required
                       value={pairHost}
                       onChange={(e) => setPairHost(e.target.value)}
-                      placeholder="192.168.1.42"
+                      placeholder="Phone IP from Wireless debugging"
                       className="w-full rounded-lg bg-[#060F1E] px-3.5 py-2.5 text-sm font-mono text-white placeholder-[#475569] panel-border focus:border-[#0EA5E9] focus:outline-none"
                     />
                   </div>
@@ -1208,11 +1558,17 @@ export const ConnectView: React.FC<ConnectViewProps> = ({
                       type="text"
                       value={connectPort}
                       onChange={(e) => setConnectPort(e.target.value.replace(/\D/g, '').slice(0, 5))}
-                      placeholder="41835 (or 5555)"
+                      placeholder="Port shown under IP & Port"
                       className="w-full rounded-lg bg-[#060F1E] px-3.5 py-2.5 text-sm font-mono tabular-nums text-white placeholder-[#475569] panel-border focus:border-[#0EA5E9] focus:outline-none"
                     />
                   </div>
                 </div>
+
+                {connectPort.trim() === '5555' && pairCode.trim().length > 0 && (
+                  <p className="text-[11px] leading-relaxed text-[#FBBF24]">
+                    On Android 11+ Wireless debugging, Step 2 Connect Port is the random port next to your IP address (not 5555, unless enabled over USB first).
+                  </p>
+                )}
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
@@ -1221,7 +1577,7 @@ export const ConnectView: React.FC<ConnectViewProps> = ({
                       type="text"
                       value={pairPort}
                       onChange={(e) => setPairPort(e.target.value.replace(/\D/g, '').slice(0, 5))}
-                      placeholder="37491"
+                      placeholder="Dynamic pairing port"
                       className="w-full rounded-lg bg-[#060F1E] px-3.5 py-2.5 text-sm font-mono tabular-nums text-white placeholder-[#475569] panel-border focus:border-[#0EA5E9] focus:outline-none"
                     />
                   </div>
@@ -1232,7 +1588,7 @@ export const ConnectView: React.FC<ConnectViewProps> = ({
                       maxLength={6}
                       value={pairCode}
                       onChange={(e) => setPairCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
-                      placeholder="482910"
+                      placeholder="6-digit code from phone"
                       className="w-full rounded-lg bg-[#060F1E] px-3.5 py-2.5 text-sm font-mono tabular-nums text-white placeholder-[#475569] panel-border focus:border-[#0EA5E9] focus:outline-none"
                     />
                   </div>
@@ -1265,6 +1621,14 @@ export const ConnectView: React.FC<ConnectViewProps> = ({
                   </button>
                   <button
                     type="button"
+                    disabled={reachabilityBusy || !pairHost.trim()}
+                    onClick={() => handleCheckReachability(pairHost, connectPort || pairPort)}
+                    className="inline-flex items-center gap-2 rounded-lg bg-[#060F1E] px-4 py-2.5 text-xs font-medium text-[#38BDF8] panel-border hover:bg-[#0D1D34] disabled:opacity-50"
+                  >
+                    {reachabilityBusy ? 'Checking…' : 'Check Reachability'}
+                  </button>
+                  <button
+                    type="button"
                     disabled={companionBusy}
                     onClick={() => handleLaunchQrCompanion(true)}
                     className="inline-flex items-center gap-2 rounded-lg bg-[#112540] px-4 py-2.5 text-xs font-medium text-[#E2E8F0] panel-border hover:bg-[#1E2940]"
@@ -1273,6 +1637,18 @@ export const ConnectView: React.FC<ConnectViewProps> = ({
                     Cable-Free QR Mirror
                   </button>
                 </div>
+                {reachabilityResult && (
+                  <p
+                    className={`text-[11px] leading-relaxed ${
+                      reachabilityResult.tcpReachable === true ||
+                      (reachabilityResult.sameSubnet && reachabilityResult.tcpReachable === null)
+                        ? 'text-[#4ADE80]'
+                        : 'text-[#FBBF24]'
+                    }`}
+                  >
+                    {reachabilityResult.message}
+                  </p>
+                )}
               </form>
 
               {/* 1-Click USB -> Wireless Switch */}
@@ -1327,8 +1703,31 @@ export const ConnectView: React.FC<ConnectViewProps> = ({
                 </p>
               </div>
 
-              <div className="rounded-lg bg-[#1A1626] p-4 panel-border text-xs leading-relaxed text-[#DDD6FE]">
-                Bluetooth radio links handle discovery and telemetry, while Exclusive Mirror automatically carries 60–120 FPS screen video over Wi-Fi for crisp zero-lag playback.
+              <div className="rounded-lg bg-[#060F1E] p-4 panel-border text-xs leading-relaxed text-[#CBD5E1] space-y-2">
+                <p>
+                  Bluetooth radio links handle discovery, pairing, and BLE battery telemetry only — Exclusive Mirror always hands off 60–120 FPS screen video to Wi-Fi WebRTC for low-latency playback.
+                </p>
+                <div className="flex items-center justify-between pt-2 border-t border-white/8">
+                  <span className="text-[#94A3B8]">Bluetooth Adapter</span>
+                  <span
+                    className={
+                      btAvailability === 'available'
+                        ? 'text-[#4ADE80] font-medium'
+                        : btAvailability === 'checking'
+                          ? 'text-[#94A3B8]'
+                          : 'text-[#FBBF24] font-medium'
+                    }
+                  >
+                    {btAvailability === 'available'
+                      ? 'Ready'
+                      : btAvailability === 'checking'
+                        ? 'Checking…'
+                        : btAvailability === 'unavailable'
+                          ? 'Adapter off / unavailable'
+                          : 'Unsupported browser'}
+                  </span>
+                </div>
+                {btLastError && <p className="text-[#FCA5A5]">{btLastError}</p>}
               </div>
 
               <div className="flex flex-wrap items-center gap-3">
@@ -1409,7 +1808,23 @@ export const ConnectView: React.FC<ConnectViewProps> = ({
               </div>
             ) : (
               trustedDevices.map((dev) => {
-                const isActive = dev.id === activeDeviceId;
+                const isConnected =
+                  Boolean(
+                    webUsbConnection &&
+                      (dev.id === `webusb-${webUsbConnection.serial}` ||
+                        dev.endpoint === webUsbConnection.serial)
+                  ) ||
+                  adbDevices.some(
+                    (d) =>
+                      d.state === 'device' &&
+                      (dev.id === `adb-${d.serial}` || dev.endpoint === d.serial)
+                  ) ||
+                  Boolean(
+                    companionSession &&
+                      (companionPhase === 'negotiating' || companionPhase === 'streaming') &&
+                      dev.id === `wifi-qr-${companionSession.code}`
+                  );
+                const isActive = isConnected && dev.id === activeDeviceId;
                 return (
                   <div
                     key={dev.id}
@@ -1446,20 +1861,27 @@ export const ConnectView: React.FC<ConnectViewProps> = ({
                         )}
                         <p className="mt-0.5 text-xs text-[#94A3B8] truncate">
                           {dev.connectionType.replace('-', ' ')} · {dev.endpoint}
-                          {dev.batteryLevel !== null ? ` · ${dev.batteryLevel}%` : ''}
+                          {isConnected && dev.batteryLevel !== null ? ` · ${dev.batteryLevel}%` : ''}
+                          {!isConnected ? ' · Offline' : ''}
                         </p>
                       </div>
                       <div className="flex items-center gap-1.5 shrink-0">
                         <button
                           type="button"
-                          onClick={() => onSelectActiveDevice(dev.id)}
+                          disabled={!isConnected}
+                          onClick={() => {
+                            if (isConnected) onSelectActiveDevice(dev.id);
+                          }}
+                          title={isConnected ? 'Set active connected device' : 'Phone is not currently connected'}
                           className={`rounded-md px-2.5 py-1 text-xs font-medium ${
                             isActive
                               ? 'bg-[#0EA5E9] text-white'
-                              : 'bg-[#1B2438] text-[#E2E8F0] hover:bg-[#25314C]'
+                              : isConnected
+                                ? 'bg-[#1B2438] text-[#E2E8F0] hover:bg-[#25314C]'
+                                : 'bg-[#0A1628] text-[#64748B] border border-white/10 cursor-not-allowed'
                           }`}
                         >
-                          {isActive ? 'Active' : 'Select'}
+                          {isActive ? 'Active' : isConnected ? 'Select' : 'Offline'}
                         </button>
                         <button
                           type="button"

@@ -195,6 +195,10 @@ export function chooseRecordingMimeType(
 
 export function resolutionToConstraints(res: ResolutionPreset): { width?: number; height?: number } {
   switch (res) {
+    case '360p':
+      return { width: 640, height: 360 };
+    case '480p':
+      return { width: 854, height: 480 };
     case '720p':
       return { width: 1280, height: 720 };
     case '1080p':
@@ -203,6 +207,8 @@ export function resolutionToConstraints(res: ResolutionPreset): { width?: number
       return { width: 2560, height: 1440 };
     case '2160p':
       return { width: 3840, height: 2160 };
+    case 'original':
+    case 'auto':
     default:
       return {};
   }

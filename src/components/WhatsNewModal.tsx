@@ -8,8 +8,9 @@ import {
   X,
 } from 'lucide-react';
 import {
+  ALL_RELEASE_CATEGORY_KEYS,
   formatReleaseDate,
-  parseReleaseNotes,
+  parseReleaseNotesWithCatalog,
   type ReleaseCategoryKey,
 } from '../lib/releaseNotesParser';
 import { getLastStartupSnapshot, type StartupSnapshot } from '../lib/appDiagnostics';
@@ -52,7 +53,7 @@ export const WhatsNewModal: React.FC<WhatsNewModalProps> = ({
   const [entry, setEntry] = useState<ReleaseHistoryEntry | null>(null);
   const [changelogUrl, setChangelogUrl] = useState<string | null>(null);
   const [expandedCats, setExpandedCats] = useState<Set<ReleaseCategoryKey>>(
-    () => new Set(['features', 'performance', 'fixes'])
+    () => new Set<ReleaseCategoryKey>(ALL_RELEASE_CATEGORY_KEYS)
   );
 
   const loadSummary = useCallback(async () => {
@@ -96,8 +97,9 @@ export const WhatsNewModal: React.FC<WhatsNewModalProps> = ({
 
   const parsedCategories = useMemo(() => {
     if (!entry) return [];
-    if (entry.categories.length > 0) return entry.categories;
-    return parseReleaseNotes(entry.body || '').categories;
+    const totalFromServer = entry.categories.reduce((sum, c) => sum + c.items.length, 0);
+    if (entry.categories.length > 0 && totalFromServer >= 6) return entry.categories;
+    return parseReleaseNotesWithCatalog(entry.body || '').categories;
   }, [entry]);
 
   const performanceCategory =

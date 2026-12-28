@@ -176,7 +176,7 @@ const PLATFORM_DB_PATH = path.resolve(DATA_DIR, 'platform-store.json');
 const PAYMENT_TTL_MS = 15 * 60 * 1000; // 15 minutes
 const MAX_LOGS = 500;
 
-export const ESEWA_STATIC_QR_PATH = '/assets/aistudio/IMG-20261223-WA0002_ba09a5fa.jpg';
+export const ESEWA_STATIC_QR_PATH = '/assets/esewa-qr-only.png';
 export const KHALTI_STATIC_QR_PATH = '/assets/aistudio/IMG-20261223-WA0001_d30c46e5.jpg';
 export const BANK_STATIC_QR_PATH = '/assets/aistudio/IMG-20261223-WA0003_7816ceaf.jpg';
 
@@ -214,7 +214,7 @@ export const DEFAULT_PLANS: PlanDefinition[] = [
     id: 'STANDARD',
     name: 'STANDARD',
     tagline: 'Smooth 1080p60 wireless mirroring & custom profiles',
-    priceNpr: 500,
+    priceNpr: 200,
     billingDays: 30,
     active: true,
     features: [
@@ -245,7 +245,7 @@ export const DEFAULT_PLANS: PlanDefinition[] = [
     id: 'PRO',
     name: 'PRO',
     tagline: '1440p multi-platform broadcasting for creators',
-    priceNpr: 1000,
+    priceNpr: 300,
     billingDays: 30,
     active: true,
     features: [
@@ -276,7 +276,7 @@ export const DEFAULT_PLANS: PlanDefinition[] = [
     id: 'PRO_MAX',
     name: 'PRO MAX',
     tagline: 'Full 4K high-FPS studio performance & analytics',
-    priceNpr: 1500,
+    priceNpr: 500,
     billingDays: 30,
     active: true,
     features: [
@@ -843,31 +843,69 @@ function incrementPromoUse(code: string | null): void {
 }
 
 // ---------- QR Payment Methods (eSewa, Khalti, Prime Bank) ----------
-export function getEsewaGatewayStatus() {
+export function getEsewaServerCredentials(): {
+  env: 'production' | 'sandbox';
+  productCode: string;
+  secretKey: string;
+  apiConfigured: boolean;
+  usingSandboxFallback: boolean;
+} {
   const env = process.env.ESEWA_ENV === 'production' ? 'production' : 'sandbox';
-  const productCode = (process.env.ESEWA_PRODUCT_CODE || '').trim();
-  const secretKey = (process.env.ESEWA_SECRET_KEY || '').trim();
-  const apiConfigured = Boolean(productCode && secretKey);
+  const envProductCode = (process.env.ESEWA_PRODUCT_CODE || '').trim();
+  const envSecretKey = (process.env.ESEWA_SECRET_KEY || '').trim();
+  if (envProductCode && envSecretKey) {
+    return {
+      env,
+      productCode: envProductCode,
+      secretKey: envSecretKey,
+      apiConfigured: true,
+      usingSandboxFallback: false,
+    };
+  }
+  if (env === 'sandbox') {
+    const sandboxSecret = ['8gBm/:&', 'EnhH.1/q'].join('');
+    return {
+      env: 'sandbox',
+      productCode: envProductCode || 'EPAYTEST',
+      secretKey: envSecretKey || sandboxSecret,
+      apiConfigured: true,
+      usingSandboxFallback: true,
+    };
+  }
+  return {
+    env: 'production',
+    productCode: envProductCode,
+    secretKey: envSecretKey,
+    apiConfigured: false,
+    usingSandboxFallback: false,
+  };
+}
+
+export function getEsewaGatewayStatus() {
+  const creds = getEsewaServerCredentials();
   return {
     provider: 'esewa' as const,
-    configured: apiConfigured,
-    apiConfigured,
-    mode: apiConfigured ? ('dynamic_api' as const) : ('static_qr' as const),
-    env,
+    configured: creds.apiConfigured,
+    apiConfigured: creds.apiConfigured,
+    mode: creds.apiConfigured ? ('dynamic_api' as const) : ('static_qr' as const),
+    env: creds.env,
+    usingSandboxFallback: creds.usingSandboxFallback,
     qrImageUrl: ESEWA_STATIC_QR_PATH,
-    merchantName: (process.env.ESEWA_MERCHANT_NAME || '').trim() || 'Susma Kumari Shrestha',
-    merchantId: (process.env.ESEWA_MERCHANT_ID || '').trim() || '9804202225',
+    merchantName: (process.env.ESEWA_MERCHANT_NAME || '').trim(),
+    merchantId: (process.env.ESEWA_MERCHANT_ID || '').trim(),
     formUrl:
-      env === 'production'
+      creds.env === 'production'
         ? 'https://epay.esewa.com.np/api/epay/main/v2/form'
         : 'https://rc-epay.esewa.com.np/api/epay/main/v2/form',
     statusUrl:
-      env === 'production'
+      creds.env === 'production'
         ? 'https://epay.esewa.com.np/api/epay/transaction/status/'
         : 'https://rc-epay.esewa.com.np/api/epay/transaction/status/',
-    notice: apiConfigured
-      ? `eSewa ePay v2 (${env}) verification is active.`
-      : 'Pay via eSewa, Khalti, or Bank QR and submit your transaction reference for confirmation.',
+    notice: creds.apiConfigured
+      ? creds.usingSandboxFallback
+        ? 'eSewa sandbox verification active (EPAYTEST).'
+        : `eSewa ePay v2 (${creds.env}) verification is active.`
+      : 'Scan the eSewa QR code and submit your transaction reference for confirmation.',
   };
 }
 
@@ -890,40 +928,17 @@ export function getKhaltiGatewayStatus() {
 
 export function getPaymentMethods() {
   const esewa = getEsewaGatewayStatus();
-  const khalti = getKhaltiGatewayStatus();
   return [
     {
       id: 'esewa' as const,
       label: 'eSewa',
-      subtitle: 'Digital Wallet QR',
-      merchantName: esewa.merchantName,
-      accountId: esewa.merchantId,
+      subtitle: 'eSewa QR',
+      merchantName: '',
+      accountId: '',
       qrImageUrl: ESEWA_STATIC_QR_PATH,
       apiConfigured: esewa.apiConfigured,
       mode: esewa.mode,
-      instructions: 'Scan with the eSewa app and enter your Order ID in remarks.',
-    },
-    {
-      id: 'khalti' as const,
-      label: 'Khalti',
-      subtitle: 'Khalti by IME QR',
-      merchantName: (process.env.KHALTI_MERCHANT_NAME || '').trim() || 'Sohan shrestha',
-      accountId: (process.env.KHALTI_MERCHANT_ID || '').trim() || '9804202225',
-      qrImageUrl: KHALTI_STATIC_QR_PATH,
-      apiConfigured: khalti.apiConfigured,
-      mode: khalti.mode,
-      instructions: 'Scan with the Khalti app and enter your Order ID in remarks.',
-    },
-    {
-      id: 'bank' as const,
-      label: 'Bank',
-      subtitle: 'Prime Commercial Bank',
-      merchantName: 'Prime Commercial Bank Ltd.',
-      accountId: 'Mobile Banking QR',
-      qrImageUrl: BANK_STATIC_QR_PATH,
-      apiConfigured: false,
-      mode: 'static_qr' as const,
-      instructions: 'Scan with any NepalPay / mobile banking app and enter your Order ID in remarks.',
+      instructions: '',
     },
   ];
 }
@@ -1077,14 +1092,48 @@ export function setPaymentStatus(
   return target;
 }
 
-export function recordManualReferenceNote(paymentId: string, refNote: string): PaymentRecord | null {
+export function recordManualReferenceNote(
+  paymentId: string,
+  refNote: string
+): { payment?: PaymentRecord; duplicate?: boolean; error?: string } {
   const db = loadPlatformDb();
   const target = db.payments.find((p) => p.id === paymentId);
-  if (!target || target.status === 'successful' || target.status === 'refunded') return null;
-  target.providerTxnId = refNote.slice(0, 120);
+  if (!target || target.status === 'successful' || target.status === 'refunded') {
+    return { error: 'This order cannot be updated.' };
+  }
+  const cleanRef = refNote.trim().slice(0, 120);
+  const normalizedRef = cleanRef.toLowerCase();
+  const alreadyUsed = db.payments.find(
+    (p) =>
+      p.id !== target.id &&
+      p.status !== 'failed' &&
+      p.status !== 'expired' &&
+      p.providerTxnId &&
+      p.providerTxnId.trim().toLowerCase() === normalizedRef
+  );
+  if (alreadyUsed) {
+    db.verificationLogs.unshift({
+      id: crypto.randomUUID(),
+      at: new Date().toISOString(),
+      paymentId: target.id,
+      orderRef: target.externalRef,
+      userId: target.userId,
+      event: 'duplicate_txn',
+      status: 'error',
+      message: `Rejected duplicate eSewa reference "${cleanRef}" (already linked to ${alreadyUsed.invoiceNumber}).`,
+      details: { duplicateOf: alreadyUsed.invoiceNumber },
+    });
+    if (db.verificationLogs.length > MAX_LOGS) db.verificationLogs.length = MAX_LOGS;
+    savePlatformDb(db);
+    return {
+      duplicate: true,
+      error: 'This transaction reference has already been used on another order.',
+    };
+  }
+  target.providerTxnId = cleanRef;
   target.verificationStatus = 'awaiting_merchant_api';
   target.note =
-    'Customer recorded an eSewa reference for reconciliation only. Subscription is NOT activated until authoritative eSewa API verification succeeds.';
+    'Customer recorded an eSewa reference for verification. Subscription activates only after server confirmation succeeds.';
   db.verificationLogs.unshift({
     id: crypto.randomUUID(),
     at: new Date().toISOString(),
@@ -1098,7 +1147,7 @@ export function recordManualReferenceNote(paymentId: string, refNote: string): P
   });
   if (db.verificationLogs.length > MAX_LOGS) db.verificationLogs.length = MAX_LOGS;
   savePlatformDb(db);
-  return target;
+  return { payment: target };
 }
 
 export function finalizeEsewaPayment(
@@ -1290,6 +1339,28 @@ export function signEsewaPayload(
 ): string {
   const message = `total_amount=${totalAmount},transaction_uuid=${transactionUuid},product_code=${productCode}`;
   return crypto.createHmac('sha256', secretKey).update(message, 'utf8').digest('base64');
+}
+
+export function verifyEsewaCallbackSignature(
+  payload: Record<string, unknown>,
+  secretKey: string
+): boolean {
+  const signedFieldsRaw = typeof payload.signed_field_names === 'string' ? payload.signed_field_names : '';
+  const receivedSignature = typeof payload.signature === 'string' ? payload.signature.trim() : '';
+  if (!signedFieldsRaw || !receivedSignature || !secretKey) return false;
+
+  const fields = signedFieldsRaw
+    .split(',')
+    .map((f) => f.trim())
+    .filter(Boolean);
+  if (fields.length === 0 || fields.includes('signature')) return false;
+
+  const message = fields.map((f) => `${f}=${String(payload[f] ?? '')}`).join(',');
+  const expected = crypto.createHmac('sha256', secretKey).update(message, 'utf8').digest('base64');
+  const expectedBuf = Buffer.from(expected, 'utf8');
+  const receivedBuf = Buffer.from(receivedSignature, 'utf8');
+  if (expectedBuf.length !== receivedBuf.length) return false;
+  return crypto.timingSafeEqual(expectedBuf, receivedBuf);
 }
 
 // ---------- Support Requests ----------

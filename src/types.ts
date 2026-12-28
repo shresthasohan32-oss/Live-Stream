@@ -3,7 +3,6 @@ export type NavSection =
   | 'connect'
   | 'mirror'
   | 'live-studio'
-  | 'gaming'
   | 'recording'
   | 'transfer'
   | 'download'
@@ -15,9 +14,27 @@ export type NavSection =
 
 export type ConnectionMethod = 'usb' | 'wifi' | 'wireless-adb' | 'bluetooth';
 
-export type ResolutionPreset = 'auto' | '720p' | '1080p' | '1440p' | '2160p';
-export type FpsPreset = 30 | 60 | 90 | 120;
+export type ResolutionPreset =
+  | 'auto'
+  | 'original'
+  | '360p'
+  | '480p'
+  | '720p'
+  | '1080p'
+  | '1440p'
+  | '2160p';
+export type FpsPreset = 15 | 24 | 30 | 45 | 60 | 90 | 120;
 export type VideoCodec = 'h264' | 'h265' | 'av1';
+export type PerformanceProfile = 'auto' | 'quality' | 'balanced' | 'low-latency';
+export type QualityPresetId =
+  | 'ultra-low'
+  | 'low'
+  | 'medium'
+  | 'high'
+  | 'very-high'
+  | 'ultra'
+  | 'custom';
+export type DisplayScaleMode = 'fit' | 'original' | 'stretch';
 
 export interface VideoQualitySettings {
   resolution: ResolutionPreset;
@@ -32,6 +49,26 @@ export interface VideoQualitySettings {
   framePacing: boolean;
   colorAccuracy: boolean;
   preserveAspectRatio: boolean;
+  performanceProfile?: PerformanceProfile;
+  qualityPreset?: QualityPresetId;
+  displayScaleMode?: DisplayScaleMode;
+}
+
+export interface DeviceHardwareProfile {
+  manufacturer: string;
+  model: string;
+  brandKey: string;
+  androidVersion: string;
+  sdkInt: number | null;
+  nativeWidth: number;
+  nativeHeight: number;
+  maxRefreshRate: number;
+  memoryMb: number | null;
+  supportedCodecs: string[];
+  safeMaxSize: number;
+  safeMaxBitrateMbps: number;
+  align16Required: boolean;
+  note: string;
 }
 
 export interface AudioSettings {
@@ -137,7 +174,14 @@ export interface SystemStatus {
     address: string;
     cidr: string | null;
     internal: boolean;
+    kind?: 'wifi' | 'ethernet' | 'tether' | 'vpn' | 'virtual' | 'loopback' | 'unknown';
+    isPrivateLan?: boolean;
+    isRoutableLan?: boolean;
+    subnetPrefix?: string | null;
   }>;
+  hasActiveLan?: boolean;
+  networkDiagnostic?: string;
+  networkRemediation?: string[];
   adb: {
     available: boolean;
     version: string | null;
@@ -155,6 +199,18 @@ export interface AdbDeviceSummary {
   transport: 'usb' | 'wireless';
 }
 
+export interface PipelineLogEntry {
+  at: string;
+  captureFps: number;
+  receivedFps: number;
+  displayedFps: number;
+  pipelineDelayMs: number;
+  droppedFrames: number;
+  queueSize: number;
+  bitrateMbps: number;
+  event?: string;
+}
+
 export interface StreamTelemetry {
   active: boolean;
   sourceLabel: string;
@@ -162,12 +218,26 @@ export interface StreamTelemetry {
   height: number;
   currentFps: number;
   averageFps: number;
+  captureFps?: number;
+  receivedFps?: number;
+  displayedFps?: number;
+  pipelineDelayMs?: number | null;
+  pipelineLogs?: PipelineLogEntry[];
   droppedFrames: number;
   totalFrames: number;
   frameTimeMs: number;
   estimatedBitrateMbps: number;
+  measuredBitrateMbps?: number | null;
+  decodeQueueSize?: number | null;
+  decodeTimeMs?: number | null;
+  codec?: string | null;
+  decoderMode?: 'hardware' | 'software' | 'unknown';
+  transportMode?: 'h264-ws' | 'webrtc' | 'frame-fallback' | 'webusb' | 'screen-capture' | null;
+  warnings?: string[];
   audioActive: boolean;
   audioLevel: number;
+  audioLatencyMs?: number | null;
+  audioStatus?: string;
   captureStartedAt: number | null;
   lastError: string | null;
 }
@@ -691,4 +761,110 @@ export interface UpgradePromptPayload {
   requiredPriceNpr: number;
   message: string;
 }
+
+export type UpdatePlatformKey =
+  | 'win-x64'
+  | 'win-ia32'
+  | 'linux-x64'
+  | 'linux-arm64'
+  | 'darwin-x64'
+  | 'darwin-arm64';
+
+export type UpdateChannel = 'stable' | 'beta';
+export type UpdateReleaseStatus = 'active' | 'disabled' | 'rolled_back';
+
+export interface UpdatePlatformArtifact {
+  platformKey: UpdatePlatformKey;
+  fileName: string;
+  storedName: string;
+  sizeBytes: number;
+  sha256: string;
+  ed25519Signature: string;
+  keyId: string;
+  uploadedAt: string;
+  uploadedBy: string;
+  downloadUrl: string;
+}
+
+export interface UpdateReleaseRecord {
+  version: string;
+  channel: UpdateChannel;
+  releaseNotes: string;
+  mandatoryRequested: boolean;
+  mandatoryEffective: boolean;
+  minSupportedVersion: string;
+  status: UpdateReleaseStatus;
+  createdAt: string;
+  updatedAt: string;
+  createdBy: string;
+  disabledReason?: string | null;
+  rollbackTargetVersion?: string | null;
+  artifacts: Partial<Record<UpdatePlatformKey, UpdatePlatformArtifact>>;
+}
+
+export interface UpdateClientTelemetry {
+  clientId: string;
+  userId?: string | null;
+  username?: string | null;
+  installedVersion: string;
+  platform: string;
+  arch: string;
+  platformKey: UpdatePlatformKey | string;
+  transportMode: 'desktop' | 'web';
+  complianceState: 'up_to_date' | 'optional_update' | 'mandatory_locked' | 'unverified';
+  lastSeenAt: string;
+}
+
+export interface UpdateRollbackEvent {
+  id: string;
+  at: string;
+  actor: string;
+  disabledVersion: string;
+  restoredVersion: string | null;
+  reason: string;
+}
+
+export interface UpdateCheckResponse {
+  ok: boolean;
+  checkedAt: string;
+  source: 'official-server' | 'github-fallback' | 'none';
+  serverTime: string;
+  installedVersion: string;
+  latestVersion: string | null;
+  minSupportedVersion: string | null;
+  channel: UpdateChannel;
+  updateAvailable: boolean;
+  mandatoryRequired: boolean;
+  mandatoryReason: 'mandatory_release' | 'below_min_supported' | null;
+  status: 'up_to_date' | 'optional_available' | 'mandatory_required';
+  release: {
+    version: string;
+    channel: UpdateChannel;
+    releaseNotes: string;
+    mandatoryEffective: boolean;
+    minSupportedVersion: string;
+    publishedAt: string;
+    htmlUrl?: string | null;
+  } | null;
+  matchedArtifact: {
+    platformKey: UpdatePlatformKey;
+    fileName: string;
+    sizeBytes: number;
+    sha256: string | null;
+    ed25519Signature: string | null;
+    keyId: string | null;
+    downloadUrl: string;
+  } | null;
+  allArtifacts: Array<{
+    platformKey: UpdatePlatformKey;
+    fileName: string;
+    sizeBytes: number;
+    sha256: string | null;
+    ed25519Signature: string | null;
+    downloadUrl: string;
+  }>;
+  publicKeyPem: string;
+  keyId: string;
+}
+
 

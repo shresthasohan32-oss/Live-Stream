@@ -243,8 +243,8 @@ export async function createUser(input: {
   if (rawDisplayName && rawDisplayName.length < 2) {
     return { error: 'Name must be at least 2 letters.', status: 400 };
   }
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-    return { error: 'Enter a valid email address (@gmail.com recommended).', status: 400 };
+  if (!/^[a-z0-9._%+-]+@gmail\.com$/i.test(email)) {
+    return { error: 'Please use a valid @gmail.com email address.', status: 400 };
   }
   if (password.length < 8 || password.length > 128) {
     return { error: 'Password must be between 8 and 128 characters.', status: 400 };
@@ -255,10 +255,10 @@ export async function createUser(input: {
     return { error: 'Administrator account has already been claimed.', status: 409 };
   }
   if (db.users.some((u) => u.email.toLowerCase() === email)) {
-    return { error: 'An account with this email already exists.', status: 409 };
+    return { error: 'An account with this Gmail address already exists.', status: 409 };
   }
   if (db.users.some((u) => u.username.toLowerCase() === username.toLowerCase())) {
-    return { error: 'This username is already taken.', status: 409 };
+    return { error: 'This username is already taken. Please choose another.', status: 409 };
   }
 
   const { salt, hash } = await hashPassword(password);

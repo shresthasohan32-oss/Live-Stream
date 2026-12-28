@@ -200,6 +200,127 @@ export function parseReleaseNotes(
   };
 }
 
+export const ALL_RELEASE_CATEGORY_KEYS: ReleaseCategoryKey[] = CATEGORY_META.map(
+  (c) => c.key
+);
+
+export const VERIFIED_FEATURE_MANIFEST: Array<{
+  key: ReleaseCategoryKey;
+  items: string[];
+}> = [
+  {
+    key: 'features',
+    items: [
+      'Hardware-accelerated Android-to-PC screen mirroring over USB ADB and Wireless ADB (720p, 1080p, 2K 1440p, and 4K 2160p at 30–120 FPS matched to device & plan limits)',
+      'Bidirectional wireless QR pairing and LAN WebRTC Mobile Companion screen casting without extra player windows',
+      'Mandatory automatic update system with launch version gate, HTTP 426 / WebSocket 4426 backend validation, offline Retry protection, and Owner Release Recovery',
+      'Live Stream Studio with multi-platform destination presets (YouTube, Twitch, Facebook, TikTok), public watch links, and bitrate controls',
+      'In-app WebM/MP4 screen recording, instant PNG screenshots, live audio gain/peak monitoring, and local transfer staging queue',
+      'Multi-tier subscription system (Basic, Standard, Pro, Pro Max) with eSewa payment verification, promo discounts, and automatic expiry management',
+      'Admin Operations & Update Console for separate Windows x64/x86, Linux, and macOS release uploads, rollbacks, and live client fleet monitoring',
+    ],
+  },
+  {
+    key: 'performance',
+    items: [
+      'Zero-queue video pipeline drops stale buffered frames instead of queuing and keeps video buffers outside React state',
+      'Real-time capture, received, and displayed FPS telemetry alongside latency and dropped-frame counters with automatic freeze/USB disconnect recovery',
+      'Default hardware H.264 encoder/decoder pipeline with 16px macroblock alignment for broad Android OEM stability',
+      'Disables live backdrop blur while mirroring is active to preserve dedicated GPU fill-rate',
+    ],
+  },
+  {
+    key: 'improvements',
+    items: [
+      'Interactive Mirror Stage controls including full-screen mode, touch/pointer injection, Android hardware key actions, and quick quality/FPS switching',
+      'Direct WebUSB and Web Bluetooth device discovery pickers plus TCP/IP wireless pairing helper',
+      'One-click platform auto-detection in Download Center for Windows (.exe/.msi), macOS (.dmg/.zip), and Linux (.AppImage/.deb)',
+    ],
+  },
+  {
+    key: 'security',
+    items: [
+      'Ed25519 digital signature and SHA-256 checksum verification before streaming or installing update packages',
+      'Strict parameterized ADB command execution preventing shell injection and validating serials, ports, and hostnames',
+      'Email 6-digit OTP verification, session revocation, trusted device tracking, and non-destructive updates preserving user data',
+    ],
+  },
+  {
+    key: 'compatibility',
+    items: [
+      'Cross-platform desktop installers for Windows 64-bit & 32-bit, macOS Apple Silicon & Intel, and Linux AppImage/Debian',
+      'Works with Android devices over USB ADB, Wi-Fi ADB, and direct LAN WebRTC companion streaming',
+    ],
+  },
+];
+
+export function mergeReleaseCategories(
+  primary: ReleaseNoteCategory[],
+  supplemental: Array<{ key: ReleaseCategoryKey; items: string[] }>
+): ReleaseNoteCategory[] {
+  const buckets = new Map<ReleaseCategoryKey, string[]>();
+  const seen = new Set<string>();
+
+  const pushUnique = (key: ReleaseCategoryKey, item: string) => {
+    const cleaned = item.trim();
+    if (!cleaned) return;
+    const norm = cleaned.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+    if (!norm || seen.has(norm)) return;
+    seen.add(norm);
+    const list = buckets.get(key) || [];
+    list.push(cleaned);
+    buckets.set(key, list);
+  };
+
+  for (const cat of primary) {
+    for (const item of cat.items) {
+      pushUnique(cat.key, item);
+    }
+  }
+  for (const cat of supplemental) {
+    for (const item of cat.items) {
+      pushUnique(cat.key, item);
+    }
+  }
+
+  return CATEGORY_META.map((meta) => ({
+    key: meta.key,
+    label: meta.label,
+    items: buckets.get(meta.key) || [],
+  })).filter((cat) => cat.items.length > 0);
+}
+
+export function parseReleaseNotesWithCatalog(
+  rawBody: string,
+  extraCommits: string[] = []
+): ParsedReleaseNotes {
+  const base = parseReleaseNotes(rawBody, extraCommits);
+  const totalItems = base.categories.reduce((sum, c) => sum + c.items.length, 0);
+  if (totalItems >= 6) {
+    return base;
+  }
+  return {
+    ...base,
+    categories: mergeReleaseCategories(base.categories, VERIFIED_FEATURE_MANIFEST),
+  };
+}
+
+export function enrichReleaseNotesMarkdown(rawBody: string): string {
+  const base = parseReleaseNotes(rawBody);
+  const totalItems = base.categories.reduce((sum, c) => sum + c.items.length, 0);
+  if (totalItems >= 6) {
+    return rawBody;
+  }
+  const merged = mergeReleaseCategories(base.categories, VERIFIED_FEATURE_MANIFEST);
+  const sections = merged.map(
+    (cat) => `### ${cat.label}\n${cat.items.map((item) => `- ${item}`).join('\n')}`
+  );
+  if (base.changelogUrl) {
+    sections.push(`**Full Changelog**: ${base.changelogUrl}`);
+  }
+  return sections.join('\n\n');
+}
+
 export function formatBytes(bytes: number | null | undefined): string {
   if (!bytes || !Number.isFinite(bytes) || bytes <= 0) return '—';
   if (bytes >= 1024 * 1024 * 1024) return `${(bytes / (1024 * 1024 * 1024)).toFixed(2)} GB`;

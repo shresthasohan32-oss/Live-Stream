@@ -13,13 +13,15 @@ import {
   X,
 } from 'lucide-react';
 import { getDesktopBridge, type UpdateStatusPayload } from '../services/desktopBridge';
+import { checkOfficialUpdateServer } from '../services/updateClient';
 import { isNoUpdateMessage, toFriendlyMessage } from '../lib/friendlyMessage';
 import {
+  ALL_RELEASE_CATEGORY_KEYS,
   formatBytes,
   formatEta,
   formatReleaseDate,
   formatSpeed,
-  parseReleaseNotes,
+  parseReleaseNotesWithCatalog,
   type ReleaseCategoryKey,
 } from '../lib/releaseNotesParser';
 import {
@@ -91,6 +93,10 @@ export const UpdateModal: React.FC<UpdateModalProps> = ({
   const [downloadUrl, setDownloadUrl] = useState<string | null>(null);
   const [installerSizeBytes, setInstallerSizeBytes] = useState<number>(0);
   const [installerSha256, setInstallerSha256] = useState<string | null>(null);
+  const [officialSignature, setOfficialSignature] = useState<string | null>(null);
+  const [officialPublicKeyPem, setOfficialPublicKeyPem] = useState<string | null>(null);
+  const [officialFileName, setOfficialFileName] = useState<string | null>(null);
+  const [officialSource, setOfficialSource] = useState<'official-server' | 'github-fallback' | 'none'>('official-server');
   const [copiedHash, setCopiedHash] = useState<boolean>(false);
   const [downloadedFileName, setDownloadedFileName] = useState<string>('');
   const [downloadStats, setDownloadStats] = useState<DownloadStats | null>(null);
@@ -104,9 +110,9 @@ export const UpdateModal: React.FC<UpdateModalProps> = ({
     'https://github.com/shresthasohan32-oss/Live-Stream/releases'
   );
 
-  // Expandable UI state
+  // Expandable UI state (all categories open so every feature is immediately visible)
   const [expandedCats, setExpandedCats] = useState<Set<ReleaseCategoryKey>>(
-    () => new Set(['features', 'performance', 'fixes'])
+    () => new Set<ReleaseCategoryKey>(ALL_RELEASE_CATEGORY_KEYS)
   );
   const [expandedHistoryTag, setExpandedHistoryTag] = useState<string | null>(null);
 
@@ -247,9 +253,46 @@ export const UpdateModal: React.FC<UpdateModalProps> = ({
   }, [desktopBridge, installedVersion, onUpdateAvailableChange]);
 
   const checkViaReleasesApi = useCallback(async (forceRefresh = false) => {
+    try {
+      const official = await checkOfficialUpdateServer({
+        version: installedVersion,
+        channel,
+      });
+      setOfficialSource(official.source);
+      setOfficialPublicKeyPem(official.publicKeyPem || null);
+      if (official.source === 'official-server' && official.release) {
+        const matched = official.matchedArtifact;
+        setDownloadUrl(matched?.downloadUrl || null);
+        setInstallerSizeBytes(matched?.sizeBytes || 0);
+        setInstallerSha256(matched?.sha256 || null);
+        setOfficialSignature(matched?.ed25519Signature || null);
+        setOfficialFileName(matched?.fileName || null);
+        setReleaseDate(official.release.publishedAt || null);
+        setRawReleaseNotes(official.release.releaseNotes || '');
+        if (official.updateAvailable && official.latestVersion) {
+          setLatestVersion(official.latestVersion);
+          setPhase('available');
+          setStatusMessage(
+            official.mandatoryRequired
+              ? `Mandatory Stable release v${official.latestVersion} is required.`
+              : `Signed update v${official.latestVersion} is available from the official update server.`
+          );
+          onUpdateAvailableChange?.(official.latestVersion);
+        } else {
+          setLatestVersion(null);
+          setPhase('ok');
+          setStatusMessage(`Exclusive Mirror Pro is up to date (v${installedVersion}).`);
+          onUpdateAvailableChange?.(null);
+        }
+        return;
+      }
+    } catch {
+      // Fall back to GitHub /api/releases/latest if official check fails
+    }
+
     const qs = new URLSearchParams({ channel });
     if (forceRefresh) qs.set('refresh', '1');
-    const res = await fetch(`/api/releases/latest?${qs.toString()}`);
+    const res = await fetch(`/api/releases/latest?${qs.toString()}`, { cache: 'no-store' });
     const data = await res.json();
     if (data.repo) setRepo(data.repo);
     setReleasesUrl(data.releasesUrl || `https://github.com/${data.repo || repo}/releases`);
@@ -262,6 +305,7 @@ export const UpdateModal: React.FC<UpdateModalProps> = ({
       setRawReleaseNotes('');
       setDownloadUrl(null);
       setInstallerSha256(null);
+      setOfficialSignature(null);
       onUpdateAvailableChange?.(null);
       return;
     }
@@ -273,6 +317,7 @@ export const UpdateModal: React.FC<UpdateModalProps> = ({
     setDownloadUrl(matched?.downloadUrl || data.release.htmlUrl || null);
     setInstallerSizeBytes(matched?.sizeBytes || 0);
     setInstallerSha256(matched?.sha256 || null);
+    setOfficialSignature(null);
     setReleaseDate(data.release.publishedAt || null);
     setRawReleaseNotes(data.release.body || '');
 
@@ -295,30 +340,15 @@ export const UpdateModal: React.FC<UpdateModalProps> = ({
     setChecking(true);
     setDownloadStats(null);
     setPhase('idle');
-    setStatusMessage('Checking GitHub Releases for updates...');
+    setStatusMessage('Checking official update server...');
 
     void fetchHistory(channel, installedVersion, forceRefresh);
 
     try {
-      if (desktopBridge && updaterSupported) {
-        const res = await desktopBridge.checkForUpdates();
-        if (res.ok) return;
-        if (!res.unconfigured) {
-          if (isNoUpdateMessage(res.error)) {
-            setPhase('ok');
-            setStatusMessage(`Exclusive Mirror Pro is up to date (v${installedVersion}).`);
-            setLatestVersion(null);
-            onUpdateAvailableChange?.(null);
-          } else {
-            setPhase('error');
-            setStatusMessage(
-              toFriendlyMessage(res.error, 'Unable to check for updates right now.')
-            );
-          }
-          return;
-        }
-      }
       await checkViaReleasesApi(forceRefresh);
+      if (desktopBridge && updaterSupported && officialSource === 'github-fallback') {
+        await desktopBridge.checkForUpdates().catch(() => {});
+      }
     } catch (err) {
       if (isNoUpdateMessage(err)) {
         setPhase('ok');
@@ -355,13 +385,8 @@ export const UpdateModal: React.FC<UpdateModalProps> = ({
   const activeNotesSource = rawReleaseNotes || latestReleaseEntry?.body || '';
 
   const parsedNotes = useMemo(() => {
-    if (compareData && compareData.categories.length > 0 && latestVersion) {
-      return {
-        categories: compareData.categories,
-        changelogUrl: compareData.compareUrl,
-      };
-    }
-    const parsed = parseReleaseNotes(activeNotesSource);
+    const commitMessages = compareData?.commits?.map((c) => c.message) || [];
+    const parsed = parseReleaseNotesWithCatalog(activeNotesSource, commitMessages);
     return {
       categories: parsed.categories,
       changelogUrl:
@@ -371,7 +396,7 @@ export const UpdateModal: React.FC<UpdateModalProps> = ({
         releaseUrl ||
         releasesUrl,
     };
-  }, [compareData, latestVersion, activeNotesSource, latestReleaseEntry, releaseUrl, releasesUrl]);
+  }, [compareData, activeNotesSource, latestReleaseEntry, releaseUrl, releasesUrl]);
 
   const performanceCategory = parsedNotes.categories.find((c) => c.key === 'performance') || null;
   const otherCategories = parsedNotes.categories.filter((c) => c.key !== 'performance');
@@ -401,6 +426,33 @@ export const UpdateModal: React.FC<UpdateModalProps> = ({
 
   const handleDownload = async () => {
     if (phase === 'downloading' || phase === 'verifying') return;
+    if (
+      desktopBridge?.downloadOfficialUpdate &&
+      officialSource === 'official-server' &&
+      downloadUrl &&
+      installerSha256 &&
+      officialSignature &&
+      officialPublicKeyPem
+    ) {
+      setPhase('downloading');
+      setDownloadStats({ percent: 0, transferred: 0, total: installerSizeBytes, bytesPerSecond: 0 });
+      setStatusMessage('Downloading and verifying Ed25519 signature...');
+      const res = await desktopBridge.downloadOfficialUpdate({
+        version: latestVersion || '',
+        downloadUrl,
+        fileName: officialFileName || `Exclusive-Mirror-${latestVersion || 'update'}.bin`,
+        expectedSha256: installerSha256,
+        ed25519Signature: officialSignature,
+        publicKeyPem: officialPublicKeyPem,
+      });
+      if (!res.ok) {
+        const friendly = toFriendlyMessage(res.error, 'Download failed. Please try again.');
+        setPhase('error');
+        setStatusMessage(friendly);
+        onNotify(friendly, 'error');
+      }
+      return;
+    }
     if (desktopBridge && updaterSupported && desktopBridge.downloadUpdate) {
       setPhase('downloading');
       setDownloadStats({ percent: 0, transferred: 0, total: installerSizeBytes, bytesPerSecond: 0 });
@@ -415,13 +467,27 @@ export const UpdateModal: React.FC<UpdateModalProps> = ({
       return;
     }
     if (downloadUrl) {
-      openExternal(downloadUrl);
+      if (downloadUrl.startsWith('/api/updates/download/')) {
+        window.location.assign(downloadUrl);
+      } else {
+        openExternal(downloadUrl);
+      }
     } else if (releaseUrl) {
       openExternal(releaseUrl);
     }
   };
 
   const handleInstall = async () => {
+    if (officialSource === 'official-server' && desktopBridge?.installOfficialUpdate) {
+      const res = await desktopBridge.installOfficialUpdate({ targetVersion: latestVersion || undefined });
+      if (!res.ok) {
+        const friendly = toFriendlyMessage(res.error, 'Could not start installer.');
+        setPhase('error');
+        setStatusMessage(friendly);
+        onNotify(friendly, 'error');
+      }
+      return;
+    }
     if (!desktopBridge?.installUpdate) return;
     const res = await desktopBridge.installUpdate();
     if (!res.ok) {

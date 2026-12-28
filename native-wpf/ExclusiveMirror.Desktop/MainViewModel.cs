@@ -1,17 +1,28 @@
 using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Runtime.CompilerServices;
-using System.Windows.Input;
 using ExclusiveMirror.Core.Models;
-using ExclusiveMirror.ADB;
 
 namespace ExclusiveMirror.Desktop
 {
+    /// <summary>
+    /// Live MainViewModel — starts strictly with real empty device/metrics state
+    /// (zero hardcoded demo devices or simulated 120 FPS figures).
+    /// </summary>
     public class MainViewModel : INotifyPropertyChanged
     {
         private NavSection _currentSection = NavSection.Dashboard;
         private DeviceInfo? _selectedDevice;
-        private StreamMetrics _metrics = new StreamMetrics();
+        private StreamMetrics _metrics = new StreamMetrics
+        {
+            Active = false,
+            CurrentFps = 0,
+            AverageFps = 0,
+            DroppedFrames = 0,
+            EstimatedBitrateMbps = 0,
+        };
+        private string _statusMessage = "Waiting for Android device connection (USB / Wireless ADB / Wi-Fi).";
+        private string _activeProfile = "LowLatency";
 
         public ObservableCollection<DeviceInfo> Devices { get; } = new ObservableCollection<DeviceInfo>();
 
@@ -33,32 +44,16 @@ namespace ExclusiveMirror.Desktop
             set { _metrics = value; OnPropertyChanged(); }
         }
 
-        public MainViewModel()
+        public string StatusMessage
         {
-            // Add default demo device
-            var demoDev = new DeviceInfo
-            {
-                Serial = "EM-USB-DEVICE-01",
-                Model = "Exclusive Mirror Virtual Device",
-                AndroidVersion = "15.0",
-                BatteryLevel = 94,
-                ConnectionType = ConnectionMethod.Usb,
-                IsAuthorized = true
-            };
-            Devices.Add(demoDev);
-            SelectedDevice = demoDev;
-            Metrics = new StreamMetrics
-            {
-                Active = true,
-                Width = 1440,
-                Height = 3120,
-                CurrentFps = 120.0,
-                AverageFps = 119.8,
-                DroppedFrames = 0,
-                EstimatedBitrateMbps = 24.5,
-                CpuUsagePercent = 3.2,
-                GpuUsagePercent = 6.4
-            };
+            get => _statusMessage;
+            set { _statusMessage = value; OnPropertyChanged(); }
+        }
+
+        public string ActiveProfile
+        {
+            get => _activeProfile;
+            set { _activeProfile = value; OnPropertyChanged(); }
         }
 
         public event PropertyChangedEventHandler? PropertyChanged;

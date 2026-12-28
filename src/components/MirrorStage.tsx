@@ -17,10 +17,14 @@ import {
   VolumeX,
   Expand,
   Shrink,
+  ZoomIn,
+  ZoomOut,
+  RotateCcw,
 } from 'lucide-react';
 import mirrorStageBackdrop from '../assets/images/mirror_stage_backdrop_1797998585298.jpg';
 import { toFriendlyMessage } from '../lib/friendlyMessage';
 import type {
+  DisplayScaleMode,
   KeyMapBinding,
   MirrorWindowDimensions,
   StreamTelemetry,
@@ -70,6 +74,9 @@ interface MirrorStageProps {
   expanded?: boolean;
   onToggleExpanded?: () => void;
   onToggleFillScreen?: () => void;
+  displayScaleMode?: DisplayScaleMode;
+  onChangeDisplayScaleMode?: (mode: DisplayScaleMode) => void;
+  onNudgeBitrate?: (deltaMbps: number) => void;
 }
 
 const MirrorStageComponent: React.FC<MirrorStageProps> = ({
@@ -111,6 +118,9 @@ const MirrorStageComponent: React.FC<MirrorStageProps> = ({
   expanded = false,
   onToggleExpanded,
   onToggleFillScreen,
+  displayScaleMode,
+  onChangeDisplayScaleMode,
+  onNudgeBitrate,
 }) => {
   const containerRef = useRef<HTMLDivElement>(null);
   const pointerDownRef = useRef<{
@@ -119,14 +129,55 @@ const MirrorStageComponent: React.FC<MirrorStageProps> = ({
     time: number;
     pointerId: number;
   } | null>(null);
+  const panDragRef = useRef<{
+    startX: number;
+    startY: number;
+    originX: number;
+    originY: number;
+    pointerId: number;
+  } | null>(null);
   const draggingKeyRef = useRef<string | null>(null);
   const rippleTimersRef = useRef<number[]>([]);
   const lastWheelAtRef = useRef<number>(0);
+  const fsIdleTimerRef = useRef<number | null>(null);
 
   const [isFullscreen, setIsFullscreen] = useState(false);
+  const [fsControlsVisible, setFsControlsVisible] = useState(true);
+  const [zoom, setZoom] = useState(1);
+  const [pan, setPan] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
   const [dragFileOver, setDragFileOver] = useState(false);
   const [backdropFailed, setBackdropFailed] = useState(false);
   const [ripples, setRipples] = useState<Array<{ id: number; x: number; y: number }>>([]);
+
+  const activeScaleMode: DisplayScaleMode =
+    displayScaleMode || quality.displayScaleMode || (quality.preserveAspectRatio ? 'fit' : 'stretch');
+
+  const adjustZoom = (delta: number) => {
+    setZoom((prev) => {
+      const next = Math.max(0.5, Math.min(3, Math.round((prev + delta) * 100) / 100));
+      if (next <= 1) {
+        setPan({ x: 0, y: 0 });
+      }
+      return next;
+    });
+  };
+
+  const resetZoom = () => {
+    setZoom(1);
+    setPan({ x: 0, y: 0 });
+  };
+
+  const showFsControlsTemporarily = () => {
+    setFsControlsVisible(true);
+    if (fsIdleTimerRef.current) {
+      window.clearTimeout(fsIdleTimerRef.current);
+    }
+    if (isFullscreen) {
+      fsIdleTimerRef.current = window.setTimeout(() => {
+        setFsControlsVisible(false);
+      }, 2500);
+    }
+  };
 
   useEffect(() => {
     const el = videoRef.current;
@@ -152,9 +203,23 @@ const MirrorStageComponent: React.FC<MirrorStageProps> = ({
   }, [audioOutputDeviceId, videoRef]);
 
   useEffect(() => {
-    const onFsChange = () => setIsFullscreen(Boolean(document.fullscreenElement));
+    const onFsChange = () => {
+      const fs = Boolean(document.fullscreenElement);
+      setIsFullscreen(fs);
+      setFsControlsVisible(true);
+      if (fs) {
+        if (fsIdleTimerRef.current) window.clearTimeout(fsIdleTimerRef.current);
+        fsIdleTimerRef.current = window.setTimeout(() => setFsControlsVisible(false), 2500);
+      } else if (fsIdleTimerRef.current) {
+        window.clearTimeout(fsIdleTimerRef.current);
+        fsIdleTimerRef.current = null;
+      }
+    };
     document.addEventListener('fullscreenchange', onFsChange);
-    return () => document.removeEventListener('fullscreenchange', onFsChange);
+    return () => {
+      document.removeEventListener('fullscreenchange', onFsChange);
+      if (fsIdleTimerRef.current) window.clearTimeout(fsIdleTimerRef.current);
+    };
   }, []);
 
   const toggleFullscreen = async () => {
@@ -169,6 +234,59 @@ const MirrorStageComponent: React.FC<MirrorStageProps> = ({
       // Fullscreen blocked
     }
   };
+
+  // Keyboard shortcuts during live mirroring (never fires inside inputs/selects)
+  useEffect(() => {
+    if (!stream || gamingMode || editingKeyMap) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.tagName === 'SELECT' ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      const key = e.key.toLowerCase();
+      if (key === 'f') {
+        e.preventDefault();
+        void toggleFullscreen();
+      } else if (key === 'escape') {
+        if (zoom !== 1 || pan.x !== 0 || pan.y !== 0) {
+          resetZoom();
+        }
+      } else if (key === '+' || key === '=') {
+        e.preventDefault();
+        adjustZoom(0.25);
+      } else if (key === '-') {
+        e.preventDefault();
+        adjustZoom(-0.25);
+      } else if (key === '0') {
+        e.preventDefault();
+        resetZoom();
+      } else if (key === 's') {
+        e.preventDefault();
+        onScreenshot();
+      } else if (key === 'r') {
+        e.preventDefault();
+        onToggleRecord();
+      } else if (key === 'm' && onTogglePhoneAudio) {
+        e.preventDefault();
+        onTogglePhoneAudio();
+      } else if (key === '[' && onNudgeBitrate) {
+        e.preventDefault();
+        onNudgeBitrate(-2);
+      } else if (key === ']' && onNudgeBitrate) {
+        e.preventDefault();
+        onNudgeBitrate(2);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [stream, gamingMode, editingKeyMap, zoom, pan.x, pan.y, onScreenshot, onToggleRecord, onTogglePhoneAudio, onNudgeBitrate]);
 
   useEffect(() => {
     const timers = rippleTimersRef.current;
@@ -213,7 +331,7 @@ const MirrorStageComponent: React.FC<MirrorStageProps> = ({
     if (vidW > 0 && vidH > 0 && elemRect.width > 0 && elemRect.height > 0) {
       const elemRatio = elemRect.width / elemRect.height;
       const srcRatio = vidW / vidH;
-      if (quality.preserveAspectRatio) {
+      if (activeScaleMode === 'fit') {
         if (elemRatio > srcRatio) {
           paintedWidth = elemRect.height * srcRatio;
           paintedLeft = elemRect.left + (elemRect.width - paintedWidth) / 2;
@@ -221,14 +339,11 @@ const MirrorStageComponent: React.FC<MirrorStageProps> = ({
           paintedHeight = elemRect.width / srcRatio;
           paintedTop = elemRect.top + (elemRect.height - paintedHeight) / 2;
         }
-      } else {
-        if (elemRatio > srcRatio) {
-          paintedHeight = elemRect.width / srcRatio;
-          paintedTop = elemRect.top + (elemRect.height - paintedHeight) / 2;
-        } else {
-          paintedWidth = elemRect.height * srcRatio;
-          paintedLeft = elemRect.left + (elemRect.width - paintedWidth) / 2;
-        }
+      } else if (activeScaleMode === 'stretch') {
+        paintedLeft = elemRect.left;
+        paintedTop = elemRect.top;
+        paintedWidth = elemRect.width;
+        paintedHeight = elemRect.height;
       }
     }
 
@@ -247,8 +362,25 @@ const MirrorStageComponent: React.FC<MirrorStageProps> = ({
   };
 
   const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (!stream || !desktopTouchEnabled || editingKeyMap || !e.isPrimary || e.button !== 0) return;
+    if (!stream || editingKeyMap || !e.isPrimary || e.button !== 0) return;
     if ((e.target as HTMLElement).closest('button')) return;
+    // Allow drag-to-pan whenever zoomed in or viewing in 1:1 mode
+    if (zoom > 1.01 || activeScaleMode === 'original') {
+      try {
+        e.currentTarget.setPointerCapture(e.pointerId);
+      } catch {
+        // ignore
+      }
+      panDragRef.current = {
+        startX: e.clientX,
+        startY: e.clientY,
+        originX: pan.x,
+        originY: pan.y,
+        pointerId: e.pointerId,
+      };
+      return;
+    }
+    if (!desktopTouchEnabled) return;
     const coords = getNormalizedCoords(e.clientX, e.clientY);
     if (!coords || !coords.insideVideo) return;
     try {
@@ -265,6 +397,18 @@ const MirrorStageComponent: React.FC<MirrorStageProps> = ({
   };
 
   const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (isFullscreen) {
+      showFsControlsTemporarily();
+    }
+    if (panDragRef.current && e.pointerId === panDragRef.current.pointerId) {
+      const dx = e.clientX - panDragRef.current.startX;
+      const dy = e.clientY - panDragRef.current.startY;
+      setPan({
+        x: Math.max(-1200, Math.min(1200, panDragRef.current.originX + dx)),
+        y: Math.max(-1200, Math.min(1200, panDragRef.current.originY + dy)),
+      });
+      return;
+    }
     if (draggingKeyRef.current && onMoveKeyMap) {
       const coords = getNormalizedCoords(e.clientX, e.clientY);
       if (coords) {
@@ -278,6 +422,17 @@ const MirrorStageComponent: React.FC<MirrorStageProps> = ({
   };
 
   const handlePointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (panDragRef.current && e.pointerId === panDragRef.current.pointerId) {
+      panDragRef.current = null;
+      try {
+        if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+          e.currentTarget.releasePointerCapture(e.pointerId);
+        }
+      } catch {
+        // ignore
+      }
+      return;
+    }
     if (draggingKeyRef.current) {
       draggingKeyRef.current = null;
       return;
@@ -394,8 +549,13 @@ const MirrorStageComponent: React.FC<MirrorStageProps> = ({
         onPointerMove={handlePointerMove}
         onPointerUp={handlePointerUp}
         onPointerCancel={() => {
+          panDragRef.current = null;
           draggingKeyRef.current = null;
           pointerDownRef.current = null;
+        }}
+        onDoubleClick={(e) => {
+          if (!stream || (e.target as HTMLElement).closest('button')) return;
+          void toggleFullscreen();
         }}
         onWheel={handleWheel}
         onDragOver={handleDragOver}
@@ -405,7 +565,13 @@ const MirrorStageComponent: React.FC<MirrorStageProps> = ({
         className={`relative w-full overflow-hidden select-none touch-none ${
           isFullscreen ? 'bg-black' : 'rounded-xl bg-[#030711] panel-border'
         } ${sizeClass} ${
-          stream ? (desktopTouchEnabled ? 'cursor-pointer' : 'cursor-default') : ''
+          stream
+            ? zoom > 1.01 || activeScaleMode === 'original'
+              ? 'cursor-grab active:cursor-grabbing'
+              : desktopTouchEnabled
+                ? 'cursor-pointer'
+                : 'cursor-default'
+            : ''
         } ${dragFileOver ? 'ring-2 ring-[#0EA5E9]' : ''}`}
       >
         {/* Standby backdrop */}
@@ -427,15 +593,148 @@ const MirrorStageComponent: React.FC<MirrorStageProps> = ({
         )}
 
         {/* Live Video Element */}
-        <video
-          ref={videoRef}
-          autoPlay
-          playsInline
-          style={{ filter: colorFilter }}
-          className={`absolute inset-0 h-full w-full transition-opacity duration-200 ${
+        <div
+          className={`absolute inset-0 flex items-center justify-center ${
             stream ? 'opacity-100' : 'opacity-0 pointer-events-none'
-          } ${quality.preserveAspectRatio ? 'object-contain' : 'object-cover'}`}
-        />
+          }`}
+        >
+          <video
+            ref={videoRef}
+            autoPlay
+            playsInline
+            style={{
+              filter: colorFilter,
+              transform:
+                zoom !== 1 || pan.x !== 0 || pan.y !== 0
+                  ? `translate(${pan.x}px, ${pan.y}px) scale(${zoom})`
+                  : undefined,
+              transformOrigin: 'center center',
+            }}
+            className={`transition-opacity duration-200 ${
+              activeScaleMode === 'original'
+                ? 'w-auto h-auto max-w-none max-h-none'
+                : activeScaleMode === 'stretch'
+                  ? 'h-full w-full object-fill'
+                  : 'h-full w-full object-contain'
+            }`}
+          />
+        </div>
+
+        {/* Auto-Hiding Floating Fullscreen Toolbar */}
+        {stream && isFullscreen && (
+          <div
+            onMouseEnter={showFsControlsTemporarily}
+            className={`absolute bottom-5 left-1/2 z-40 -translate-x-1/2 flex flex-wrap items-center gap-1.5 rounded-xl bg-[#050B16]/95 px-3 py-2 panel-border transition-opacity duration-200 ${
+              fsControlsVisible ? 'opacity-100' : 'opacity-0 pointer-events-none'
+            }`}
+          >
+            {onChangeDisplayScaleMode && (
+              <div className="inline-flex items-center rounded-lg bg-[#0D1D34] p-0.5 panel-border">
+                {(['fit', 'original', 'stretch'] as DisplayScaleMode[]).map((mode) => (
+                  <button
+                    key={mode}
+                    type="button"
+                    onClick={() => {
+                      onChangeDisplayScaleMode(mode);
+                      resetZoom();
+                    }}
+                    className={`rounded-md px-2 py-1 text-[11px] font-medium cursor-pointer ${
+                      activeScaleMode === mode
+                        ? 'bg-[#0EA5E9] text-white'
+                        : 'text-[#94A3B8] hover:text-white'
+                    }`}
+                  >
+                    {mode === 'fit' ? 'Fit' : mode === 'original' ? '1:1' : 'Stretch'}
+                  </button>
+                ))}
+              </div>
+            )}
+            <button
+              type="button"
+              onClick={() => adjustZoom(-0.25)}
+              title="Zoom out (-)"
+              className="rounded-lg bg-[#0D1D34] p-1.5 text-[#E2E8F0] panel-border hover:bg-[#1B2438] cursor-pointer"
+            >
+              <ZoomOut className="h-3.5 w-3.5" />
+            </button>
+            <button
+              type="button"
+              onClick={resetZoom}
+              title="Reset zoom (0)"
+              className="rounded-lg bg-[#0D1D34] px-2 py-1 font-mono text-[11px] text-[#E2E8F0] panel-border hover:bg-[#1B2438] cursor-pointer"
+            >
+              {Math.round(zoom * 100)}%
+            </button>
+            <button
+              type="button"
+              onClick={() => adjustZoom(0.25)}
+              title="Zoom in (+)"
+              className="rounded-lg bg-[#0D1D34] p-1.5 text-[#E2E8F0] panel-border hover:bg-[#1B2438] cursor-pointer"
+            >
+              <ZoomIn className="h-3.5 w-3.5" />
+            </button>
+            {onNudgeBitrate && (
+              <div className="inline-flex items-center gap-1 rounded-lg bg-[#0D1D34] px-1.5 py-0.5 panel-border">
+                <button
+                  type="button"
+                  onClick={() => onNudgeBitrate(-2)}
+                  title="Decrease bitrate ([)"
+                  className="px-1.5 text-xs text-[#CBD5E1] hover:text-white cursor-pointer"
+                >
+                  −
+                </button>
+                <span className="font-mono text-[11px] text-[#38BDF8] tabular-nums">
+                  {quality.bitrateMbps}M
+                </span>
+                <button
+                  type="button"
+                  onClick={() => onNudgeBitrate(2)}
+                  title="Increase bitrate (])"
+                  className="px-1.5 text-xs text-[#CBD5E1] hover:text-white cursor-pointer"
+                >
+                  +
+                </button>
+              </div>
+            )}
+            <button
+              type="button"
+              onClick={onScreenshot}
+              title="Screenshot (S)"
+              className="rounded-lg bg-[#0D1D34] p-1.5 text-[#E2E8F0] panel-border hover:bg-[#1B2438] cursor-pointer"
+            >
+              <Camera className="h-3.5 w-3.5" />
+            </button>
+            <button
+              type="button"
+              onClick={onToggleRecord}
+              title="Record (R)"
+              className={`rounded-lg p-1.5 cursor-pointer ${
+                isRecording
+                  ? 'bg-[#DC2626] text-white'
+                  : 'bg-[#0D1D34] text-[#E2E8F0] panel-border hover:bg-[#1B2438]'
+              }`}
+            >
+              <Circle className={`h-3.5 w-3.5 ${isRecording ? 'fill-current' : ''}`} />
+            </button>
+            <button
+              type="button"
+              onClick={toggleFullscreen}
+              title="Exit fullscreen (F / Esc)"
+              className="inline-flex items-center gap-1 rounded-lg bg-[#0EA5E9] px-2.5 py-1 text-[11px] font-medium text-white hover:bg-[#0284C7] cursor-pointer"
+            >
+              <Minimize2 className="h-3.5 w-3.5" />
+              Exit
+            </button>
+            <button
+              type="button"
+              onClick={onStopMirror}
+              title="Stop mirroring"
+              className="rounded-lg bg-[#2A141A] p-1.5 text-[#FCA5A5] hover:bg-[#3A1B22] cursor-pointer"
+            >
+              <Square className="h-3.5 w-3.5" />
+            </button>
+          </div>
+        )}
 
         {/* Standby Center CTA */}
         {!stream && (
@@ -542,7 +841,7 @@ const MirrorStageComponent: React.FC<MirrorStageProps> = ({
                     ? 'bg-[#0D9488] text-white scale-95 border border-white/60'
                     : isSelected
                       ? 'bg-[#0EA5E9]/90 text-white border border-white/70'
-                      : 'bg-[#090C14]/75 text-[#E2E8F0] border border-white/25 backdrop-blur-sm'
+                      : 'bg-[#090C14]/90 text-[#E2E8F0] border border-white/25'
                 }`}
                 title={`${binding.label} (${binding.key})`}
               >
@@ -558,7 +857,7 @@ const MirrorStageComponent: React.FC<MirrorStageProps> = ({
 
         {/* Drag-and-drop file transfer overlay */}
         {dragFileOver && (
-          <div className="pointer-events-none absolute inset-0 z-30 flex flex-col items-center justify-center bg-[#050B16]/85 backdrop-blur-sm">
+          <div className="pointer-events-none absolute inset-0 z-30 flex flex-col items-center justify-center bg-[#050B16]/95">
             <Upload className="h-8 w-8 text-[#38BDF8]" />
             <p className="mt-3 text-sm font-medium text-white">Drop files to stage for Android transfer</p>
           </div>
@@ -682,7 +981,73 @@ const MirrorStageComponent: React.FC<MirrorStageProps> = ({
               </button>
             )}
 
-            {onToggleFillScreen && (
+            {onChangeDisplayScaleMode && (
+              <div className="inline-flex items-center rounded-lg bg-[#111726] p-0.5 panel-border shrink-0">
+                {(['fit', 'original', 'stretch'] as DisplayScaleMode[]).map((mode) => (
+                  <button
+                    key={mode}
+                    type="button"
+                    onClick={() => {
+                      onChangeDisplayScaleMode(mode);
+                      resetZoom();
+                    }}
+                    title={
+                      mode === 'fit'
+                        ? 'Fit to screen preserving aspect ratio'
+                        : mode === 'original'
+                          ? 'Original 1:1 native pixel size'
+                          : 'Stretch to fill viewport'
+                    }
+                    className={`rounded-md px-2 py-1 text-[11px] font-medium transition-colors whitespace-nowrap cursor-pointer ${
+                      activeScaleMode === mode
+                        ? 'bg-[#0EA5E9] text-white'
+                        : 'text-[#94A3B8] hover:text-white'
+                    }`}
+                  >
+                    {mode === 'fit' ? 'Fit' : mode === 'original' ? '1:1' : 'Stretch'}
+                  </button>
+                ))}
+              </div>
+            )}
+
+            <div className="inline-flex items-center gap-0.5 rounded-lg bg-[#111726] p-0.5 panel-border shrink-0">
+              <button
+                type="button"
+                onClick={() => adjustZoom(-0.25)}
+                title="Zoom out (-)"
+                className="rounded-md p-1 text-[#CBD5E1] hover:bg-[#1B2438] cursor-pointer"
+              >
+                <ZoomOut className="h-3.5 w-3.5" />
+              </button>
+              <button
+                type="button"
+                onClick={resetZoom}
+                title="Reset zoom (0)"
+                className="rounded-md px-1.5 py-0.5 font-mono text-[11px] text-[#CBD5E1] hover:bg-[#1B2438] cursor-pointer tabular-nums"
+              >
+                {Math.round(zoom * 100)}%
+              </button>
+              <button
+                type="button"
+                onClick={() => adjustZoom(0.25)}
+                title="Zoom in (+)"
+                className="rounded-md p-1 text-[#CBD5E1] hover:bg-[#1B2438] cursor-pointer"
+              >
+                <ZoomIn className="h-3.5 w-3.5" />
+              </button>
+              {zoom !== 1 && (
+                <button
+                  type="button"
+                  onClick={resetZoom}
+                  title="Reset view"
+                  className="rounded-md p-1 text-[#38BDF8] hover:bg-[#1B2438] cursor-pointer"
+                >
+                  <RotateCcw className="h-3 w-3" />
+                </button>
+              )}
+            </div>
+
+            {onToggleFillScreen && !onChangeDisplayScaleMode && (
               <button
                 type="button"
                 onClick={onToggleFillScreen}
@@ -705,7 +1070,7 @@ const MirrorStageComponent: React.FC<MirrorStageProps> = ({
             <button
               type="button"
               onClick={toggleFullscreen}
-              title={isFullscreen ? 'Exit fullscreen' : 'Fullscreen'}
+              title={isFullscreen ? 'Exit fullscreen (F)' : 'Fullscreen (F or double-click video)'}
               className="inline-flex items-center justify-center rounded-lg bg-[#111726] p-1.5 text-[#E2E8F0] panel-border transition-colors hover:bg-[#1B2438] cursor-pointer"
             >
               {isFullscreen ? (

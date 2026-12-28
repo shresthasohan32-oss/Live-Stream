@@ -4,6 +4,8 @@ import { promisify } from 'node:util';
 import { WebSocket, WebSocketServer } from 'ws';
 import { REMEMBER_COOKIE_NAME, getSessionUser } from './authStore.ts';
 import { isAllowedRequestOrigin } from './oauthHelpers.ts';
+import { getEffectiveEntitlements } from './platformStore.ts';
+import { validateClientRequestCompliance } from './updateStore.ts';
 
 const execFileAsync = promisify(execFile);
 const SERIAL_REGEX = /^[A-Za-z0-9.:_\-]{3,128}$/;
@@ -45,21 +47,31 @@ function parseCookies(header: string | undefined): Record<string, string> {
   return out;
 }
 
-function align8(n: number): number {
-  return Math.max(240, Math.round(n / 8) * 8);
+/**
+ * 16px macroblock alignment prevents encoder crashes / silent software fallbacks
+ * on Qualcomm, Exynos, and older MediaTek H.264 hardware encoders.
+ */
+function align16(n: number): number {
+  return Math.max(240, Math.round(n / 16) * 16);
 }
 
-function computeTargetSize(maxSize: number, aspectW = 9, aspectH = 20): string | null {
+function computeTargetSize(
+  maxSize: number,
+  aspectW: number,
+  aspectH: number,
+  nativeLongSide: number
+): string | null {
   if (!Number.isFinite(maxSize) || maxSize <= 0) return null;
-  const clamped = Math.max(480, Math.min(1920, Math.round(maxSize)));
+  // Never upscale past the phone's genuine native panel resolution
+  const cappedLong = Math.min(nativeLongSide || 1920, Math.max(368, Math.min(3840, Math.round(maxSize))));
   const isPortrait = aspectH >= aspectW;
   if (isPortrait) {
-    const h = align8(clamped);
-    const w = align8((h * aspectW) / aspectH);
+    const h = align16(cappedLong);
+    const w = align16((h * aspectW) / Math.max(1, aspectH));
     return `${w}x${h}`;
   }
-  const w = align8(clamped);
-  const h = align8((w * aspectH) / aspectW);
+  const w = align16(cappedLong);
+  const h = align16((w * aspectH) / Math.max(1, aspectW));
   return `${w}x${h}`;
 }
 
@@ -69,19 +81,42 @@ interface DisplayGeometry {
   landscape: boolean;
   deviceWidth: number;
   deviceHeight: number;
+  maxRefreshRate: number;
+}
+
+interface DeviceProfilePayload {
+  manufacturer: string;
+  model: string;
+  androidVersion: string;
+  sdkInt: number | null;
+  nativeWidth: number;
+  nativeHeight: number;
+  maxRefreshRate: number;
+  memoryMb: number | null;
+  supportedCodecs: string[];
+}
+
+async function safeShellProp(adbBin: string, serial: string, cmd: string[], timeout = 1200): Promise<string> {
+  try {
+    const { stdout } = await execFileAsync(adbBin, ['-s', serial, 'shell', ...cmd], {
+      timeout,
+      windowsHide: true,
+      maxBuffer: 1024 * 1024,
+    });
+    return stdout.trim();
+  } catch {
+    return '';
+  }
 }
 
 async function probeDisplayGeometry(adbBin: string, serial: string): Promise<DisplayGeometry> {
   let panelShort = 1080;
   let panelLong = 2400;
   let landscape = false;
+  let maxRefreshRate = 60;
 
-  try {
-    const { stdout } = await execFileAsync(adbBin, ['-s', serial, 'shell', 'dumpsys', 'window', 'displays'], {
-      timeout: 1200,
-      windowsHide: true,
-      maxBuffer: 1024 * 1024,
-    });
+  const stdout = await safeShellProp(adbBin, serial, ['dumpsys', 'window', 'displays'], 1400);
+  if (stdout) {
     const initMatch = stdout.match(/\binit=(\d{3,5})x(\d{3,5})\b/);
     const curMatch = stdout.match(/\bcur=(\d{3,5})x(\d{3,5})\b/);
     const rotMatch =
@@ -110,26 +145,26 @@ async function probeDisplayGeometry(adbBin: string, serial: string): Promise<Dis
       const val = Number(rotMatch[1]);
       landscape = val === 90 || val === 270 || val === 1 || val === 3;
     }
-  } catch {
-    // Fallback to quick wm size check
-    try {
-      const { stdout } = await execFileAsync(adbBin, ['-s', serial, 'shell', 'wm', 'size'], {
-        timeout: 800,
-        windowsHide: true,
-      });
-      const matches = [...stdout.matchAll(/(\d{3,5})x(\d{3,5})/g)];
-      const last = matches[matches.length - 1];
-      if (last) {
-        const w = Number(last[1]);
-        const h = Number(last[2]);
-        if (w > 0 && h > 0) {
-          panelShort = Math.min(w, h);
-          panelLong = Math.max(w, h);
-          landscape = w > h;
-        }
+
+    const fpsMatches = [...stdout.matchAll(/(?:refreshRate|fps)=([\d.]+)/gi)];
+    for (const m of fpsMatches) {
+      const val = Number(m[1]);
+      if (Number.isFinite(val) && val > maxRefreshRate && val <= 240) {
+        maxRefreshRate = Math.round(val);
       }
-    } catch {
-      // keep safe 1080x2400 defaults
+    }
+  } else {
+    const wmOut = await safeShellProp(adbBin, serial, ['wm', 'size'], 900);
+    const matches = [...wmOut.matchAll(/(\d{3,5})x(\d{3,5})/g)];
+    const last = matches[matches.length - 1];
+    if (last) {
+      const w = Number(last[1]);
+      const h = Number(last[2]);
+      if (w > 0 && h > 0) {
+        panelShort = Math.min(w, h);
+        panelLong = Math.max(w, h);
+        landscape = w > h;
+      }
     }
   }
 
@@ -139,32 +174,102 @@ async function probeDisplayGeometry(adbBin: string, serial: string): Promise<Dis
     landscape,
     deviceWidth: landscape ? panelLong : panelShort,
     deviceHeight: landscape ? panelShort : panelLong,
+    maxRefreshRate,
+  };
+}
+
+async function probeDeviceProfile(
+  adbBin: string,
+  serial: string,
+  geom: DisplayGeometry
+): Promise<DeviceProfilePayload> {
+  const [manufacturer, model, androidVersion, sdkRaw, memRaw, codecRaw] = await Promise.all([
+    safeShellProp(adbBin, serial, ['getprop', 'ro.product.manufacturer'], 900),
+    safeShellProp(adbBin, serial, ['getprop', 'ro.product.model'], 900),
+    safeShellProp(adbBin, serial, ['getprop', 'ro.build.version.release'], 900),
+    safeShellProp(adbBin, serial, ['getprop', 'ro.build.version.sdk'], 900),
+    safeShellProp(adbBin, serial, ['cat', '/proc/meminfo'], 900),
+    safeShellProp(adbBin, serial, ['dumpsys', 'media.player'], 1100),
+  ]);
+
+  let memoryMb: number | null = null;
+  const memMatch = memRaw.match(/MemTotal:\s*(\d+)\s*kB/i);
+  if (memMatch) {
+    memoryMb = Math.round(Number(memMatch[1]) / 1024);
+  }
+
+  const supportedCodecs: string[] = ['h264'];
+  const lowerCodecs = codecRaw.toLowerCase();
+  if (/video\/hevc/.test(lowerCodecs)) supportedCodecs.push('h265');
+  if (/video\/av01/.test(lowerCodecs)) supportedCodecs.push('av1');
+
+  const sdkInt = /^\d+$/.test(sdkRaw) ? Number(sdkRaw) : null;
+  return {
+    manufacturer: manufacturer || 'Android',
+    model: model || 'Android Device',
+    androidVersion: androidVersion || 'Unknown',
+    sdkInt,
+    nativeWidth: geom.panelShort,
+    nativeHeight: geom.panelLong,
+    maxRefreshRate: geom.maxRefreshRate,
+    memoryMb,
+    supportedCodecs,
   };
 }
 
 async function probeCurrentOrientation(adbBin: string, serial: string): Promise<boolean | null> {
-  try {
-    const { stdout } = await execFileAsync(adbBin, ['-s', serial, 'shell', 'dumpsys', 'input'], {
-      timeout: 700,
-      windowsHide: true,
-      maxBuffer: 512 * 1024,
-    });
-    const m = stdout.match(/SurfaceOrientation:\s*(\d+)/);
-    if (m) {
-      const v = Number(m[1]);
-      return v === 1 || v === 3;
-    }
-  } catch {
-    // ignore transient poll timeout
+  const stdout = await safeShellProp(adbBin, serial, ['dumpsys', 'input'], 750);
+  const m = stdout.match(/SurfaceOrientation:\s*(\d+)/);
+  if (m) {
+    const v = Number(m[1]);
+    return v === 1 || v === 3;
   }
   return null;
 }
 
+interface EncoderAttempt {
+  maxSize: number;
+  bitrateMbps: number;
+  reason?: string;
+}
+
+function buildFallbackLadder(
+  requestedMaxSize: number,
+  requestedBitrateMbps: number,
+  nativeLongSide: number
+): EncoderAttempt[] {
+  const safeNative = Math.max(480, Math.min(3840, nativeLongSide || 1920));
+  const clampedSize = Math.min(safeNative, Math.max(368, requestedMaxSize));
+  const clampedBr = Math.max(1, Math.min(80, requestedBitrateMbps));
+
+  const candidates: EncoderAttempt[] = [
+    { maxSize: clampedSize, bitrateMbps: clampedBr },
+  ];
+
+  const steps: EncoderAttempt[] = [
+    { maxSize: Math.min(safeNative, 1600), bitrateMbps: Math.min(clampedBr, 14), reason: 'Adjusted to 1600p/14 Mbps for device encoder compatibility.' },
+    { maxSize: Math.min(safeNative, 1280), bitrateMbps: Math.min(clampedBr, 10), reason: 'Adjusted to 720p/10 Mbps for smooth playback on this phone.' },
+    { maxSize: Math.min(safeNative, 848), bitrateMbps: Math.min(clampedBr, 5), reason: 'Adjusted to 480p/5 Mbps safe baseline for this encoder.' },
+  ];
+
+  for (const step of steps) {
+    const duplicate = candidates.some(
+      (c) => Math.abs(c.maxSize - step.maxSize) < 64 && Math.abs(c.bitrateMbps - step.bitrateMbps) < 1
+    );
+    if (!duplicate) candidates.push(step);
+  }
+  return candidates;
+}
+
 /**
- * Attaches an authenticated binary WebSocket endpoint (`/ws/adb-mirror`) that:
- * 1) Streams real hardware-encoded H.264 video from `adb exec-out screenrecord`.
- * 2) Auto-detects portrait <-> landscape orientation changes and re-frames Full HD cleanly with zero letterbox bars.
- * 3) Provides an interactive low-latency persistent `adb shell` input channel for instant tap/swipe/key dispatch.
+ * Authenticated binary WebSocket endpoint (`/ws/adb-mirror`) engineered for
+ * universal Android OEM compatibility (Infinix, Xiaomi/Redmi/POCO, Samsung,
+ * Realme, OPPO, Vivo, and generic devices):
+ *  - 16px macroblock-aligned dimensions (no upscaling past native panel)
+ *  - Parallel hardware/device profile probe returned on `ready`
+ *  - Staged encoder fallback ladder before ever falling back to PNG polling
+ *  - Dynamic live `{ type: 'reconfigure', maxSize, bitrateMbps }` mid-session
+ *  - Backpressure guard that requests clean re-sync instead of smearing P-frames
  */
 export function attachAdbMirrorWebSocket(server: http.Server, deps: AdbStreamWsDeps): void {
   const wss = new WebSocketServer({ noServer: true });
@@ -218,6 +323,28 @@ export function attachAdbMirrorWebSocket(server: http.Server, deps: AdbStreamWsD
       return;
     }
 
+    const clientVersion =
+      urlObj.searchParams.get('v') ||
+      (typeof request.headers['x-client-version'] === 'string'
+        ? request.headers['x-client-version']
+        : null);
+    const versionCompliance = validateClientRequestCompliance(clientVersion);
+    if (!versionCompliance.allowed) {
+      if (ws.readyState === WebSocket.OPEN) {
+        ws.send(
+          JSON.stringify({
+            type: 'error',
+            code: versionCompliance.code || 'UPDATE_REQUIRED',
+            updateRequired: true,
+            requiredVersion: versionCompliance.latestVersion,
+            message: versionCompliance.message,
+          })
+        );
+      }
+      ws.close(4426, 'Update required');
+      return;
+    }
+
     const serial = (urlObj.searchParams.get('serial') || '').trim();
     if (!serial || !SERIAL_REGEX.test(serial)) {
       if (ws.readyState === WebSocket.OPEN) {
@@ -227,9 +354,30 @@ export function attachAdbMirrorWebSocket(server: http.Server, deps: AdbStreamWsD
       return;
     }
 
-    const maxSizeParam = Math.max(480, Math.min(1920, Number(urlObj.searchParams.get('maxSize')) || 1920));
-    const bitrateMbps = Math.max(4, Math.min(30, Number(urlObj.searchParams.get('bitrate')) || 20));
-    const bitrateBps = Math.round(bitrateMbps * 1_000_000);
+    const planCapMaxSizeMap: Record<'720p' | '1080p' | '1440p' | '2160p', number> = {
+      '720p': 1280,
+      '1080p': 1920,
+      '1440p': 2560,
+      '2160p': 3840,
+    };
+    const { plan: userPlan } = getEffectiveEntitlements(session.user.id, session.user.role);
+    const planMaxSize = planCapMaxSizeMap[userPlan.entitlements.maxResolution] ?? 1280;
+    const planMaxFps = userPlan.entitlements.maxFps ?? 30;
+    const planMaxBitrate =
+      userPlan.id === 'PRO_MAX' ? 80 : userPlan.id === 'PRO' ? 45 : userPlan.id === 'STANDARD' ? 24 : 10;
+
+    let maxSizeParam = Math.max(
+      368,
+      Math.min(planMaxSize, Number(urlObj.searchParams.get('maxSize')) || Math.min(1280, planMaxSize))
+    );
+    let bitrateMbps = Math.max(
+      1,
+      Math.min(planMaxBitrate, Number(urlObj.searchParams.get('bitrate')) || Math.min(12, planMaxBitrate))
+    );
+    let requestedFps = Math.max(
+      15,
+      Math.min(planMaxFps, Number(urlObj.searchParams.get('fps')) || Math.min(60, planMaxFps))
+    );
 
     const adb = await deps.checkAdb();
     if (!adb.available) {
@@ -248,14 +396,25 @@ export function attachAdbMirrorWebSocket(server: http.Server, deps: AdbStreamWsD
     let orientationTimer: NodeJS.Timeout | null = null;
     let orientationBusy = false;
     let sentAnyBytes = false;
+    let sentBytesThisProc = false;
+    let backpressureActive = false;
 
     const geom = await probeDisplayGeometry(adbBin, serial);
     if (closed || ws.readyState !== WebSocket.OPEN) return;
+    const deviceProfile = await probeDeviceProfile(adbBin, serial, geom);
+    if (closed || ws.readyState !== WebSocket.OPEN) return;
 
+    let currentPlanMaxFps = planMaxFps;
+    let appliedFps = Math.max(15, Math.min(currentPlanMaxFps, geom.maxRefreshRate || 60, requestedFps));
     let currentLandscape = geom.landscape;
     let deviceWidth = geom.deviceWidth;
     let deviceHeight = geom.deviceHeight;
-    let sizeArg = computeTargetSize(maxSizeParam, deviceWidth, deviceHeight);
+    let ladder = buildFallbackLadder(maxSizeParam, bitrateMbps, geom.panelLong);
+    let ladderIndex = 0;
+    let activeAttempt = ladder[0];
+    let sizeArg = computeTargetSize(activeAttempt.maxSize, deviceWidth, deviceHeight, geom.panelLong);
+    let bitrateBps = Math.round(activeAttempt.bitrateMbps * 1_000_000);
+    let lastBackpressureRestartAt = 0;
 
     const ensureInputShell = () => {
       if (closed) return null;
@@ -342,7 +501,166 @@ export function attachAdbMirrorWebSocket(server: http.Server, deps: AdbStreamWsD
     ws.on('close', closeAll);
     ws.on('error', closeAll);
 
-    // Handle low-latency touch / swipe / keyevent / text commands over WebSocket -> persistent adb shell
+    const sendMeta = (
+      eventType: 'ready' | 'rotation' | 'reconfigured' | 'encoder-fallback',
+      extra?: Record<string, unknown>
+    ) => {
+      if (ws.readyState === WebSocket.OPEN) {
+        ws.send(
+          JSON.stringify({
+            type: eventType,
+            codec: 'h264',
+            size: sizeArg || 'native',
+            maxSize: activeAttempt.maxSize,
+            bitrateMbps: activeAttempt.bitrateMbps,
+            bitrateBps,
+            appliedFps,
+            maxFps: currentPlanMaxFps,
+            landscape: currentLandscape,
+            deviceWidth,
+            deviceHeight,
+            profile: deviceProfile,
+            ...(extra || {}),
+          })
+        );
+      }
+    };
+
+    let consecutiveFastExits = 0;
+
+    const startScreenrecord = (metaEvent?: 'rotation' | 'reconfigured' | 'encoder-fallback', reason?: string) => {
+      if (closed || ws.readyState !== WebSocket.OPEN) return;
+      cleanupStreamProc();
+      sentBytesThisProc = false;
+      backpressureActive = false;
+      sizeArg = computeTargetSize(activeAttempt.maxSize, deviceWidth, deviceHeight, geom.panelLong);
+      bitrateBps = Math.round(activeAttempt.bitrateMbps * 1_000_000);
+
+      if (metaEvent) {
+        sendMeta(metaEvent, reason ? { reason } : undefined);
+      }
+
+      const args = [
+        '-s',
+        serial,
+        'exec-out',
+        'screenrecord',
+        '--output-format=h264',
+        `--bit-rate=${bitrateBps}`,
+        '--time-limit=180',
+      ];
+      if (sizeArg) {
+        args.push(`--size=${sizeArg}`);
+      }
+      args.push('-');
+
+      const startedAt = Date.now();
+      const proc = spawn(adbBin, args, {
+        windowsHide: true,
+        stdio: ['ignore', 'pipe', 'pipe'],
+      });
+      currentProc = proc;
+      let stderrBuf = '';
+
+      proc.stdout?.on('data', (chunk: Buffer) => {
+        if (closed || ws.readyState !== WebSocket.OPEN) return;
+        if (!sentAnyBytes && chunk.length > 0) {
+          sentAnyBytes = true;
+          sentBytesThisProc = true;
+          sendMeta('ready');
+        } else if (!sentBytesThisProc && chunk.length > 0) {
+          sentBytesThisProc = true;
+        }
+        // Prevent bufferbloat (cap WebSocket buffer at 384 KB) and recover cleanly on keyframe sync
+        if (ws.bufferedAmount > 384_000) {
+          if (!backpressureActive && Date.now() - lastBackpressureRestartAt > 1600) {
+            backpressureActive = true;
+            lastBackpressureRestartAt = Date.now();
+            restartTimer = setTimeout(() => {
+              if (!closed && ws.readyState === WebSocket.OPEN) {
+                startScreenrecord('reconfigured', 'Dropped stale buffered frames — refreshing keyframe sync.');
+              }
+            }, 90);
+          }
+          return;
+        }
+        backpressureActive = false;
+        ws.send(chunk, { binary: true });
+      });
+
+      proc.stderr?.on('data', (chunk: Buffer) => {
+        if (stderrBuf.length < 512) {
+          stderrBuf += chunk.toString('utf8');
+        }
+      });
+
+      proc.on('error', () => {
+        if (closed) return;
+        if (ws.readyState === WebSocket.OPEN) {
+          ws.send(
+            JSON.stringify({
+              type: 'error',
+              code: 'H264_UNAVAILABLE',
+              message: 'Fast video stream unavailable on this device.',
+            })
+          );
+        }
+        ws.close(1011, 'stream error');
+      });
+
+      proc.on('close', () => {
+        if (closed || ws.readyState !== WebSocket.OPEN) return;
+        const ranMs = Date.now() - startedAt;
+        const lowerErr = stderrBuf.toLowerCase();
+        if (/not found|offline|unauthorized|no devices|protocol fault/.test(lowerErr)) {
+          ws.send(
+            JSON.stringify({
+              type: 'error',
+              code: 'DEVICE_DISCONNECTED',
+              message: 'Phone disconnected (USB cable unplugged or ADB went offline).',
+            })
+          );
+          ws.close(1011, 'device disconnected');
+          return;
+        }
+
+        if (!sentBytesThisProc || ranMs < 1500) {
+          // Try next safer encoder tier before abandoning H.264 completely
+          if (!sentBytesThisProc && ladderIndex + 1 < ladder.length) {
+            ladderIndex += 1;
+            activeAttempt = ladder[ladderIndex];
+            restartTimer = setTimeout(() => {
+              startScreenrecord(
+                'encoder-fallback',
+                activeAttempt.reason || 'Stepped down encoder settings for compatibility.'
+              );
+            }, 60);
+            return;
+          }
+
+          consecutiveFastExits += 1;
+          if (!sentAnyBytes || consecutiveFastExits >= 2) {
+            ws.send(
+              JSON.stringify({
+                type: 'error',
+                code: 'H264_UNAVAILABLE',
+                message: stderrBuf.trim() || 'Fast video stream unavailable on this device.',
+              })
+            );
+            ws.close(1011, 'screenrecord unsupported');
+            return;
+          }
+        } else {
+          consecutiveFastExits = 0;
+        }
+
+        restartTimer = setTimeout(() => {
+          startScreenrecord();
+        }, 40);
+      });
+    };
+
+    // Handle low-latency touch/swipe/keyevent/text + LIVE reconfigure commands
     ws.on('message', (raw, isBinary) => {
       if (closed || isBinary) return;
       let msg: Record<string, unknown>;
@@ -352,6 +670,53 @@ export function attachAdbMirrorWebSocket(server: http.Server, deps: AdbStreamWsD
         return;
       }
       const type = typeof msg.type === 'string' ? msg.type : '';
+      if (type === 'reconfigure') {
+        const latestPlan = getEffectiveEntitlements(session.user.id, session.user.role).plan;
+        const capSize = planCapMaxSizeMap[latestPlan.entitlements.maxResolution] ?? 1280;
+        currentPlanMaxFps = latestPlan.entitlements.maxFps ?? 30;
+        const capBitrate =
+          latestPlan.id === 'PRO_MAX' ? 80 : latestPlan.id === 'PRO' ? 45 : latestPlan.id === 'STANDARD' ? 24 : 10;
+        const nextSize = Number(msg.maxSize);
+        const nextBr = Number(msg.bitrateMbps);
+        const nextFps = Number(msg.fps);
+        let changed = false;
+        let clampedByPlan = false;
+        if (Number.isFinite(nextSize) && nextSize >= 360 && nextSize <= 3840) {
+          const requestedBounded = Math.min(geom.panelLong, Math.round(nextSize));
+          if (requestedBounded > capSize) clampedByPlan = true;
+          maxSizeParam = Math.min(capSize, requestedBounded);
+          changed = true;
+        }
+        if (Number.isFinite(nextBr) && nextBr >= 1 && nextBr <= 80) {
+          const brBounded = Math.round(nextBr);
+          if (brBounded > capBitrate) clampedByPlan = true;
+          bitrateMbps = Math.min(capBitrate, brBounded);
+          changed = true;
+        }
+        if (Number.isFinite(nextFps) && nextFps >= 15 && nextFps <= 240) {
+          const fpsBounded = Math.min(geom.maxRefreshRate || 120, Math.round(nextFps));
+          if (fpsBounded > currentPlanMaxFps) clampedByPlan = true;
+          requestedFps = Math.min(currentPlanMaxFps, fpsBounded);
+          appliedFps = Math.max(15, requestedFps);
+          changed = true;
+        }
+        if (changed) {
+          ladder = buildFallbackLadder(maxSizeParam, bitrateMbps, geom.panelLong);
+          ladderIndex = 0;
+          activeAttempt = ladder[0];
+          startScreenrecord(
+            'reconfigured',
+            clampedByPlan
+              ? `Capped stream to ${latestPlan.name} plan limit (${latestPlan.entitlements.maxResolution}, ${currentPlanMaxFps} FPS).`
+              : 'Live quality settings applied.'
+          );
+        }
+        return;
+      }
+      if (type === 'request-sync') {
+        startScreenrecord('reconfigured', 'Refreshing keyframe sync.');
+        return;
+      }
       if (type === 'tap') {
         const x = Math.round(Number(msg.x));
         const y = Math.round(Number(msg.y));
@@ -385,108 +750,6 @@ export function attachAdbMirrorWebSocket(server: http.Server, deps: AdbStreamWsD
       }
     });
 
-    const sendMeta = (eventType: 'ready' | 'rotation') => {
-      if (ws.readyState === WebSocket.OPEN) {
-        ws.send(
-          JSON.stringify({
-            type: eventType,
-            codec: 'h264',
-            size: sizeArg || 'native',
-            bitrateBps,
-            landscape: currentLandscape,
-            deviceWidth,
-            deviceHeight,
-          })
-        );
-      }
-    };
-
-    let consecutiveFastExits = 0;
-
-    const startScreenrecord = () => {
-      if (closed || ws.readyState !== WebSocket.OPEN) return;
-      cleanupStreamProc();
-
-      const args = [
-        '-s',
-        serial,
-        'exec-out',
-        'screenrecord',
-        '--output-format=h264',
-        `--bit-rate=${bitrateBps}`,
-        '--time-limit=180',
-      ];
-      if (sizeArg) {
-        args.push(`--size=${sizeArg}`);
-      }
-      args.push('-');
-
-      const startedAt = Date.now();
-      const proc = spawn(adbBin, args, {
-        windowsHide: true,
-        stdio: ['ignore', 'pipe', 'pipe'],
-      });
-      currentProc = proc;
-      let stderrBuf = '';
-
-      proc.stdout?.on('data', (chunk: Buffer) => {
-        if (closed || ws.readyState !== WebSocket.OPEN) return;
-        if (!sentAnyBytes && chunk.length > 0) {
-          sentAnyBytes = true;
-          sendMeta('ready');
-        }
-        if (ws.bufferedAmount > 4_000_000) return;
-        ws.send(chunk, { binary: true });
-      });
-
-      proc.stderr?.on('data', (chunk: Buffer) => {
-        if (stderrBuf.length < 512) {
-          stderrBuf += chunk.toString('utf8');
-        }
-      });
-
-      proc.on('error', () => {
-        if (closed) return;
-        if (ws.readyState === WebSocket.OPEN) {
-          ws.send(
-            JSON.stringify({
-              type: 'error',
-              code: 'H264_UNAVAILABLE',
-              message: 'Fast video stream unavailable on this device.',
-            })
-          );
-        }
-        ws.close(1011, 'stream error');
-      });
-
-      proc.on('close', () => {
-        if (closed || ws.readyState !== WebSocket.OPEN) return;
-        const ranMs = Date.now() - startedAt;
-
-        if (!sentAnyBytes || ranMs < 1500) {
-          consecutiveFastExits += 1;
-          if (!sentAnyBytes || consecutiveFastExits >= 2) {
-            ws.send(
-              JSON.stringify({
-                type: 'error',
-                code: 'H264_UNAVAILABLE',
-                message: stderrBuf.trim() || 'Fast video stream unavailable on this device.',
-              })
-            );
-            ws.close(1011, 'screenrecord unsupported');
-            return;
-          }
-        } else {
-          consecutiveFastExits = 0;
-        }
-
-        restartTimer = setTimeout(() => {
-          startScreenrecord();
-        }, 40);
-      });
-    };
-
-    // Lightweight background orientation watcher: switches portrait <-> landscape Full HD automatically
     orientationTimer = setInterval(async () => {
       if (closed || orientationBusy || !sentAnyBytes) return;
       orientationBusy = true;
@@ -496,9 +759,7 @@ export function attachAdbMirrorWebSocket(server: http.Server, deps: AdbStreamWsD
           currentLandscape = nextLandscape;
           deviceWidth = currentLandscape ? geom.panelLong : geom.panelShort;
           deviceHeight = currentLandscape ? geom.panelShort : geom.panelLong;
-          sizeArg = computeTargetSize(maxSizeParam, deviceWidth, deviceHeight);
-          sendMeta('rotation');
-          startScreenrecord();
+          startScreenrecord('rotation');
         }
       } finally {
         orientationBusy = false;

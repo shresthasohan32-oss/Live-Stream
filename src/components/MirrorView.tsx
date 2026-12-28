@@ -15,14 +15,24 @@ import {
   Volume2,
   VolumeX,
   Volume1,
+  SlidersHorizontal,
+  ChevronDown,
+  ChevronUp,
+  RotateCcw,
+  AlertTriangle,
 } from 'lucide-react';
 import type {
   AudioSettings,
+  ConnectionMethod,
+  DeviceHardwareProfile,
+  DisplayScaleMode,
   FpsPreset,
   HardwareCapabilities,
   MirrorWindowDimensions,
   MirrorWindowSizePreset,
+  PerformanceProfile,
   PlanDefinition,
+  QualityPresetId,
   ResolutionPreset,
   StreamTelemetry,
   SystemStatus,
@@ -31,8 +41,18 @@ import type {
   VideoCodec,
   VideoQualitySettings,
 } from '../types';
+import type { WebRtcLiveMetrics } from '../services/connectionManager';
 import { formatBytes } from '../lib/capabilities';
+import {
+  computeRecommendedSettings,
+  getAllowedResolutionFpsPairs,
+  getRequiredPlanForQuality,
+  isCombinationSupported,
+  PERFORMANCE_PROFILES,
+  QUALITY_PRESETS,
+} from '../lib/deviceProfiles';
 import { MirrorStage } from './MirrorStage';
+import { AudioControlPanel } from './AudioControlPanel';
 
 interface MirrorViewProps {
   stream: MediaStream | null;
@@ -68,18 +88,31 @@ interface MirrorViewProps {
   onTogglePhoneAudio?: () => void;
   effectivePlan?: PlanDefinition | null;
   onUpgradeRequired?: (prompt: UpgradePromptPayload) => void;
+  deviceProfile?: DeviceHardwareProfile | null;
+  webrtcMetrics?: WebRtcLiveMetrics | null;
+  activeTransport?: ConnectionMethod;
+  onResetQuality?: () => void;
 }
 
 const RESOLUTIONS: Array<{ id: ResolutionPreset; label: string }> = [
-  { id: 'auto', label: 'Automatic' },
+  { id: 'auto', label: 'Auto' },
+  { id: 'original', label: 'Original' },
+  { id: '360p', label: '360p' },
+  { id: '480p', label: '480p' },
   { id: '720p', label: '720p' },
   { id: '1080p', label: '1080p' },
   { id: '1440p', label: '1440p' },
   { id: '2160p', label: '2160p (4K)' },
 ];
 
-const FPS_OPTIONS: FpsPreset[] = [30, 60, 90, 120];
-const BITRATE_PRESETS = [4, 8, 12, 20, 30, 50];
+const FPS_OPTIONS: FpsPreset[] = [15, 24, 30, 45, 60, 90, 120];
+const BITRATE_PRESETS = [2, 4, 8, 14, 22, 32];
+const BITRATE_TIERS = [
+  { label: 'Low', mbps: 4 },
+  { label: 'Medium', mbps: 8 },
+  { label: 'High', mbps: 14 },
+  { label: 'Max', mbps: 28 },
+];
 
 export const MirrorView: React.FC<MirrorViewProps> = ({
   stream,
@@ -115,8 +148,18 @@ export const MirrorView: React.FC<MirrorViewProps> = ({
   onTogglePhoneAudio,
   effectivePlan,
   onUpgradeRequired,
+  deviceProfile = null,
+  webrtcMetrics = null,
+  activeTransport = 'usb',
+  onResetQuality,
 }) => {
   const [textInput, setTextInput] = useState('');
+  const [toolbarOpen, setToolbarOpen] = useState(false);
+  const [pipelineLogOpen, setPipelineLogOpen] = useState(false);
+  const [bridgeStats, setBridgeStats] = useState<{ latencyMs: number | null; status: string }>({
+    latencyMs: null,
+    status: 'idle',
+  });
   const [audioOutputs, setAudioOutputs] = useState<MediaDeviceInfo[]>([]);
   const [expanded, setExpanded] = useState<boolean>(() => {
     try {
@@ -178,10 +221,464 @@ export const MirrorView: React.FC<MirrorViewProps> = ({
     }
   }, [isLandscape]);
 
+  const planMaxRes = effectivePlan?.entitlements.maxResolution ?? null;
+  const planMaxFps = effectivePlan?.entitlements.maxFps ?? null;
+
+  const checkResolutionSupport = (resId: ResolutionPreset, fps = quality.fps) =>
+    isCombinationSupported(
+      resId,
+      fps,
+      deviceProfile,
+      activeTransport,
+      capabilities,
+      planMaxRes,
+      planMaxFps
+    );
+
+  const isResLocked = (resId: ResolutionPreset) =>
+    Boolean(checkResolutionSupport(resId, quality.fps).lockedByPlan);
+
+  const triggerQualityUpgrade = (resId: ResolutionPreset, fps: FpsPreset, featureLabel: string) => {
+    if (!onUpgradeRequired) return;
+    const reqPlan = getRequiredPlanForQuality(resId, fps);
+    onUpgradeRequired({
+      feature: featureLabel,
+      requiredPlan: reqPlan.id,
+      requiredPlanName: reqPlan.name,
+      requiredPriceNpr: reqPlan.price,
+      message: `${featureLabel} requires the ${reqPlan.name} plan (NPR ${reqPlan.price}/mo) or higher.`,
+    });
+  };
+
+  const handleSelectResolution = (resId: ResolutionPreset, label: string) => {
+    const check = checkResolutionSupport(resId, quality.fps);
+    if (check.lockedByPlan && onUpgradeRequired) {
+      triggerQualityUpgrade(resId, quality.fps, `${label} Mirroring`);
+      return;
+    }
+    if (!check.supported) {
+      // Fall back cleanly to highest supported FPS for the chosen resolution if available
+      const fallbackFps = ([60, 30] as FpsPreset[]).find(
+        (candidate) =>
+          isCombinationSupported(
+            resId,
+            candidate,
+            deviceProfile,
+            activeTransport,
+            capabilities,
+            planMaxRes,
+            planMaxFps
+          ).supported
+      );
+      if (fallbackFps) {
+        onChangeQuality({ resolution: resId, fps: fallbackFps, qualityPreset: 'custom' });
+      }
+      return;
+    }
+    onChangeQuality({ resolution: resId, qualityPreset: 'custom' });
+  };
+
+  const handleSelectFps = (fps: FpsPreset) => {
+    const check = isCombinationSupported(
+      quality.resolution,
+      fps,
+      deviceProfile,
+      activeTransport,
+      capabilities,
+      planMaxRes,
+      planMaxFps
+    );
+    if (check.lockedByPlan && onUpgradeRequired) {
+      triggerQualityUpgrade(quality.resolution, fps, `${fps} FPS Mirroring`);
+      return;
+    }
+    if (!check.supported) return;
+    onChangeQuality({ fps, qualityPreset: 'custom' });
+  };
+
+  const handleApplyProfile = (profile: PerformanceProfile) => {
+    const rec = computeRecommendedSettings(profile, deviceProfile, capabilities, activeTransport);
+    const desiredRes = rec.resolution || quality.resolution;
+    const desiredFps = rec.fps || quality.fps;
+    const check = isCombinationSupported(
+      desiredRes,
+      desiredFps,
+      deviceProfile,
+      activeTransport,
+      capabilities,
+      planMaxRes,
+      planMaxFps
+    );
+    onChangeQuality({
+      ...rec,
+      resolution: check.supported ? desiredRes : quality.resolution,
+      fps: check.supported ? desiredFps : quality.fps,
+      performanceProfile: profile,
+    });
+  };
+
+  const handleApplyPreset = (presetId: QualityPresetId) => {
+    const preset = QUALITY_PRESETS.find((p) => p.id === presetId);
+    if (!preset || presetId === 'custom') {
+      onChangeQuality({ qualityPreset: 'custom' });
+      return;
+    }
+    const check = isCombinationSupported(
+      preset.resolution,
+      preset.fps,
+      deviceProfile,
+      activeTransport,
+      capabilities,
+      planMaxRes,
+      planMaxFps
+    );
+    if (check.lockedByPlan && onUpgradeRequired) {
+      triggerQualityUpgrade(preset.resolution, preset.fps, `${preset.label} (${preset.resolution} ${preset.fps} FPS)`);
+      return;
+    }
+    if (!check.supported) return;
+    onChangeQuality({
+      qualityPreset: presetId,
+      resolution: preset.resolution,
+      fps: preset.fps,
+      bitrateMbps: preset.bitrateMbps,
+      customBitrate: false,
+      performanceProfile: 'balanced',
+    });
+  };
+
+  const handleNudgeBitrate = (deltaMbps: number) => {
+    const next = Math.max(1, Math.min(80, Math.round(quality.bitrateMbps + deltaMbps)));
+    onChangeQuality({ bitrateMbps: next, customBitrate: true, qualityPreset: 'custom' });
+  };
+
+  const comboSupport = isCombinationSupported(
+    quality.resolution,
+    quality.fps,
+    deviceProfile,
+    activeTransport,
+    capabilities,
+    planMaxRes,
+    planMaxFps
+  );
+
+  const allowedPairs = getAllowedResolutionFpsPairs(
+    deviceProfile,
+    capabilities,
+    planMaxRes || '2160p',
+    planMaxFps || 120,
+    activeTransport
+  );
+
+  const activeScaleMode: DisplayScaleMode =
+    quality.displayScaleMode || (quality.preserveAspectRatio ? 'fit' : 'stretch');
+
+  const measuredMbps =
+    telemetry.measuredBitrateMbps !== null && telemetry.measuredBitrateMbps !== undefined
+      ? telemetry.measuredBitrateMbps
+      : webrtcMetrics?.active
+        ? webrtcMetrics.bitrateMbps
+        : null;
+
+  const actualResLabel =
+    stream && telemetry.width > 0 && telemetry.height > 0
+      ? `${telemetry.width}×${telemetry.height}`
+      : '—';
+
+  const realDisplayedFps = telemetry.displayedFps ?? telemetry.currentFps;
+  const pipelineLogs = telemetry.pipelineLogs || [];
+
+  const activeWarnings = telemetry.warnings || [];
+  const activeProfileLabel =
+    PERFORMANCE_PROFILES.find((p) => p.id === (quality.performanceProfile || 'auto'))?.label ||
+    'Auto';
+
   return (
     <div className="grid grid-cols-1 gap-6 xl:grid-cols-12 items-start">
       {/* Main Mirror Stage & Interactive Control Bar */}
       <div className={`${expanded ? 'xl:col-span-12' : 'xl:col-span-9'} space-y-4`}>
+        {/* Collapsible Live Quality Toolbar */}
+        <div className="rounded-xl bg-[#081322] panel-border overflow-hidden">
+          <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5">
+            <button
+              type="button"
+              onClick={() => setToolbarOpen((prev) => !prev)}
+              className="inline-flex items-center gap-2 text-xs font-semibold text-white hover:text-[#38BDF8] transition-colors cursor-pointer"
+            >
+              <SlidersHorizontal className="h-3.5 w-3.5 text-[#38BDF8]" />
+              <span>Live Quality</span>
+              <span className="font-mono text-[11px] font-normal text-[#94A3B8]">
+                {activeProfileLabel} · {quality.resolution.toUpperCase()} · {quality.fps} FPS · {quality.bitrateMbps}M
+              </span>
+              {toolbarOpen ? (
+                <ChevronUp className="h-3.5 w-3.5 text-[#64748B]" />
+              ) : (
+                <ChevronDown className="h-3.5 w-3.5 text-[#64748B]" />
+              )}
+            </button>
+
+            <div className="flex flex-wrap items-center gap-3 text-[11px] text-[#94A3B8]">
+              {stream ? (
+                <span className="font-mono tabular-nums text-[#CBD5E1]">
+                  Actual: {actualResLabel} · {realDisplayedFps} FPS (Target {quality.fps}) ·{' '}
+                  {measuredMbps !== null ? `${measuredMbps.toFixed(1)} Mbps` : '— Mbps'}
+                </span>
+              ) : (
+                <span>Adjust live without disconnecting</span>
+              )}
+              {onResetQuality && (
+                <button
+                  type="button"
+                  onClick={onResetQuality}
+                  className="inline-flex items-center gap-1 rounded-md bg-[#0D1D34] px-2 py-1 text-[11px] text-[#CBD5E1] panel-border hover:bg-[#132A48] cursor-pointer"
+                >
+                  <RotateCcw className="h-3 w-3" />
+                  Reset
+                </button>
+              )}
+            </div>
+          </div>
+
+          {toolbarOpen && (
+            <div className="border-t border-white/8 px-4 py-3.5 space-y-3.5 bg-[#060F1E]/70">
+              {/* Row 1: Performance Profiles & Quality Presets */}
+              <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
+                <div>
+                  <span className="block text-[11px] font-medium text-[#64748B] mb-1.5">
+                    Performance Profile
+                  </span>
+                  <div className="grid grid-cols-4 gap-1.5">
+                    {PERFORMANCE_PROFILES.map((p) => (
+                      <button
+                        key={p.id}
+                        type="button"
+                        title={p.description}
+                        onClick={() => handleApplyProfile(p.id)}
+                        className={`rounded-lg px-2 py-1.5 text-[11px] font-medium transition-colors cursor-pointer ${
+                          (quality.performanceProfile || 'auto') === p.id
+                            ? 'bg-[#0EA5E9] text-white'
+                            : 'bg-[#0D1D34] text-[#CBD5E1] panel-border hover:bg-[#132A48]'
+                        }`}
+                      >
+                        {p.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div>
+                  <span className="block text-[11px] font-medium text-[#64748B] mb-1.5">
+                    Quality Preset
+                  </span>
+                  <div className="flex flex-wrap gap-1.5">
+                    {QUALITY_PRESETS.map((preset) => (
+                      <button
+                        key={preset.id}
+                        type="button"
+                        title={preset.shortDesc}
+                        onClick={() => handleApplyPreset(preset.id)}
+                        className={`rounded-lg px-2 py-1.5 text-[11px] font-medium transition-colors cursor-pointer ${
+                          quality.qualityPreset === preset.id
+                            ? 'bg-[#0D9488] text-white'
+                            : 'bg-[#0D1D34] text-[#CBD5E1] panel-border hover:bg-[#132A48]'
+                        }`}
+                      >
+                        {preset.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </div>
+
+              {/* Row 2: Resolution, FPS, Bitrate Live Controls */}
+              <div className="grid grid-cols-1 gap-3 lg:grid-cols-12 items-start">
+                <div className="lg:col-span-5">
+                  <span className="block text-[11px] font-medium text-[#64748B] mb-1.5">
+                    Resolution (Selected: {quality.resolution.toUpperCase()})
+                  </span>
+                  <div className="grid grid-cols-4 gap-1">
+                    {RESOLUTIONS.map((opt) => {
+                      const check = checkResolutionSupport(opt.id, quality.fps);
+                      const locked = Boolean(check.lockedByPlan);
+                      const hwBlocked = !check.supported && !locked;
+                      return (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          disabled={hwBlocked}
+                          title={check.reason}
+                          onClick={() => handleSelectResolution(opt.id, opt.label)}
+                          className={`inline-flex items-center justify-center gap-0.5 rounded-md px-1.5 py-1.5 text-[11px] font-medium ${
+                            quality.resolution === opt.id
+                              ? 'bg-[#0EA5E9] text-white cursor-pointer'
+                              : locked
+                                ? 'bg-[#050B16] text-[#64748B] panel-border cursor-pointer'
+                                : hwBlocked
+                                  ? 'bg-[#050B16]/60 text-[#475569] panel-border opacity-50 cursor-not-allowed'
+                                  : 'bg-[#0D1D34] text-[#CBD5E1] panel-border hover:bg-[#132A48] cursor-pointer'
+                          }`}
+                        >
+                          {opt.id === '2160p' ? '4K' : opt.label}
+                          {locked && <Lock className="h-2.5 w-2.5 text-amber-400" />}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div className="lg:col-span-4">
+                  <span className="block text-[11px] font-medium text-[#64748B] mb-1.5">
+                    Frame Rate (Target: {quality.fps} FPS)
+                  </span>
+                  <div className="grid grid-cols-7 gap-1">
+                    {FPS_OPTIONS.map((fps) => {
+                      const check = isCombinationSupported(
+                        quality.resolution,
+                        fps,
+                        deviceProfile,
+                        activeTransport,
+                        capabilities,
+                        planMaxRes,
+                        planMaxFps
+                      );
+                      const locked = Boolean(check.lockedByPlan);
+                      const hwBlocked = !check.supported && !locked;
+                      return (
+                        <button
+                          key={fps}
+                          type="button"
+                          disabled={hwBlocked}
+                          title={check.reason}
+                          onClick={() => handleSelectFps(fps)}
+                          className={`inline-flex items-center justify-center gap-0.5 rounded-md px-1 py-1.5 font-mono text-[11px] tabular-nums font-medium ${
+                            quality.fps === fps
+                              ? 'bg-[#0EA5E9] text-white cursor-pointer'
+                              : locked
+                                ? 'bg-[#050B16] text-[#64748B] panel-border cursor-pointer'
+                                : hwBlocked
+                                  ? 'bg-[#050B16]/60 text-[#475569] panel-border opacity-50 cursor-not-allowed'
+                                  : 'bg-[#0D1D34] text-[#CBD5E1] panel-border hover:bg-[#132A48] cursor-pointer'
+                          }`}
+                        >
+                          {fps}
+                          {locked && <Lock className="h-2.5 w-2.5 text-amber-400" />}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div className="lg:col-span-3">
+                  <div className="flex items-center justify-between mb-1.5">
+                    <span className="text-[11px] font-medium text-[#64748B]">Bitrate</span>
+                    <div className="flex items-center gap-1">
+                      <button
+                        type="button"
+                        onClick={() => handleNudgeBitrate(-2)}
+                        className="rounded bg-[#0D1D34] px-1.5 py-0.5 text-xs text-[#CBD5E1] panel-border hover:bg-[#132A48] cursor-pointer"
+                      >
+                        −
+                      </button>
+                      <input
+                        type="number"
+                        min={1}
+                        max={80}
+                        value={quality.bitrateMbps}
+                        onChange={(e) =>
+                          onChangeQuality({
+                            bitrateMbps: Math.max(1, Math.min(80, Number(e.target.value) || 8)),
+                            customBitrate: true,
+                            qualityPreset: 'custom',
+                          })
+                        }
+                        className="w-12 rounded bg-[#050B16] px-1 py-0.5 text-center font-mono text-[11px] text-white panel-border"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => handleNudgeBitrate(2)}
+                        className="rounded bg-[#0D1D34] px-1.5 py-0.5 text-xs text-[#CBD5E1] panel-border hover:bg-[#132A48] cursor-pointer"
+                      >
+                        +
+                      </button>
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-4 gap-1 mb-1.5">
+                    {BITRATE_TIERS.map((tier) => (
+                      <button
+                        key={tier.label}
+                        type="button"
+                        onClick={() =>
+                          onChangeQuality({
+                            bitrateMbps: tier.mbps,
+                            customBitrate: false,
+                            qualityPreset: 'custom',
+                          })
+                        }
+                        className={`rounded-md py-1 text-[10px] font-medium cursor-pointer ${
+                          quality.bitrateMbps === tier.mbps
+                            ? 'bg-[#0EA5E9] text-white'
+                            : 'bg-[#0D1D34] text-[#94A3B8] panel-border hover:text-white'
+                        }`}
+                      >
+                        {tier.label}
+                      </button>
+                    ))}
+                  </div>
+                  <input
+                    type="range"
+                    min={1}
+                    max={80}
+                    step={1}
+                    value={quality.bitrateMbps}
+                    onChange={(e) =>
+                      onChangeQuality({
+                        bitrateMbps: Number(e.target.value),
+                        customBitrate: true,
+                        qualityPreset: 'custom',
+                      })
+                    }
+                    className="w-full accent-[#0EA5E9]"
+                  />
+                </div>
+              </div>
+
+              {/* Honest Device & Combination Hints */}
+              {(!comboSupport.supported || deviceProfile) && (
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-white/8 text-[11px]">
+                  {deviceProfile ? (
+                    <span className="text-[#94A3B8]">
+                      <strong className="text-[#CBD5E1] font-medium">
+                        {deviceProfile.manufacturer} {deviceProfile.model}
+                      </strong>{' '}
+                      · Android {deviceProfile.androidVersion} · {deviceProfile.nativeWidth}×{deviceProfile.nativeHeight} · {deviceProfile.note}
+                    </span>
+                  ) : (
+                    <span className="text-[#64748B]">Connect a phone to detect hardware limits automatically.</span>
+                  )}
+                  {!comboSupport.supported && comboSupport.reason && (
+                    <span className="inline-flex items-center gap-1 text-[#FBBF24]">
+                      <AlertTriangle className="h-3 w-3 shrink-0" />
+                      {comboSupport.reason}
+                    </span>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+
+        {/* Live Encoder / Decoder Fallback Warnings */}
+        {activeWarnings.length > 0 && (
+          <div className="flex items-start gap-2 rounded-xl bg-[#201A08] px-4 py-2.5 text-xs text-[#FDE68A] border border-amber-500/30">
+            <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5 text-amber-400" />
+            <div className="space-y-0.5">
+              {activeWarnings.map((w, i) => (
+                <p key={i}>{w}</p>
+              ))}
+            </div>
+          </div>
+        )}
+
         <MirrorStage
           stream={stream}
           videoRef={videoRef}
@@ -214,6 +711,14 @@ export const MirrorView: React.FC<MirrorViewProps> = ({
           expanded={expanded}
           onToggleExpanded={() => setExpanded((prev) => !prev)}
           onToggleFillScreen={() => onChangeQuality({ preserveAspectRatio: !quality.preserveAspectRatio })}
+          displayScaleMode={activeScaleMode}
+          onChangeDisplayScaleMode={(mode) =>
+            onChangeQuality({
+              displayScaleMode: mode,
+              preserveAspectRatio: mode !== 'stretch',
+            })
+          }
+          onNudgeBitrate={handleNudgeBitrate}
         />
 
         {/* Android Navigation & Utility Strip */}
@@ -343,18 +848,52 @@ export const MirrorView: React.FC<MirrorViewProps> = ({
         </div>
 
         {/* Real-Time Performance Monitoring Strip */}
-        <div className="rounded-xl bg-[#081322] p-5 panel-border">
+        <div className="rounded-xl bg-[#081322] p-5 panel-border space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <h2 className="text-sm font-semibold text-white">Performance Monitoring</h2>
-            <span className="text-xs text-[#64748B]">
-              Live measurements · unavailable hardware counters omitted
-            </span>
+            <div className="flex items-center gap-3">
+              <span className="text-xs text-[#64748B]">
+                Real measured telemetry only · unavailable counters show —
+              </span>
+              <button
+                type="button"
+                onClick={() => setPipelineLogOpen((prev) => !prev)}
+                className="inline-flex items-center gap-1 rounded-md bg-[#0D1D34] px-2.5 py-1 text-[11px] text-[#CBD5E1] panel-border hover:bg-[#132A48] cursor-pointer"
+              >
+                Pipeline Log ({pipelineLogs.length})
+                {pipelineLogOpen ? (
+                  <ChevronUp className="h-3 w-3" />
+                ) : (
+                  <ChevronDown className="h-3 w-3" />
+                )}
+              </button>
+            </div>
           </div>
-          <div className="mt-4 grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-5">
+          <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-6">
             <div>
-              <p className="text-[11px] text-[#64748B]">Current FPS</p>
+              <p className="text-[11px] text-[#64748B]">Displayed / Target FPS</p>
               <p className="mt-1 font-mono text-base font-medium tabular-nums text-white">
-                {stream ? telemetry.currentFps : '—'}
+                {stream ? `${realDisplayedFps} / ${quality.fps}` : `— / ${quality.fps}`}
+              </p>
+            </div>
+            <div>
+              <p className="text-[11px] text-[#64748B]">Capture FPS</p>
+              <p className="mt-1 font-mono text-base font-medium tabular-nums text-white">
+                {stream && telemetry.captureFps !== undefined ? telemetry.captureFps : '—'}
+              </p>
+            </div>
+            <div>
+              <p className="text-[11px] text-[#64748B]">Received FPS</p>
+              <p className="mt-1 font-mono text-base font-medium tabular-nums text-white">
+                {stream && telemetry.receivedFps !== undefined ? telemetry.receivedFps : '—'}
+              </p>
+            </div>
+            <div>
+              <p className="text-[11px] text-[#64748B]">Pipeline Delay</p>
+              <p className="mt-1 font-mono text-base font-medium tabular-nums text-white">
+                {stream && telemetry.pipelineDelayMs !== null && telemetry.pipelineDelayMs !== undefined
+                  ? `${telemetry.pipelineDelayMs.toFixed(1)} ms`
+                  : '—'}
               </p>
             </div>
             <div>
@@ -370,44 +909,162 @@ export const MirrorView: React.FC<MirrorViewProps> = ({
               </p>
             </div>
             <div>
+              <p className="text-[11px] text-[#64748B]">Actual Resolution</p>
+              <p className="mt-1 font-mono text-sm font-medium tabular-nums text-white">
+                {actualResLabel}
+              </p>
+            </div>
+            <div>
+              <p className="text-[11px] text-[#64748B]">Measured Bitrate</p>
+              <p className="mt-1 font-mono text-base font-medium tabular-nums text-white">
+                {stream && measuredMbps !== null ? `${measuredMbps.toFixed(1)} Mbps` : '—'}
+              </p>
+            </div>
+            <div>
               <p className="text-[11px] text-[#64748B]">Frame Delta</p>
               <p className="mt-1 font-mono text-base font-medium tabular-nums text-white">
                 {stream ? `${telemetry.frameTimeMs.toFixed(1)} ms` : '—'}
               </p>
             </div>
             <div>
-              <p className="text-[11px] text-[#64748B]">Network RTT</p>
-              <p className="mt-1 font-mono text-base font-medium tabular-nums text-white">
-                {capabilities?.networkRttMs !== null && capabilities?.networkRttMs !== undefined
-                  ? `${capabilities.networkRttMs} ms`
+              <p className="text-[11px] text-[#64748B]">Video Codec</p>
+              <p className="mt-1 font-mono text-xs font-medium text-[#CBD5E1] uppercase truncate">
+                {stream && telemetry.codec ? telemetry.codec : quality.codec.toUpperCase()}
+              </p>
+            </div>
+            <div>
+              <p className="text-[11px] text-[#64748B]">Decoder Mode</p>
+              <p className="mt-1 text-xs font-medium text-[#CBD5E1] capitalize">
+                {stream && telemetry.decoderMode && telemetry.decoderMode !== 'unknown'
+                  ? telemetry.decoderMode
                   : '—'}
               </p>
             </div>
             <div>
-              <p className="text-[11px] text-[#64748B]">Bitrate</p>
-              <p className="mt-1 font-mono text-base font-medium tabular-nums text-white">
-                {stream ? `${telemetry.estimatedBitrateMbps.toFixed(1)} Mbps` : `${quality.bitrateMbps} Mbps`}
+              <p className="text-[11px] text-[#64748B]">Decode Queue</p>
+              <p className="mt-1 font-mono text-sm font-medium tabular-nums text-white">
+                {stream && telemetry.decodeQueueSize !== null && telemetry.decodeQueueSize !== undefined
+                  ? telemetry.decodeQueueSize
+                  : '—'}
+              </p>
+            </div>
+            <div>
+              <p className="text-[11px] text-[#64748B]">Decode Time</p>
+              <p className="mt-1 font-mono text-sm font-medium tabular-nums text-white">
+                {stream && telemetry.decodeTimeMs !== null && telemetry.decodeTimeMs !== undefined
+                  ? `${telemetry.decodeTimeMs.toFixed(1)} ms`
+                  : '—'}
+              </p>
+            </div>
+            <div>
+              <p className="text-[11px] text-[#64748B]">Audio Latency</p>
+              <p className="mt-1 font-mono text-sm font-medium tabular-nums text-white">
+                {bridgeStats.latencyMs !== null ? `${bridgeStats.latencyMs.toFixed(1)} ms` : '—'}
+              </p>
+            </div>
+            <div>
+              <p className="text-[11px] text-[#64748B]">Audio Status</p>
+              <p className="mt-1 text-xs font-medium capitalize text-[#CBD5E1]">
+                {bridgeStats.status !== 'idle'
+                  ? bridgeStats.status
+                  : soundIsOn
+                    ? 'Game audio ON'
+                    : 'Idle'}
+              </p>
+            </div>
+            <div>
+              <p className="text-[11px] text-[#64748B]">Network RTT</p>
+              <p className="mt-1 font-mono text-sm font-medium tabular-nums text-white">
+                {webrtcMetrics?.active && webrtcMetrics.latencyMs !== null
+                  ? `${webrtcMetrics.latencyMs.toFixed(0)} ms`
+                  : capabilities?.networkRttMs !== null && capabilities?.networkRttMs !== undefined
+                    ? `${capabilities.networkRttMs} ms`
+                    : '—'}
+              </p>
+            </div>
+            <div>
+              <p className="text-[11px] text-[#64748B]">Packet Loss</p>
+              <p className="mt-1 font-mono text-sm font-medium tabular-nums text-white">
+                {webrtcMetrics?.active ? `${webrtcMetrics.packetLossPercent.toFixed(2)}%` : '—'}
+              </p>
+            </div>
+            <div>
+              <p className="text-[11px] text-[#64748B]">Jitter</p>
+              <p className="mt-1 font-mono text-sm font-medium tabular-nums text-white">
+                {webrtcMetrics?.active ? `${webrtcMetrics.jitterMs.toFixed(1)} ms` : '—'}
+              </p>
+            </div>
+            <div>
+              <p className="text-[11px] text-[#64748B]">Transport</p>
+              <p className="mt-1 text-xs font-medium text-[#38BDF8] uppercase">
+                {stream && telemetry.transportMode ? telemetry.transportMode : activeTransport}
               </p>
             </div>
             <div>
               <p className="text-[11px] text-[#64748B]">Host CPU</p>
-              <p className="mt-1 font-mono text-base font-medium tabular-nums text-white">
+              <p className="mt-1 font-mono text-sm font-medium tabular-nums text-white">
                 {systemStatus ? `${systemStatus.cpu.usagePercent.toFixed(1)}%` : '—'}
               </p>
             </div>
             <div>
               <p className="text-[11px] text-[#64748B]">Host Memory</p>
-              <p className="mt-1 font-mono text-base font-medium tabular-nums text-white">
+              <p className="mt-1 font-mono text-sm font-medium tabular-nums text-white">
                 {systemStatus ? formatBytes(systemStatus.memory.usedBytes) : '—'}
               </p>
             </div>
-            <div className="col-span-2">
+            <div className="col-span-2 lg:col-span-3">
               <p className="text-[11px] text-[#64748B]">GPU Renderer</p>
               <p className="mt-1 text-xs text-[#CBD5E1] truncate">
                 {capabilities?.gpuRenderer || 'Not exposed by browser'}
               </p>
             </div>
           </div>
+
+          {pipelineLogOpen && (
+            <div className="pt-3 border-t border-white/8">
+              <p className="text-[11px] font-medium text-[#94A3B8] mb-2">
+                Pipeline Diagnostic Log (Capture · Received · Displayed · Delay · Drops)
+              </p>
+              {pipelineLogs.length === 0 ? (
+                <p className="text-xs text-[#64748B]">Start mirroring to record real-time pipeline samples.</p>
+              ) : (
+                <div className="overflow-x-auto max-h-56 overflow-y-auto rounded-lg bg-[#050B16] panel-border">
+                  <table className="w-full text-left font-mono text-[11px] tabular-nums">
+                    <thead className="sticky top-0 bg-[#081322] text-[#64748B] border-b border-white/8">
+                      <tr>
+                        <th className="px-2.5 py-1.5 font-medium">Time</th>
+                        <th className="px-2.5 py-1.5 font-medium">Capture</th>
+                        <th className="px-2.5 py-1.5 font-medium">Recv</th>
+                        <th className="px-2.5 py-1.5 font-medium">Display</th>
+                        <th className="px-2.5 py-1.5 font-medium">Delay</th>
+                        <th className="px-2.5 py-1.5 font-medium">Queue</th>
+                        <th className="px-2.5 py-1.5 font-medium">Drops</th>
+                        <th className="px-2.5 py-1.5 font-medium">Note</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-white/[0.05] text-[#CBD5E1]">
+                      {pipelineLogs.slice(0, 20).map((entry, idx) => (
+                        <tr key={`${entry.at}-${idx}`}>
+                          <td className="px-2.5 py-1 text-[#64748B]">
+                            {new Date(entry.at).toLocaleTimeString()}
+                          </td>
+                          <td className="px-2.5 py-1">{entry.captureFps} fps</td>
+                          <td className="px-2.5 py-1">{entry.receivedFps} fps</td>
+                          <td className="px-2.5 py-1 text-white">{entry.displayedFps} fps</td>
+                          <td className="px-2.5 py-1">{entry.pipelineDelayMs} ms</td>
+                          <td className="px-2.5 py-1">{entry.queueSize}</td>
+                          <td className="px-2.5 py-1 text-amber-300">{entry.droppedFrames}</td>
+                          <td className="px-2.5 py-1 font-sans text-[#94A3B8] truncate max-w-[200px]">
+                            {entry.event || 'ok'}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
+          )}
         </div>
       </div>
 
@@ -424,35 +1081,26 @@ export const MirrorView: React.FC<MirrorViewProps> = ({
           {/* Resolution */}
           <div>
             <label className="block text-xs font-medium text-[#94A3B8] mb-2">Resolution</label>
-            <div className="grid grid-cols-3 gap-1.5">
+            <div className="grid grid-cols-2 gap-1.5">
               {RESOLUTIONS.map((opt) => {
-                const rank: Record<string, number> = { auto: 0, '720p': 1, '1080p': 2, '1440p': 3, '2160p': 4 };
-                const maxRank = effectivePlan ? rank[effectivePlan.entitlements.maxResolution] ?? 1 : 4;
-                const locked = opt.id !== 'auto' && rank[opt.id] > maxRank;
-                const reqPlan = opt.id === '2160p' ? { id: 'PRO_MAX' as const, name: 'PRO MAX', price: 1500 } : opt.id === '1440p' ? { id: 'PRO' as const, name: 'PRO', price: 1000 } : { id: 'STANDARD' as const, name: 'STANDARD', price: 500 };
+                const check = checkResolutionSupport(opt.id, quality.fps);
+                const locked = Boolean(check.lockedByPlan);
+                const hwBlocked = !check.supported && !locked;
                 return (
                   <button
                     key={opt.id}
                     type="button"
-                    onClick={() => {
-                      if (locked && onUpgradeRequired) {
-                        onUpgradeRequired({
-                          feature: `${opt.label} Mirroring`,
-                          requiredPlan: reqPlan.id,
-                          requiredPlanName: reqPlan.name,
-                          requiredPriceNpr: reqPlan.price,
-                          message: `${opt.label} requires the ${reqPlan.name} plan (NPR ${reqPlan.price}/mo) or higher.`,
-                        });
-                        return;
-                      }
-                      onChangeQuality({ resolution: opt.id });
-                    }}
-                    className={`inline-flex items-center justify-center gap-1 rounded-lg px-2.5 py-2 text-xs font-medium transition-colors whitespace-nowrap cursor-pointer ${
+                    disabled={hwBlocked}
+                    title={check.reason}
+                    onClick={() => handleSelectResolution(opt.id, opt.label)}
+                    className={`inline-flex items-center justify-center gap-1 rounded-lg px-2.5 py-2 text-xs font-medium whitespace-nowrap ${
                       quality.resolution === opt.id
-                        ? 'bg-[#0EA5E9] text-white'
+                        ? 'bg-[#0EA5E9] text-white cursor-pointer'
                         : locked
-                          ? 'bg-[#060F1E] text-[#64748B] panel-border hover:text-amber-300'
-                          : 'bg-[#0D1D34] text-[#CBD5E1] panel-border hover:bg-[#132A48]'
+                          ? 'bg-[#060F1E] text-[#64748B] panel-border hover:text-amber-300 cursor-pointer'
+                          : hwBlocked
+                            ? 'bg-[#060F1E]/60 text-[#475569] panel-border opacity-50 cursor-not-allowed'
+                            : 'bg-[#0D1D34] text-[#CBD5E1] panel-border hover:bg-[#132A48] cursor-pointer'
                     }`}
                   >
                     {opt.label}
@@ -460,6 +1108,49 @@ export const MirrorView: React.FC<MirrorViewProps> = ({
                   </button>
                 );
               })}
+            </div>
+          </div>
+
+          {/* Supported Resolution × FPS Pairs */}
+          <div>
+            <div className="flex items-center justify-between gap-2 mb-2">
+              <label className="text-xs font-medium text-[#94A3B8]">Supported Quality Pairs</label>
+              <span className="text-[10px] text-[#64748B]">Phone · PC · Plan</span>
+            </div>
+            <div className="grid grid-cols-2 gap-1.5">
+              {allowedPairs
+                .filter((pair) => pair.supported)
+                .map((pair) => {
+                  const active = quality.resolution === pair.resolution && quality.fps === pair.fps;
+                  return (
+                    <button
+                      key={`${pair.resolution}-${pair.fps}`}
+                      type="button"
+                      title={`${pair.label} @ ${pair.fps} FPS`}
+                      onClick={() =>
+                        onChangeQuality({
+                          resolution: pair.resolution,
+                          fps: pair.fps,
+                          qualityPreset: 'custom',
+                        })
+                      }
+                      className={`inline-flex items-center justify-between gap-1 rounded-lg px-2.5 py-1.5 font-mono text-[11px] tabular-nums cursor-pointer ${
+                        active
+                          ? 'bg-[#0EA5E9] text-white'
+                          : 'bg-[#0D1D34] text-[#CBD5E1] panel-border hover:bg-[#132A48]'
+                      }`}
+                    >
+                      <span>
+                        {pair.resolution === '2160p'
+                          ? '4K'
+                          : pair.resolution === '1440p'
+                            ? '2K'
+                            : pair.resolution}{' '}
+                        · {pair.fps} FPS
+                      </span>
+                    </button>
+                  );
+                })}
             </div>
           </div>
 
@@ -535,20 +1226,40 @@ export const MirrorView: React.FC<MirrorViewProps> = ({
           <div>
             <label className="block text-xs font-medium text-[#94A3B8] mb-2">Frame Rate</label>
             <div className="grid grid-cols-4 gap-1.5">
-              {FPS_OPTIONS.map((fps) => (
-                <button
-                  key={fps}
-                  type="button"
-                  onClick={() => onChangeQuality({ fps })}
-                  className={`rounded-lg px-2 py-2 font-mono text-xs tabular-nums font-medium transition-colors ${
-                    quality.fps === fps
-                      ? 'bg-[#0EA5E9] text-white'
-                      : 'bg-[#0D1D34] text-[#CBD5E1] panel-border hover:bg-[#132A48]'
-                  }`}
-                >
-                  {fps}
-                </button>
-              ))}
+              {FPS_OPTIONS.map((fps) => {
+                const check = isCombinationSupported(
+                  quality.resolution,
+                  fps,
+                  deviceProfile,
+                  activeTransport,
+                  capabilities,
+                  planMaxRes,
+                  planMaxFps
+                );
+                const locked = Boolean(check.lockedByPlan);
+                const hwBlocked = !check.supported && !locked;
+                return (
+                  <button
+                    key={fps}
+                    type="button"
+                    disabled={hwBlocked}
+                    title={check.reason}
+                    onClick={() => handleSelectFps(fps)}
+                    className={`inline-flex items-center justify-center gap-1 rounded-lg px-2 py-2 font-mono text-xs tabular-nums font-medium ${
+                      quality.fps === fps
+                        ? 'bg-[#0EA5E9] text-white cursor-pointer'
+                        : locked
+                          ? 'bg-[#060F1E] text-[#64748B] panel-border hover:text-amber-300 cursor-pointer'
+                          : hwBlocked
+                            ? 'bg-[#060F1E]/60 text-[#475569] panel-border opacity-50 cursor-not-allowed'
+                            : 'bg-[#0D1D34] text-[#CBD5E1] panel-border hover:bg-[#132A48] cursor-pointer'
+                    }`}
+                  >
+                    {fps}
+                    {locked && <Lock className="h-2.5 w-2.5 text-amber-400" />}
+                  </button>
+                );
+              })}
             </div>
           </div>
 
@@ -563,8 +1274,10 @@ export const MirrorView: React.FC<MirrorViewProps> = ({
                 <button
                   key={br}
                   type="button"
-                  onClick={() => onChangeQuality({ bitrateMbps: br, customBitrate: false })}
-                  className={`rounded-lg px-2 py-1.5 font-mono text-xs tabular-nums font-medium transition-colors ${
+                  onClick={() =>
+                    onChangeQuality({ bitrateMbps: br, customBitrate: false, qualityPreset: 'custom' })
+                  }
+                  className={`rounded-lg px-2 py-1.5 font-mono text-xs tabular-nums font-medium transition-colors cursor-pointer ${
                     quality.bitrateMbps === br && !quality.customBitrate
                       ? 'bg-[#0EA5E9] text-white'
                       : 'bg-[#0D1D34] text-[#CBD5E1] panel-border hover:bg-[#132A48]'
@@ -576,12 +1289,16 @@ export const MirrorView: React.FC<MirrorViewProps> = ({
             </div>
             <input
               type="range"
-              min={4}
+              min={1}
               max={80}
-              step={2}
+              step={1}
               value={quality.bitrateMbps}
               onChange={(e) =>
-                onChangeQuality({ bitrateMbps: Number(e.target.value), customBitrate: true })
+                onChangeQuality({
+                  bitrateMbps: Number(e.target.value),
+                  customBitrate: true,
+                  qualityPreset: 'custom',
+                })
               }
               className="w-full accent-[#0EA5E9]"
             />
@@ -747,6 +1464,16 @@ export const MirrorView: React.FC<MirrorViewProps> = ({
             />
           </div>
         </div>
+
+        {/* Dedicated PC Microphone & Headphone Audio Bridge (Modes A–D) */}
+        <AudioControlPanel
+          gameAudioVolume={audio.volume}
+          onChangeGameAudioVolume={(vol) => onChangeAudio({ volume: vol, muted: false })}
+          phoneAudioActive={soundIsOn}
+          onTogglePhoneAudio={onTogglePhoneAudio || (() => onChangeAudio({ muted: !audio.muted }))}
+          onOutputDeviceChange={(id) => onChangeAudio({ outputDeviceId: id })}
+          onBridgeStats={setBridgeStats}
+        />
       </div>
     </div>
   );

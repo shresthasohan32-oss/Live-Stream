@@ -1,7 +1,7 @@
 import express from 'express';
 import path from 'node:path';
 import {
-  parseReleaseNotes,
+  parseReleaseNotesWithCatalog,
   type ReleaseNoteCategory,
 } from '../src/lib/releaseNotesParser.ts';
 
@@ -210,7 +210,7 @@ export function registerReleaseHistoryRoutes(
 
         const tagName = String(r.tag_name || '');
         const body = String(r.body || '');
-        const parsed = parseReleaseNotes(body);
+        const parsed = parseReleaseNotesWithCatalog(body);
         const htmlUrl = String(r.html_url || '');
 
         releases.push({
@@ -271,7 +271,7 @@ export function registerReleaseHistoryRoutes(
                 })
                 .filter((c) => Boolean(c.message));
               const compareUrl = String(cmpData.html_url || '');
-              const parsed = parseReleaseNotes(
+              const parsed = parseReleaseNotesWithCatalog(
                 latest.body,
                 commits.map((c) => c.message)
               );
