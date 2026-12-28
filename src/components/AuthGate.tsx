@@ -560,7 +560,7 @@ export const AuthGate: React.FC<AuthGateProps> = ({
     'block text-[11px] font-semibold uppercase tracking-[0.08em] text-slate-200/85 mb-1.5';
 
   return (
-    <div className="relative min-h-screen w-full overflow-hidden bg-[#040914] text-white flex items-center justify-center p-4 sm:p-6">
+    <div className="relative min-h-screen w-full overflow-hidden bg-[#040914] text-white flex items-center justify-center p-3">
       {/* Ambient obsidian / sapphire / cyan background lighting */}
       <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden">
         <div className="absolute inset-0 bg-[radial-gradient(ellipse_85%_70%_at_50%_15%,#0C2D57_0%,#071529_52%,#040914_100%)]" />
@@ -575,30 +575,30 @@ export const AuthGate: React.FC<AuthGateProps> = ({
         />
       </div>
 
-      {/* Outer translucent midnight-slate frame */}
-      <div className="relative z-10 w-full max-w-[460px] rounded-[30px] border border-white/12 bg-[#07111E]/72 p-4 sm:p-6 shadow-[0_30px_90px_rgba(0,0,0,0.72)] backdrop-blur-2xl">
-        {/* Inner luminous sapphire-teal glass card */}
-        <div className="relative overflow-hidden rounded-[24px] border border-sky-200/20 bg-[linear-gradient(160deg,rgba(14,50,92,0.82)_0%,rgba(8,76,104,0.68)_52%,rgba(7,24,44,0.94)_100%)] px-6 py-8 sm:px-8 sm:py-9 shadow-[inset_0_1px_0_rgba(186,230,253,0.28),0_20px_50px_rgba(2,8,20,0.65)]">
+      {/* Outer translucent midnight-slate frame (485 x 646) */}
+      <div className="relative z-10 w-full max-w-[485px] h-[646px] max-h-[646px] rounded-[28px] border border-white/12 bg-[#07111E]/72 p-3.5 sm:p-4 shadow-[0_30px_90px_rgba(0,0,0,0.72)] backdrop-blur-2xl flex items-center justify-center">
+        {/* Inner luminous sapphire-teal glass card (409 x 511) */}
+        <div className="relative w-full max-w-[409px] h-[511px] max-h-[511px] overflow-y-auto rounded-[22px] border border-sky-200/20 bg-[linear-gradient(160deg,rgba(14,50,92,0.82)_0%,rgba(8,76,104,0.68)_52%,rgba(7,24,44,0.94)_100%)] px-5 py-4 sm:px-5 sm:py-5 shadow-[inset_0_1px_0_rgba(186,230,253,0.28),0_20px_50px_rgba(2,8,20,0.65)] flex flex-col justify-between">
           {/* Top-right specular cyan glow */}
           <div
             aria-hidden="true"
             className="pointer-events-none absolute -top-24 -right-20 h-56 w-56 rounded-full bg-[#22D3EE]/20 blur-[65px]"
           />
 
-          <div className="relative z-10">
+          <div className="relative z-10 flex-1 flex flex-col justify-between">
             {/* Centered brand header */}
-            <div className="flex flex-col items-center text-center mb-6">
-              <div className="mb-3 h-12 w-12 rounded-2xl overflow-hidden border border-sky-200/25 bg-[#061324]/85 shadow-lg shadow-cyan-950/60">
+            <div className="flex flex-col items-center text-center mb-3">
+              <div className="mb-2 h-10 w-10 rounded-xl overflow-hidden border border-sky-200/25 bg-[#061324]/85 shadow-lg shadow-cyan-950/60 flex items-center justify-center">
                 <img
                   src={emblemImg}
                   alt="Exclusive Mirror Pro"
                   className="h-full w-full object-cover"
                 />
               </div>
-              <h1 className="font-display text-2xl sm:text-[26px] font-bold tracking-tight text-white drop-shadow-sm">
+              <h1 className="font-display text-xl sm:text-2xl font-bold tracking-tight text-white drop-shadow-sm">
                 Exclusive Mirror Pro
               </h1>
-              <p className="mt-1 text-[11px] font-semibold uppercase tracking-[0.2em] text-[#38BDF8]">
+              <p className="mt-0.5 text-[10px] font-semibold uppercase tracking-[0.18em] text-[#38BDF8]">
                 {mode === 'bootstrap' && 'Administrator Setup'}
                 {mode === 'login' && 'Desktop Mirror & Live Studio'}
                 {mode === 'register' && 'Create Basic Account'}
@@ -608,9 +608,9 @@ export const AuthGate: React.FC<AuthGateProps> = ({
                 {mode === 'otp-login' && 'Verify Sign-In'}
               </p>
               {mode === 'register' && (
-                <div className="mt-3 inline-flex items-center gap-1.5 rounded-full border border-emerald-300/25 bg-[#071B2A]/65 px-3 py-1 text-[11px] text-slate-100">
-                  <ShieldCheck className="h-3.5 w-3.5 text-[#34D399]" />
-                  <span>Starts on locked <strong>BASIC</strong> plan · Upgrade anytime</span>
+                <div className="mt-2 inline-flex items-center gap-1 rounded-full border border-emerald-300/25 bg-[#071B2A]/65 px-2.5 py-0.5 text-[10px] text-slate-100">
+                  <ShieldCheck className="h-3 w-3 text-[#34D399]" />
+                  <span>Starts on <strong>BASIC</strong> plan</span>
                 </div>
               )}
             </div>
