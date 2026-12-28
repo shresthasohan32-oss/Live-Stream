@@ -10,15 +10,22 @@ import firebaseConfig from '../../firebase-applet-config.json';
 
 export const GOOGLE_SCOPES = ['https://www.googleapis.com/auth/gmail.send'] as const;
 
-const browserFirebaseConfig = {
-  ...firebaseConfig,
-  apiKey: import.meta.env.VITE_FIREBASE_API_KEY || firebaseConfig.apiKey,
-};
+const validFirebaseConfig =
+  firebaseConfig.apiKey && firebaseConfig.apiKey.trim().length > 0
+    ? {
+        ...firebaseConfig,
+        apiKey: import.meta.env.VITE_FIREBASE_API_KEY || firebaseConfig.apiKey,
+      }
+    : null;
+
 const app =
   getApps().length > 0
     ? getApp()
-    : initializeApp(browserFirebaseConfig);
-const auth = getAuth(app);
+    : validFirebaseConfig
+      ? initializeApp(validFirebaseConfig)
+      : null;
+
+const auth = app ? getAuth(app) : null;
 
 const provider = new GoogleAuthProvider();
 for (const scope of GOOGLE_SCOPES) {
@@ -34,6 +41,10 @@ export const initGoogleAuth = (
   onAuthSuccess?: (user: User, accessToken: string) => void,
   onAuthFailure?: () => void
 ) => {
+  if (!auth) {
+    onAuthFailure?.();
+    return () => {};
+  }
   return onAuthStateChanged(auth, (user: User | null) => {
     if (user) {
       cachedGoogleUser = user;
@@ -52,6 +63,9 @@ export const initGoogleAuth = (
 };
 
 export const googleSignIn = async (): Promise<{ user: User; accessToken: string }> => {
+  if (!auth) {
+    throw new Error('Firebase Auth is not configured. Please provide a valid Firebase API key.');
+  }
   try {
     isSigningIn = true;
     const result = await signInWithPopup(auth, provider);
@@ -72,6 +86,9 @@ export const youtubeGoogleSignIn = async (): Promise<{
   accessToken: string;
   grantedScopes: string[];
 }> => {
+  if (!auth) {
+    throw new Error('Firebase Auth is not configured.');
+  }
   const ytProvider = new GoogleAuthProvider();
   ytProvider.addScope('openid');
   ytProvider.addScope('profile');
@@ -110,7 +127,9 @@ export const getGoogleAccessToken = (): string | null => cachedAccessToken;
 export const getCurrentGoogleUser = (): User | null => cachedGoogleUser;
 
 export const googleSignOut = async (): Promise<void> => {
-  await auth.signOut();
+  if (auth) {
+    await auth.signOut();
+  }
   cachedAccessToken = null;
   cachedGoogleUser = null;
 };
