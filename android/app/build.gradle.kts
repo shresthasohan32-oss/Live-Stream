@@ -11,7 +11,7 @@ android {
         applicationId = "com.exclusivemirror.app"
         minSdk = 26
         targetSdk = 34
-        versionCode = 205
+        versionCode = 20005
         versionName = "2.0.5"
     }
 

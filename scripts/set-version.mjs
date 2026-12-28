@@ -27,6 +27,56 @@ for (const filePath of targets) {
   console.log(`${path.relative(rootDir, filePath)}: ${previous} -> ${rawArg}`);
 }
 
+const [major, minor, patch] = rawArg
+  .split('-')[0]
+  .split('.')
+  .map((part) => Number(part));
+
+const androidPath = path.join(rootDir, 'android', 'app', 'build.gradle.kts');
+if (fs.existsSync(androidPath)) {
+  const androidRaw = fs.readFileSync(androidPath, 'utf-8');
+  const versionCode = major * 10000 + minor * 100 + patch;
+  const updated = androidRaw
+    .replace(/versionCode\s*=\s*\d+/, `versionCode = ${versionCode}`)
+    .replace(/versionName\s*=\s*"[^"]*"/, `versionName = "${rawArg}"`);
+  if (updated !== androidRaw) {
+    fs.writeFileSync(androidPath, updated, 'utf-8');
+    console.log(`${path.relative(rootDir, androidPath)}: synced version -> ${rawArg} (${versionCode})`);
+  }
+}
+
+const tauriPath = path.join(rootDir, 'src-tauri', 'tauri.conf.json');
+if (fs.existsSync(tauriPath)) {
+  const tauriRaw = fs.readFileSync(tauriPath, 'utf-8');
+  const tauriConfig = JSON.parse(tauriRaw);
+  const previous = tauriConfig.version;
+  tauriConfig.version = rawArg;
+  fs.writeFileSync(tauriPath, `${JSON.stringify(tauriConfig, null, 2)}\n`, 'utf-8');
+  console.log(`${path.relative(rootDir, tauriPath)}: ${previous} -> ${rawArg}`);
+}
+
+const wpfPath = path.join(rootDir, 'native-wpf', 'ExclusiveMirror.Desktop', 'ExclusiveMirror.Desktop.csproj');
+if (fs.existsSync(wpfPath)) {
+  const wpfRaw = fs.readFileSync(wpfPath, 'utf-8');
+  const assemblyVersion = `${major}.${minor}.${patch}.0`;
+  let updated = wpfRaw;
+  if (/^\s*<Version>/.test(updated) || /<AssemblyVersion>/.test(updated)) {
+    updated = updated
+      .replace(/<Version>[^<]*<\/Version>/, `<Version>${rawArg}</Version>`)
+      .replace(/<AssemblyVersion>[^<]*<\/AssemblyVersion>/, `<AssemblyVersion>${assemblyVersion}</AssemblyVersion>`)
+      .replace(/<FileVersion>[^<]*<\/FileVersion>/, `<FileVersion>${assemblyVersion}</FileVersion>`);
+  } else {
+    updated = updated.replace(
+      /<Nullable>enable<\/Nullable>/,
+      `<Nullable>enable</Nullable>\n    <Version>${rawArg}</Version>\n    <AssemblyVersion>${assemblyVersion}</AssemblyVersion>\n    <FileVersion>${assemblyVersion}</FileVersion>`
+    );
+  }
+  if (updated !== wpfRaw) {
+    fs.writeFileSync(wpfPath, updated, 'utf-8');
+    console.log(`${path.relative(rootDir, wpfPath)}: synced version -> ${rawArg}`);
+  }
+}
+
 const diagPath = path.join(rootDir, 'src', 'lib', 'appDiagnostics.ts');
 if (fs.existsSync(diagPath)) {
   const diagRaw = fs.readFileSync(diagPath, 'utf-8');
